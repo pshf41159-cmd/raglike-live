@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>라그라이크 — 부재중 알림 47건</title>
+<meta name="claude:search" content="Rag, a hammer-loving streamer, smacks back incoming notification bubbles in a fast 2D side-view roguelike action game. Pick a hammer, chain combos, dodge, stomp and unleash highlight supers through three chapters of fan-character enemies. Pixel-style chibi art, keyboard controls, plays in the browser.">
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #11101c; color: #f1eefc; font-family: "Malgun Gothic", sans-serif; word-break: keep-all; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; }
+  #frame { position: relative; width: min(100vw, calc((100vh - 70px) * 16 / 9)); aspect-ratio: 16 / 9; container-type: inline-size; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  #ui { position: absolute; inset: 0; pointer-events: none; font-size: clamp(9px, 1.9cqw, 19px); }
+  #ui > * { pointer-events: auto; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: .6em; padding: 1em; background: rgba(15, 12, 32, .82); text-align: center; overflow: auto; }
+  .screen h1 { margin: 0; font-size: 3em; letter-spacing: .06em; color: #ffe7a1; }
+  .screen h2 { margin: 0; font-size: 1.3em; color: #ff9db5; }
+  .screen h3 { margin: 0; font-size: 1.4em; }
+  .screen p { margin: .2em 0; max-width: 34em; line-height: 1.5; }
+  .screen ul { text-align: left; margin: 0; line-height: 1.6; }
+  .screen th { text-align: left; padding-right: 1em; color: #b9b2dd; }
+  .screen td { text-align: left; }
+  .dim { color: #9a95b5; font-size: .85em; }
+  button { font: inherit; color: inherit; background: #322c55; border: 2px solid #6d63a8; border-radius: .5em; padding: .4em 1em; cursor: pointer; }
+  button:hover, button:focus-visible { background: #473e77; border-color: #ffe7a1; }
+  .main { font-size: 1.15em; }
+  .cards { display: flex; gap: .8em; width: 100%; justify-content: center; }
+  .card { flex: 1; max-width: 14em; display: flex; flex-direction: column; gap: .5em; padding: 1em .7em; text-align: center; border-color: var(--c); }
+  .card small { color: #b9b2dd; }
+  .card b { font-size: 1.15em; color: var(--c); }
+  .card span { line-height: 1.4; }
+  .card em { font-style: normal; font-size: .85em; color: #b9b2dd; }
+  .talk { position: absolute; left: 3%; right: 3%; bottom: 4%; display: flex; gap: 1em; align-items: flex-end; padding: .8em 1em; background: rgba(22, 18, 46, .94); border: 2px solid #8d80d0; border-radius: .6em; }
+  .talk img { height: 7em; image-rendering: pixelated; }
+  .talk b { color: #ffe7a1; }
+  .talk p { margin: .4em 0 .7em; font-size: 1.1em; }
+  footer { font-size: 12px; color: #9a95b5; text-align: center; padding: 0 8px; }
+  #touch { display: none; width: 100%; justify-content: space-between; gap: 8px; padding: 0 8px; }
+  #touch div { display: flex; gap: 4px; flex-wrap: wrap; }
+  #touch button { min-width: 46px; min-height: 46px; touch-action: none; user-select: none; }
+  @media (pointer: coarse) { #touch { display: flex; } footer { display: none; } }
+</style>
+</head>
+<body>
+<div id="frame">
+  <canvas id="game" width="640" height="360" aria-label="라그라이크 게임 화면"></canvas>
+  <div id="ui"></div>
+</div>
+<div id="touch">
+  <div><button data-code="ArrowLeft">◀</button><button data-code="ArrowRight">▶</button><button data-code="ArrowDown">▼</button></div>
+  <div><button data-code="KeyV">교체</button><button data-code="KeyX">스킬</button><button data-code="KeyC">스킬2</button><button data-code="ControlLeft">대시</button><button data-code="KeyZ">공격</button><button data-code="Space">점프</button></div>
+</div>
+<footer>← → 이동 · Space 점프(공중에서 한 번 더, ↓+Space 발판 내려가기) · Z 공격/되치기(공중 ↓+Z: 내리꽂기, 적을 밟으면 다시 튀어 오름) · X 스킬 · C 보조스킬 · V 해머 교체 · Ctrl 대시(대시 중 Z: 돌진 일격, 맞기 직전 대시: 저스트 회피) · P 일시정지 · M 소리</footer>
+<script src="data.js"></script>
+<script src="sim.js"></script>
+<script src="assets/skins/layout.js"></script>
+<script src="skin-loader.js"></script>
+<script src="view.js"></script>
+<script src="live-common.js"></script>
+<script src="live.js"></script>
+</body>
+</html>

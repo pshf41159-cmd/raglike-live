@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>라그라이크 조종판</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 30em; padding: 16px; background: #11101c; color: #f1eefc; font-family: "Malgun Gothic", sans-serif; word-break: keep-all; }
+  h1 { font-size: 1.3em; color: #ffe7a1; }
+  input, select, button { font: inherit; color: inherit; background: #322c55; border: 2px solid #6d63a8; border-radius: .5em; padding: .5em .7em; }
+  input { width: 100%; margin: 4px 0; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .box { border: 1px solid #453d72; border-radius: .6em; padding: 10px; margin: 10px 0; }
+  .dim { color: #9a95b5; font-size: .85em; }
+  #state { font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>라그라이크 조종판</h1>
+<div class="box">
+  <div class="dim">방송인에게 보낼 링크 (이 조종판 주소는 보내지 마세요)</div>
+  <input id="link" readonly>
+  <button id="copy">링크 복사</button>
+</div>
+<div class="box">
+  <div id="state">연결 준비 중…</div>
+  <div id="info" class="dim"></div>
+</div>
+<div class="grid">
+  <button data-cmd="foes">졸개 난입</button>
+  <button data-cmd="flip">조작 반전 5초</button>
+  <button data-cmd="water">물병 선물</button>
+</div>
+<div class="box">
+  <input id="name" maxlength="12" placeholder="후원자 이름 (비우면 익명의 감독)">
+  <input id="msg" maxlength="28" placeholder="후원 메시지">
+  <select id="amount"><option value="1000">₩1,000</option><option value="10000">₩10,000</option><option value="100000">₩100,000</option></select>
+  <button data-cmd="donate">가짜 후원 알림</button>
+  <div class="dim">게임 안에서만 뜨는 연출이며 실제 돈은 오가지 않습니다.</div>
+</div>
+<div class="box">
+  <input id="say" maxlength="24" placeholder="추랑이 말풍선에 띄울 말">
+  <button data-cmd="say">말풍선 띄우기</button>
+</div>
+<div id="log" class="dim" role="status"></div>
+<script src="live-common.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id), L = window.LIVE;
+  const buttons = [...document.querySelectorAll('button[data-cmd]')];
+  const coolUntil = {};
+  let conn = null, connected = false;
+
+  // 조종 비밀값은 이 브라우저에만 저장합니다.
+  let key = localStorage.getItem('rag-director-key');
+  if (!key) {
+    key = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('rag-director-key', key);
+  }
+  const room = await L.roomOf(key);
+  $('link').value = new URL('index.html?live=' + room, location.href).href;
+  $('copy').onclick = () => { $('link').select(); navigator.clipboard.writeText($('link').value).then(() => { $('log').textContent = '복사했어요'; }, () => { $('log').textContent = '직접 복사해 주세요'; }); };
+
+  const refresh = () => { for (const b of buttons) b.disabled = !connected || Date.now() < (coolUntil[b.dataset.cmd] || 0); };
+  setInterval(refresh, 300); refresh();
+
+  for (const b of buttons) b.onclick = () => {
+    if (!connected) return;
+    conn.send({ type: 'cmd', cmd: b.dataset.cmd, name: $('name').value, amount: +$('amount').value, text: $(b.dataset.cmd === 'say' ? 'say' : 'msg').value });
+  };
+
+  const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
+  function onData(m) {
+    if (m.type === 'status') {
+      connected = true;
+      $('state').textContent = '연결됨 · ' + (m.paused ? '일시정지' : STATE[m.state] || m.state);
+      $('info').textContent = m.max ? m.chapter + '장 ' + m.room + '번 방 · 생명 ' + m.hp + '/' + m.max + (m.boss ? ' · 보스전' : '') : '';
+    } else if (m.type === 'result') {
+      if (m.ok) coolUntil[m.cmd] = Date.now() + m.cool * 1000;
+      $('log').textContent = m.ok ? '보냈어요' : m.why;
+    }
+    refresh();
+  }
+
+  try { await L.load(); } catch (e) { $('state').textContent = e.message + ' — 새로고침해 주세요'; return; }
+  let peer = null;
+  function connect() {
+    connected = false; refresh();
+    if (peer) peer.destroy();
+    const me = peer = new window.Peer();
+    let done = false;
+    const retry = (why) => { if (done || me !== peer) return; done = true; connected = false; $('state').textContent = why; refresh(); setTimeout(connect, 3000); };
+    me.on('open', () => {
+      if (done || me !== peer) return;
+      $('state').textContent = '방송인의 게임을 기다리는 중…';
+      const c = conn = me.connect(L.PREFIX + room, { reliable: true });
+      c.on('open', () => { if (!done && me === peer) c.send({ type: 'hello', key }); });
+      c.on('data', (m) => { if (!done && me === peer) onData(m); });   // 끊긴 이전 연결의 늦은 소식은 버립니다
+      c.on('error', () => retry('연결 문제가 생겼어요. 다시 잇는 중…'));
+      c.on('close', () => retry('연결이 끊겼어요. 다시 잇는 중…'));
+      setTimeout(() => { if (!connected) retry('아직 게임이 안 열렸어요. 다시 찾는 중…'); }, 8000);
+    });
+    me.on('error', (e) => retry(e.type === 'peer-unavailable' ? '방송인이 게임을 열기를 기다리는 중…' : '연결 문제(' + e.type + '). 다시 시도 중…'));
+  }
+  connect();
+})();
+</script>
+</body>
+</html>
