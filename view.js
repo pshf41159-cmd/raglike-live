@@ -239,11 +239,14 @@ window.addEventListener('keydown', (e) => {
   held.add(e.code);
   press(e.code);
   if (e.code === 'KeyM') { muted = !muted; try { localStorage.setItem('rag-remix-muted', muted ? '1' : '0'); } catch (err) { /* 무시 */ } }
-  if ((e.code === 'Escape' || e.code === 'KeyP') && G.state === 'play') paused = !paused;
+  const stoppable = G.state === 'play' || G.state === 'scene' || G.state === 'talk';
+  if ((e.code === 'Escape' || e.code === 'KeyP') && stoppable) paused = !paused;
+  if (e.code === 'Tab' && (G.state === 'scene' || G.state === 'talk')) e.preventDefault();
   menuKey(e.code);
 });
 window.addEventListener('keyup', (e) => { held.delete(e.code); blocked.delete(e.code); });
-window.addEventListener('blur', () => { held.clear(); tapped.clear(); blocked.clear(); if (G.state === 'play') paused = true; });
+// 창을 벗어나도 멈추지 않습니다(멈춤은 Esc·P). 눌린 채로 남는 키만 풉니다.
+window.addEventListener('blur', () => { held.clear(); tapped.clear(); blocked.clear(); });
 window.addEventListener('pointerdown', wake);
 
 for (const b of document.querySelectorAll('#touch button')) {
@@ -294,12 +297,13 @@ let lineAt = 0;
 function menuKey(code) {
   const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code];
   const go = code === 'Enter' || code === 'KeyZ' || code === 'KeyJ' || code === 'Space';
+  if (paused) return;
   if (code === 'KeyH') toggleHard();
   if (G.state === 'title' && go) G.openPick();
   else if (G.state === 'pick' && n !== undefined) G.start(G.offer[n]);
-  else if (G.state === 'scene' && code === 'Escape') G.skipScene();
+  else if (G.state === 'scene' && code === 'Tab') G.skipScene();
   else if (G.state === 'talk' && go) { if (performance.now() - lineAt > 350) G.advanceTalk(false); }
-  else if (G.state === 'talk' && code === 'Escape') G.advanceTalk(true);
+  else if (G.state === 'talk' && code === 'Tab') G.advanceTalk(true);
   else if (G.state === 'reward' && n !== undefined) G.chooseReward(n);
   else if (G.state === 'vote' && n !== undefined) G.chooseVote(n);
   else if (G.state === 'win' && code === 'KeyE') G.goEndless();
@@ -315,7 +319,12 @@ function renderUI() {
   shownKey = key;
   lineAt = performance.now();
   let html = '';
-  if (G.state === 'title') {
+  if (paused) {
+    const items = G.player.relics.map((id) => '<li><b>' + esc(RELICS[id].name) + '</b> ' + esc(RELICS[id].desc) + '</li>').join('') || '<li>아직 없음</li>';
+    const moves = [['Ctrl 대시 중 Z', '돌진 일격'], ['공중 ↓+Z', '내리꽂기·밟아 튀기'], ['맞기 직전 Ctrl', '저스트 회피, 다음 일격 강화'], ['하이라이트 중 X·C', '필살기'], ['Z (말풍선 앞)', '되받아치기']]
+      .map((m) => '<li><b>' + m[0] + '</b> ' + m[1] + '</li>').join('');
+    html = '<section class="screen"><h3>일시정지</h3><p>기술</p><ul>' + moves + '</ul><p>유물</p><ul>' + items + '</ul><button class="main" data-act="resume">계속 (Esc)</button></section>';
+  } else if (G.state === 'title') {
     const b = best();
     html = '<section class="screen title"><h1>라그라이크</h1><h2>부재중 알림 47건</h2>' +
       '<p>하루만 쉰다던 방송, 석 달째. 날아오는 알림을 <strong>망치로 되받아치며</strong> 방송실까지.</p>' +
@@ -333,12 +342,12 @@ function renderUI() {
     html = '<section class="screen"><h3>관객 투표 — 채팅이 갈렸다!</h3><div class="cards">' +
       G.voteOpts.map((o, i) => card(i, '투표 ' + o.pct + '%', o.name, o.desc, '', o.color)).join('') + '</div></section>';
   } else if (G.state === 'scene') {
-    html = '<div class="skiphint" style="position:absolute;right:14px;bottom:10px;color:#fff;font:12px sans-serif;opacity:.8">Esc 건너뛰기</div>';
+    html = '<div class="skiphint" style="position:absolute;right:14px;bottom:10px;color:#fff;font:12px sans-serif;opacity:.8">Tab 건너뛰기 · Esc 일시정지</div>';
   } else if (G.state === 'talk') {
     const [who, line] = G.talk.lines[G.talk.at];
     const face = who === '라그' ? 'rag-portrait-pixel' : who === '추랑이' ? 'churang-portrait-pixel' : who === '큰손' ? 'foes/sponsor-normal' : null;
     html = '<section class="talk">' + (face ? '<img alt="" src="assets/' + face + '.png">' : '') +
-      '<div><b>' + esc(who) + '</b><p>' + esc(line) + '</p><button data-act="next">다음 (Enter)</button> <button data-act="skip">건너뛰기 (Esc)</button></div></section>';
+      '<div><b>' + esc(who) + '</b><p>' + esc(line) + '</p><button data-act="next">다음 (Enter)</button> <button data-act="skip">건너뛰기 (Tab)</button></div></section>';
   } else if (G.state === 'dead' || G.state === 'win') {
     const win = G.state === 'win';
     record(win);
@@ -358,11 +367,6 @@ function renderUI() {
       '<p><small>' + esc(last) + '</small></p>' +
       (win ? '<button data-act="endless">방송 연장 — 적이 더 강해짐 (E)</button> ' : '') +
       '<button class="main" data-act="go">다시 도전 (R)</button></section>';
-  } else if (paused) {
-    const items = G.player.relics.map((id) => '<li><b>' + esc(RELICS[id].name) + '</b> ' + esc(RELICS[id].desc) + '</li>').join('') || '<li>아직 없음</li>';
-    const moves = [['Ctrl 대시 중 Z', '돌진 일격'], ['공중 ↓+Z', '내리꽂기·밟아 튀기'], ['맞기 직전 Ctrl', '저스트 회피, 다음 일격 강화'], ['하이라이트 중 X·C', '필살기'], ['Z (말풍선 앞)', '되받아치기']]
-      .map((m) => '<li><b>' + m[0] + '</b> ' + m[1] + '</li>').join('');
-    html = '<section class="screen"><h3>일시정지</h3><p>기술</p><ul>' + moves + '</ul><p>유물</p><ul>' + items + '</ul><button class="main" data-act="resume">계속 (P)</button></section>';
   }
   ui.innerHTML = html;
 }
