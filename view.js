@@ -73,10 +73,11 @@ function updateBgm() {
   if (G.wx && G.wx.song && want) want = G.wx.song;   // 와일즈: 고기 굽기 곡·폭풍 곡
   if (G.wx && G.wx.hush) want = null;
   if (boss && boss.kind === 'bard') want = null;   // 음유시인: 곡을 박자에 맞춰 bard-view.js가 직접 연주
+  if (G.mg && G.mg.hush) want = null;
   if (want !== bgmSong) {
     if (bgmPlayer) bgmPlayer.stop();
     bgmSong = want;
-    bgmPlayer = want ? window.MUSIC.player(audio, bgmGain, want) : null;
+    bgmPlayer = want === 'magician' ? window.MAGICIAN_VIEW.player(audio, bgmGain, G) : want ? window.MUSIC.player(audio, bgmGain, want) : null;
   }
   if (!bgmPlayer || muted) return;
   const rage = !!(boss && boss.hp < boss.max / 2 && G.state !== 'scene');
@@ -84,6 +85,8 @@ function updateBgm() {
 }
 
 const SOUNDS = {
+  circus: (e) => { if (window.CIRCUS_VIEW && window.CIRCUS_VIEW.sound) window.CIRCUS_VIEW.sound(e, G, audio, muted); },
+  magician: (e) => { if (window.MAGICIAN_VIEW) window.MAGICIAN_VIEW.sound(e, G, audio, muted); },
   bard: (e) => { if (window.BARD_VIEW) window.BARD_VIEW.sound(e, G, audio, muted); },
   just: () => { tone(1760, 0.08, 'triangle', 0.07, 0.5); tone(2637, 0.18, 'sine', 0.05, 0.7, 0.05); },
   super: () => { tone(880, 0.12, 'square', 0.08, 0.5); tone(55, 0.6, 'sawtooth', 0.12, 0.6, 0.05); tone(1320, 0.3, 'triangle', 0.06, 0.4, 0.1); },
@@ -1709,6 +1712,9 @@ function drawHUD() {
     text(cd > 0 ? 'X ' + Math.ceil(cd / 60) + '초' : 'X ' + h.skill.name, x + 22, y + 21, 8, cd > 0 ? '#9a95b5' : '#fff', 'center');
     const cd2 = p.skillCd[id + '2'] || 0;
     text(cd2 > 0 ? 'C ' + Math.ceil(cd2 / 60) + '초' : 'C ' + h.skill2.name, x + 66, y + 21, 8, cd2 > 0 ? '#9a95b5' : '#ffe9a8', 'center');
+    if (G.mg) for (let j = 0; j < 2; j++) if (G.mg.stolen[id + (j ? '2' : '')]) {   // 마술사의 망토에 빨려 간 스킬
+      ctx.fillStyle = '#080412'; ctx.fillRect(x + (j ? 48 : 1), y + 13, j ? 47 : 46, 10); if (!j) ctx.fillRect(x + 74, y + 2, 20, 20);
+    }
     if (active && G.gx && G.gx.stolen) {   // 뜯겨 나간 스킬 자리
       const sx = G.gx.stolen === 'skill' ? x + 2 : x + 48;
       ctx.fillStyle = '#05030c'; ctx.fillRect(sx, y + 13, 46, 10);
@@ -1859,7 +1865,7 @@ function tick() {
   if (before === 0) tapped.clear();
   if (shake > 0) shake--;
   for (const e of G.events) {
-    if (SOUNDS[e.type]) SOUNDS[e.type](e);
+    if (SOUNDS[e.type] && (!(G.mg && G.mg.hush) || e.type === 'magician')) SOUNDS[e.type](e);
     if (e.type === 'hurt' || e.type === 'boom' || e.type === 'bossdown' || e.type === 'rage' || e.type === 'super') shake = 10;
     streamChat(e);
     if (e.type === 'room') roomTip();

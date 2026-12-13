@@ -1,352 +1,599 @@
-/* 마술사 추랑이: 진짜 초능력은 없고, 장치·눈속임·무대 뒤 조수로 현실을 바꾸는 것처럼 보입니다.
-   원안 지시서/마술사-원안.md, 설계 지시서/마술사-설계.md.
-   이 파일은 틀(등장, 공연 고르기, 모자 통로, 공통 도구)과 첫 막. 공연은 magician-acts.js, 비밀 공개·2페이즈는 magician-p2.js.
-   그림은 magician-view.js. 원칙: 사라진 것은 반드시 다시 나타나고, 숨은 행동에는 전조가 있습니다. */
+/* 마술사 추랑이 — 지시서/마술사-원안2.md
+   공연 순서, 모자 통로, 등장, 피해와 장면 전환.
+   공연 자체는 magician-acts.js와 magician-p2.js에 있습니다. */
 (function (root) {
   'use strict';
+
   const node = typeof module !== 'undefined' && typeof require === 'function';
-  const actsA = () => (node ? require('./magician-acts.js') : root.MAGICIAN_ACTS);
-  const actsB = () => (node ? require('./magician-p2.js') : root.MAGICIAN_P2);
+  const first = () => node ? require('./magician-acts.js') : root.MAGICIAN_ACTS;
+  const second = () => node ? require('./magician-p2.js') : root.MAGICIAN_P2;
 
   const ACTS = [
-    { id: 'hats', name: '1막 · 모자와 금화' },
-    { id: 'wand', name: '공연 · 지팡이' },
-    { id: 'hanky', name: '공연 · 끝없는 손수건' },
-    { id: 'doves', name: '공연 · 비둘기' },
-    { id: 'cards', name: '공연 · 카드 고르기' },
-    { id: 'shadow', name: '공연 · 그림자 떼기' },
-    { id: 'mirror', name: '공연 · 거울 미로' },
-    { id: 'hypno', name: '공연 · 관객 최면' },
-    { id: 'tank', name: '공연 · 탈출 수조' },
-    { id: 'reveal', name: '비밀 공개' },
-    { id: 'erase', name: '2페이즈 · 지우기' },
-    { id: 'steal', name: '2페이즈 · 타격 도둑' },
-    { id: 'saw', name: '2페이즈 · 반으로 자르기' },
-    { id: 'cape', name: '2페이즈 · 마지막 망토' },
+    { id: 'rabbit', name: '1막 · 토끼' },
+    { id: 'hands', name: '2막 · 두 손' },
+    { id: 'saw', name: '3막 · 자르기' },
+    { id: 'magic', name: '2페이즈 · 진짜 마술' },
+    { id: 'cape', name: '마지막 · 망토' },
   ];
-  const W = 640, INTRO = 440, SLICES = 6, MIN_ACT = 540;
-  const P2_FLOORS = { erase: 0.72, steal: 0.46, saw: 0.2 };
-  const COLORS = ['#ff5a6e', '#4fc3ff'];
+  const W = 640, INTRO = 360, SLICES = 3;
+  const COLORS = ['#ff607c', '#55d8ff', '#ffcf53'];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, k) => a + (b - a) * k;
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const box = (x, y, w, h) => ({ x: x - w / 2, y: y - h / 2, w, h });
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w &&
+    a.y < b.y + b.h && b.y < a.y + a.h;
 
   function create(api) {
-    const { G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND } = api;
+    const { G, rng, emit, hurtPlayer, damageFoe, GROUND } = api;
+    const M = () => G.mg;
+    const P = () => G.player;
     const boss = () => G.foes.find((f) => f.kind === 'magician' && f.hp > 0);
-
-    // ---------- 공통 도구 ----------
-    const fx = (o) => G.fx.push(o);
-    const num = (x, y, text, color, t) => fx({ type: 'num', x, y, text, t: t || 50, color: color || '#fff' });
-    const banner = (text, color) => fx({ type: 'banner', text, t: 90, life: 90, color: color || '#ffd45e' });
-    const say = (text, color, t) => { const b = boss(); if (b) num(clamp(b.x, 150, W - 150), clamp(b.y - b.h * b.scale - 40, 56, GROUND - 100), text, color || '#ffe9a8', t || 90); };
+    const sound = (fx, n) => emit('magician', { fx, n: n || 0 });
     const quake = (n) => { G.quake = Math.max(G.quake, n); };
     const stop = (n) => { G.hitstop = Math.max(G.hitstop, n); };
-    const body = () => { const p = G.player; return { x: p.x - p.w / 2, y: p.y - p.h, w: p.w, h: p.h }; };
-    const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const box = (cx, cy, w, h) => ({ x: cx - w / 2, y: cy - h / 2, w, h });
-    const hurtBox = (bx, dmg, fromX) => (overlap(body(), bx) ? hurtPlayer(dmg, fromX === undefined ? bx.x + bx.w / 2 : fromX) : false);
-    const add = (o) => { o.t = 0; G.mg.objs.push(o); return o; };   // 무대 위의 물건: update(o)가 false면 사라짐
+    const body = () => box(P().x, P().y - P().h / 2, P().w, P().h);
+    const foeBox = (b) => box(b.x, b.y - b.h * b.scale / 2, b.w * b.scale, b.h * b.scale);
 
-    // 지금 라그의 망치가 닿는 네모. 분리 상태면 상반신 위치에서 휘두릅니다.
+    function hurt(bx, amount, x) {
+      if (!M() || M().cine || M().trip || P().hidden) return false;
+      if (!overlap(body(), bx)) return false;
+      return hurtPlayer(amount, x === undefined ? bx.x + bx.w / 2 : x);
+    }
+
+    function say(text, life) {
+      const m = M();
+      m.line = text;
+      m.lineT = life || 144;
+    }
+
+    function burst(x, y, color, r) {
+      G.fx.push({ type: 'burst', x, y, color: color || '#ffe477',
+        r: r || 54, spokes: 12, t: 16, life: 16 });
+    }
+
+    function add(o) {
+      o.t = 0;
+      o.life = o.life || 180;
+      M().objs.push(o);
+      return o;
+    }
+
+    function go(state, len) {
+      const m = M();
+      m.state = state;
+      m.len = m.st = Math.max(1, len);
+    }
+
+    const age = () => M().len - M().st;
+    const k = () => clamp(age() / M().len, 0, 1);
+
+    // 공격 한 번에는 같은 물건을 한 번만 칩니다.
     function swingBox() {
-      const p = G.player, a = p.attack, at = G.mg.upper || p;
-      if (a && a.t >= a.def.wind && a.t <= a.def.wind + a.def.active) {
-        const up = a.def.up + 8;
-        return { x: at.facing > 0 ? at.x - 10 : at.x + 10 - a.def.reach - 6, y: at.y - p.h - up, w: a.def.reach + 6, h: p.h + up + 6 };
+      const p = P(), m = M(), at = m.upper || p, a = p.attack;
+      if (a && a.t >= a.def.wind && a.t < a.def.wind + a.def.active) {
+        const d = a.def;
+        if (d.spin) return box(at.x, at.y - 20, d.reach * 2, d.reach * 2);
+        return {
+          x: at.facing > 0 ? at.x - 6 : at.x + 6 - d.reach,
+          y: at.y - p.h - d.up,
+          w: d.reach, h: p.h + d.up + 6,
+        };
       }
-      if (p.plunge && !p.onGround) return { x: p.x - 18, y: p.y - 14, w: 36, h: 26 };
+      if (m.dive) return box(m.dive.x, m.dive.y - 5, 38, 32);
+      if (p.plunge && !m.upper && !p.onGround && p.vy >= 0)
+        return box(p.x, p.y - 5, 38, 32);
       return null;
     }
-    // 물건을 치는 판정: 한 번 휘두를 때 같은 물건은 한 번만.
-    function struck(key, bx, quiet) {
-      const sb = swingBox();
+
+    function struck(key, bx) {
+      const m = M(), p = P(), sb = swingBox();
       if (!sb || !overlap(sb, bx)) return false;
-      const p = G.player, owner = p.attack || (G.mg.plungeSet = G.mg.plungeSet || {});
+      const owner = p.attack || m.diveOwner;
+      if (!owner) return false;
       if (!owner.mg) owner.mg = new Set();
       if (owner.mg.has(key)) return false;
       owner.mg.add(key);
-      if (!quiet) { stop(5); emit('hit', { heavy: true }); fx({ type: 'spark', x: bx.x + bx.w / 2, y: bx.y + bx.h / 2, t: 10, color: '#fff4cc' }); }
       return true;
     }
-    // 보스에게 직접 피해(장치·역이용). 연타 반격에는 세지 않습니다.
-    function smack(dmg, stun, src) {
-      const b = boss();
-      if (!b) return;
-      G.hitSrc = src || 'ghost';
-      damageFoe(b, dmg * (b.p2 ? 0.5 : 1), Math.sign(b.x - G.player.x) || 1, 0);
-      G.hitSrc = null;
-      if (stun && b.hp > 0) G.mg.daze = Math.max(G.mg.daze, stun);
-      stop(8); quake(10);
-      fx({ type: 'burst', x: b.x, y: b.y - 30, r: 70, t: 18, life: 18, color: '#ffe45c', spokes: 14 });
+
+    // sim.js의 물리 계산 직후 호출. 착지하면서 사라지는 내리꽂기도 보존합니다.
+    function sampleDive() {
+      const m = M(), p = P();
+      if (!m || m.cine || m.upper || !p.plunge || p.vy < 0) return;
+      if (!m.diveOwner) m.diveOwner = {};
+      m.dive = { x: p.x, y: p.y };
     }
 
-    // ---------- 상태 ----------
-    function init(b) {
-      G.mg = {
-        act: 0, order: null, played: [], t: 0, actT: 0, intro: 0, cine: null, state: 'idle', st: 0, len: 1, step: 0,
-        objs: [], hats: [], daze: 0, pose: null, hatOn: true, hatAir: 0, hidden: false, holes: [], data: {},
-        stats: { air: 0, near: 0, far: 0, swing: 0, dash: 0, skill: 0, hats: 0 }, hatPops: 0, hatUse: 0, handCaught: 0,
-        water: 0, slip: false, float: false, upper: null, mirrorRag: null, inside: false, done: false, theme: 'theater',
-      };
-      G.voted = true;   // 중간 시청자 투표는 공연을 끊어서 끕니다.
-      G.layout = { width: W, plats: [], pads: [] };
-      G.player.x = 120; G.player.vx = 0;
-      Object.assign(b, { x: 320, y: GROUND, dir: -1, forcePose: null });
+    // 스킬 소유권과 실제 대기시간은 건드리지 않습니다.
+    // 분리 중 대시는 이동을 시작하기 전에 두 위치를 바꿉니다.
+    function controls(press) {
+      const m = M(), p = P();
+      if (!m) return;
+      const id = p.hammers[p.active];
+      if (m.stolen[id]) press.skill = false;
+      if (m.stolen[id + '2']) press.skill2 = false;
+      if (press.swap && Object.keys(m.stolen).length) press.skill = press.skill2 = false;   // 바꾸는 순간엔 빼앗긴 스킬이 새지 않게
+      if (m.trip || m.cine) {
+        for (const key in press) press[key] = false;
+        return;
+      }
+      if (!m.upper) return;
+      if (press.dash && p.dashCd === 0) {
+        const u = m.upper, x = p.x, y = p.y;
+        p.x = u.x; p.y = u.y;
+        u.x = x; u.y = y;
+        p.vx = p.vy = 0;
+        p.onGround = p.y >= GROUND;
+        p.dash = 0; p.dashCd = 28;
+        p.attack = null; p.cast = null; p.plunge = false;
+        p.invuln = Math.max(p.invuln, 12);
+        burst(x, y - 18, '#65dcff', 30);
+        burst(p.x, p.y - 18, '#ff728d', 30);
+        sound('swap');
+      }
+      press.dash = false;
     }
-    function go(state, frames) { const m = G.mg; m.state = state; m.st = frames; m.len = Math.max(1, frames); }
-    const k = () => 1 - G.mg.st / G.mg.len;
 
-    // ---------- 모자 통로 ----------
-    // dir: 모자 입이 향하는 쪽. 같은 pair(리본 색)끼리 이어집니다.
-    function hat(x, y, dir, pair) { return { x, y, dir, pair, squash: 0, bulge: 0, glow: 0, cool: 0 }; }
-    const mouth = (h) => (h.dir === 'up' ? box(h.x, h.y - 26, 40, 22) : h.dir === 'down' ? box(h.x, h.y + 26, 40, 22) : box(h.x + (h.dir === 'left' ? -24 : 24), h.y, 22, 40));
-    const mate = (h) => G.mg.hats.find((o) => o !== h && o.pair === h.pair);
-    function enterFx(h) { const o = mate(h); h.squash = 18; h.glow = 30; if (o) { o.bulge = 18; o.glow = 30; } emit('pad'); }
-    function hatStep() {
-      const m = G.mg, p = G.player;
-      for (const h of m.hats) { if (h.squash > 0) h.squash--; if (h.bulge > 0) h.bulge--; if (h.glow > 0) h.glow--; if (h.cool > 0) h.cool--; }
-      if (m.portalCool > 0) m.portalCool--;
-      const sb = swingBox();
-      for (const h of m.hats) {
-        const o = mate(h);
-        if (!o) continue;
-        const mb = mouth(h);
-        // 망치를 모자에 내리치면 짝 모자에서 큰 망치 머리가 튀어나옵니다.
-        if (sb && h.cool === 0 && struck('hat' + h.x + ',' + h.y, mb, true)) {
-          h.cool = 30; enterFx(h); stop(6); emit('clang');
-          popHammer(o);
-          continue;
-        }
-        // 라그가 뛰어들거나 대시로 들어가면 짝 모자에서 그 속도로 나옵니다.
-        if (m.portalCool > 0 || !overlap(body(), mb)) continue;
-        const diving = !p.onGround && (h.dir === 'up' ? p.vy > 0.5 : true);
-        if (!(p.dash > 0 || diving || (h.dir === 'up' && p.drop > 0))) continue;
-        const speed = Math.max(6, Math.abs(p.vx), Math.abs(p.vy));
-        enterFx(h); m.portalCool = 26; m.hatUse++; m.stats.hats++;
-        p.invuln = Math.max(p.invuln, 22); p.plunge = false; p.jumps = 0; p.dashCd = 0;
-        fx({ type: 'burst', x: p.x, y: p.y - 20, r: 34, t: 14, life: 14, color: COLORS[h.pair] });
-        p.x = o.x; p.onGround = false;
-        if (o.dir === 'up') { p.y = o.y - 34; p.vy = -Math.min(11, speed * 1.15); }
-        else if (o.dir === 'down') { p.y = o.y + 62; p.vy = 2; p.vx = p.facing * Math.min(7, speed); }
-        else { const s = o.dir === 'left' ? -1 : 1; p.x = o.x + s * 36; p.y = o.y + 20; p.facing = s; p.vx = s * Math.min(10, speed * 1.2); p.vy = -2; }
-        fx({ type: 'burst', x: p.x, y: p.y - 20, r: 40, t: 14, life: 14, color: COLORS[o.pair] });
+    function clearPlayer() {
+      const m = M(), p = P();
+      if (!m || !p) return;
+      m.upper = null;
+      m.trip = null;
+      m.dive = null;
+      m.diveOwner = null;
+      m.stolen = {};
+      m.inside = false;
+      m.float = false;
+      m.holes = [];
+      m.portalCool = 0;
+      m.exitHat = null;
+      p.hidden = false;
+      p.plunge = false;
+      if (p.y > GROUND || p.y < 20) {
+        p.y = GROUND; p.vy = 0; p.onGround = true;
       }
     }
-    // 반대편 모자에서 튀어나오는 망치 머리. 거기 추랑이가 있으면 턱을 맞고 모자만 공중에 남습니다.
-    function popHammer(h) {
-      const dx = h.dir === 'left' ? -1 : h.dir === 'right' ? 1 : 0, dy = h.dir === 'up' ? -1 : h.dir === 'down' ? 1 : 0;
-      add({ k: 'pophammer', x: h.x, y: h.y, dx, dy, hit: false, update(o) {
-        const reach = Math.min(64, o.t * 14), hx = o.x + o.dx * reach, hy = o.y + o.dy * reach;
-        o.cx = hx; o.cy = hy;
-        const b = boss();
-        if (!o.hit && b && !G.mg.hidden && overlap(box(hx, hy, 64, 60), box(b.x, b.y - b.h * b.scale / 2, b.w * b.scale, b.h * b.scale))) {
-          o.hit = true; G.mg.hatPops++; G.mg.hatAir = 50; G.mg.hatAirAt = { x: b.x, y: b.y - b.h * b.scale - 8 };
-          if (b.y >= GROUND - 4) G.mg.jolt = 40;
-          smack(46, 46, 'hat');
-          banner(G.mg.hatPops === 1 ? '모자를 거꾸로 이용했다!' : '망치가 모자로 튀어나왔다!', '#8be8a8');
-        }
-        return o.t < 18;
+
+    function cleanup() {
+      const m = M();
+      if (!m) return;
+      clearPlayer();
+      m.objs = []; m.hats = [];
+      m.hush = false; m.missing = 0;
+      m.cine = null;
+      const b = boss();
+      if (b) { b.forceHide = false; b.forcePose = null; b.rot = 0; b.sq = 0; }
+      G.mg = null;
+    }
+
+    function settle(p) {
+      Object.assign(p, {
+        attack: null, cast: null, attackBuf: 0, jumpBuf: 0,
+        dash: 0, dashStrike: 0, plunge: false, vx: 0, vy: 0,
+        combo: 0, comboWindow: 0, drop: 0, padT: 0,
+      });
+    }
+
+    function sweep() {
+      G.shots = []; G.waves = []; G.zones = []; G.fields = [];
+      G.layout = { width: W, plats: [], pads: [] };
+    }
+
+    function init(b) {
+      G.mg = {
+        act: 0, t: 0, actT: 0, intro: 0, state: 'intro', st: INTRO, len: INTRO,
+        data: {}, objs: [], hats: [], holes: [], upper: null, trip: null,
+        stolen: {}, inside: false, float: false, hidden: true, hatOn: true,
+        hatAir: 0, hatPops: 0, hatUse: 0, portalCool: 0, exitHat: null,
+        dive: null, diveOwner: null, cine: null, finish: 0, done: false,
+        hush: false, missing: 0, line: '', lineT: 0, special: 0,
+        controls, sampleDive, cleanup,
+      };
+      G.voted = true;
+      sweep();
+      const p = P();
+      settle(p);
+      Object.assign(p, { x: 150, y: GROUND, facing: 1, onGround: true, hidden: false });
+      Object.assign(b, { x: 320, y: GROUND, dir: -1, forceHide: true,
+        forcePose: 'show', state: 'rest', rot: 0, sq: 0 });
+      M().hats = [hat(320, GROUND, 'up', 0), hat(150, 45, 'down', 0)];
+    }
+
+    // ---------- 모자 ----------
+    function hat(x, y, dir, pair) {
+      return { x, y, dir, pair, glow: 0, bulge: 0, squash: 0, cool: 0 };
+    }
+
+    function vector(h) {
+      return {
+        x: h.dir === 'left' ? -1 : h.dir === 'right' ? 1 : 0,
+        y: h.dir === 'up' ? -1 : h.dir === 'down' ? 1 : 0,
+      };
+    }
+
+    function mouth(h) {
+      const v = vector(h);
+      return box(h.x + v.x * 12, h.y + v.y * 12,
+        v.x ? 28 : 48, v.x ? 48 : 28);
+    }
+
+    const mate = (h) => M().hats.find((a) => a !== h && a.pair === h.pair);
+
+    function signal(h, delay) {
+      const o = mate(h);
+      if (!o) return null;
+      h.squash = 12; h.glow = 15;
+      o.bulge = delay; o.glow = delay + 12;
+      sound('portal');
+      return o;
+    }
+
+    // 공격도 몸도 망치도 이 통로에서 출구를 먼저 확정합니다.
+    // 이동 중 리본을 바꿔도 이미 들어간 물건의 출구는 바뀌지 않습니다.
+    function send(h, kind, delay, out) {
+      const exit = signal(h, delay);
+      if (!exit) return false;
+      add({ k: 'pass', kind, h, exit, life: delay + 1, update(o) {
+        if (o.t < delay) return true;
+        out(exit, vector(exit));
+        return false;
       } });
+      return true;
+    }
+
+    function popHammer(h, v) {
+      const m = M();
+      add({ k: 'pophammer', x: h.x, y: h.y, dx: v.x, dy: v.y,
+        cx: h.x, cy: h.y, life: 20, hit: false, update(o) {
+          const reach = Math.min(70, o.t * 13) * Math.min(1, (20 - o.t) / 6);
+          o.cx = o.x + o.dx * reach; o.cy = o.y + o.dy * reach;
+          const b = boss();
+          if (!b || o.hit || m.hidden || m.finish) return;
+          const bx = box(o.cx, o.cy, 58, 54);
+          if (m.act === 1 && acts.hands.handHit(b, bx)) { o.hit = true; return; }
+          if (m.act === 3 && acts.magic.starHit(b, bx)) { o.hit = true; return; }
+          if (!overlap(bx, foeBox(b))) return;
+          o.hit = true;
+          m.hatPops++;
+          const a = acts[ACTS[m.act].id];
+          if (a.pop) a.pop(b, h);
+          else if (m.act < 4) {
+            if (m.act === 3 && m.data.bank) acts.magic.store(b, Math.ceil(b.max * 0.1));
+            else smack(b, 0.09);
+          }
+        } });
+    }
+
+    function transport(h) {
+      const m = M(), p = P(), exit = signal(h, 12);
+      if (!exit) return;
+      m.trip = { exit, t: 0, speed: Math.max(6, Math.abs(p.vx), Math.abs(p.vy)) };
+      m.hatUse++;
+      settle(p);
+      p.hidden = true;
+      p.invuln = Math.max(p.invuln, 32);
+    }
+
+    function arrive() {
+      const m = M(), p = P(), tr = m.trip, h = tr.exit, v = vector(h);
+      m.trip = null;
+      p.hidden = false;
+      p.x = clamp(h.x + v.x * 44, 18, W - 18);
+      p.y = h.y + (v.y < 0 ? -30 : v.y > 0 ? 58 : 18);
+      p.vx = v.x * Math.min(9, tr.speed);
+      p.vy = v.y < 0 ? -9 : v.y > 0 ? 2 : -3;
+      p.onGround = false; p.jumps = 0; p.padT = 15;
+      p.invuln = Math.max(p.invuln, 32);
+      m.portalCool = 36;
+      m.exitHat = h;
+      burst(p.x, p.y - 18, COLORS[h.pair], 38);
+      if (m.act === 4 && m.state === 'entrance') acts.cape.inside(boss());
+    }
+
+    function hatClocks() {
+      const m = M();
+      for (const h of m.hats) {
+        for (const key of ['glow', 'bulge', 'squash', 'cool'])
+          if (h[key] > 0) h[key]--;
+      }
+      if (m.portalCool > 0) m.portalCool--;
+      if (m.exitHat && !overlap(body(), mouth(m.exitHat)) &&
+          Math.hypot(P().x - m.exitHat.x, P().y - m.exitHat.y) > 62)
+        m.exitHat = null;
+    }
+
+    function hatStep(input) {
+      const m = M(), p = P();
+      if (m.trip || m.upper || m.cine || m.finish || m.hidden && m.act !== 4) return;
+      if (m.act === 4 && m.state !== 'entrance') return;
+      for (const h of m.hats) {
+        if (!mate(h)) continue;
+        const mb = mouth(h);
+        if (!h.cool && struck('portal', mb)) {
+          h.cool = 24;
+          send(h, 'hammer', 10, popHammer);
+          // 내리꽂기를 입구에서 받았을 때 몸까지 연속으로 넣지 않습니다.
+          if (m.dive || p.plunge) {
+            p.plunge = false; p.vy = -7; p.onGround = false; p.padT = 10;
+            m.portalCool = 18;
+          }
+          break;
+        }
+        if (m.portalCool || m.exitHat === h || !overlap(body(), mb)) continue;
+        const down = h.dir === 'up' && (p.vy > 0.5 || input.down && p.onGround);
+        const up = h.dir === 'down' && p.vy < -0.5;
+        const side = h.dir === 'right' && p.vx < -1 || h.dir === 'left' && p.vx > 1;
+        if ((down || up || side || p.dash > 0) && !p.plunge && !m.dive) {
+          transport(h);
+          break;
+        }
+      }
+    }
+
+    // 장치 피해는 엔진의 배수·유물과 무관하게 공연 체력의 일정량입니다.
+    function smack(b, ratio) {
+      const m = M();
+      if (!b || m.done || m.finish || m.cine) return;
+      m.special = Math.max(1, Math.round(b.max * ratio));
+      const old = G.hitSrc;
+      G.hitSrc = 'ghost';
+      damageFoe(b, 1, Math.sign(b.x - P().x) || 1, 0);
+      G.hitSrc = old;
+      m.special = 0;
+      burst(b.x, b.y - 30);
+      quake(10); stop(6);
+    }
+
+    function floorHp(b) {
+      const m = M();
+      if (!m) return 0;
+      if (m.act === 3) return Math.max(1, Math.ceil(b.max * 0.16));
+      if (m.act === 4) return 1;
+      return Math.max(1, Math.ceil(b.max * (2 - m.act) / SLICES));
+    }
+
+    function takeHit(b, dmg) {
+      if (!M()) init(b);
+      const m = M();
+      if (m.done) return dmg;
+      if (m.cine || m.intro < INTRO || m.finish || m.hidden || m.act === 4) return 0;
+      const a = acts[ACTS[m.act].id];
+      if (m.special) dmg = m.special;
+      else {
+        if (a.hit) dmg = a.hit(b, dmg);
+        if (dmg <= 0) return 0;
+        // 2페이즈 6배는 엔진이 이미 곱했으므로 평소 한 대 값으로 되돌립니다.
+        dmg = Math.max(1, Math.round(dmg / (b.p2 ? 6 : 1)));
+      }
+      const min = [240, 180, 210, 240][m.act];
+      const floor = floorHp(b) + (!m.special && m.actT < min ? 1 : 0);
+      return Math.max(0, Math.min(dmg, b.hp - floor));
+    }
+
+    function cine(len, step, end) {
+      const m = M(), p = P();
+      clearPlayer();
+      settle(p); sweep();
+      m.objs = []; m.hats = [];
+      m.cine = { t: 0, len, step, end };
+      p.invuln = Math.max(p.invuln, 45);
+    }
+
+    function setAct(i) {
+      const m = M(), b = boss(), p = P();
+      if (!b || !ACTS[i]) return;
+      clearPlayer(); settle(p); sweep();
+      Object.assign(m, {
+        act: i, actT: 0, state: 'idle', st: 1, len: 1,
+        data: {}, objs: [], hats: [], holes: [], cine: null, finish: 0,
+        hidden: false, hatOn: true, hatAir: 0, special: 0,
+        line: '', lineT: 0, hush: false, missing: 0, done: false,
+      });
+      Object.assign(b, { x: 460, y: GROUND, dir: -1, rot: 0, sq: 0,
+        state: 'rest', forcePose: 'normal', forceHide: false,
+        stun: 0, poise: 0, vx: 0, vy: 0, p2: i >= 3 });
+      Object.assign(p, { y: GROUND, onGround: true, hidden: false,
+        x: clamp(p.x, 35, 605), invuln: Math.max(p.invuln, 45) });
+      acts[ACTS[i].id].enter(b);
+    }
+
+    function advance(b) {
+      const m = M();
+      if (m.act === 2) { acts.magic.transition(b); return; }
+      if (m.act === 3) { setAct(4); return; }
+      setAct(m.act + 1);
+    }
+
+    function jump(i) {
+      const b = boss();
+      if (!b || !Number.isInteger(i) || !ACTS[i]) return;
+      if (!M()) init(b);
+      const m = M();
+      m.intro = INTRO;
+      m.hatPops = m.hatUse = 0;
+      G.hitstop = 0;
+      b.hp = i === 4 ? Math.ceil(b.max * 0.16) :
+        i === 3 ? b.max : Math.ceil(b.max * (3 - i) / 3);
+      setAct(i);
     }
 
     // ---------- 등장 ----------
     function introStep(b) {
-      const m = G.mg, t = ++m.intro;
-      b.forcePose = null; b.x = 320;
-      m.hidden = t < 262;
-      if (t === 2) emit('applause');
-      if (t === 40) emit('drum');
-      if (t === 90) num(320, 250, '…낑', '#fff', 40);
-      if (t === 130) num(320, 236, '낑—!', '#fff', 40);
-      if (t === 190) num(320, 222, '낑낑낑!', '#ffe9a8', 50);
-      if (t === 262) { emit('boom'); quake(14); fx({ type: 'burst', x: 320, y: GROUND - 30, r: 90, t: 24, life: 24, color: '#f3e9ff', spokes: 18 }); }
-      if (t >= 262 && t < 320) { const q = (t - 262) / 58; b.y = GROUND - Math.sin(q * Math.PI) * 150; b.rot = q * Math.PI * 2; m.hatOn = false; }
-      if (t === 320) { b.y = GROUND; b.rot = 0; m.hatOn = true; emit('drum'); quake(8); }
-      if (t >= 320 && t < 390) { b.forcePose = 'bow'; b.dir = -1; }
-      if (t === 330) emit('applause');
-      if (t === 392) { b.forcePose = 'show'; say('오, 특별 초대 손님!', '#ffe9a8', 60); }
-      if (t === 420) say('오늘 마술, 네가 조수야.', '#ffe9a8', 80);
-      if (t >= INTRO) { b.y = GROUND; b.rot = 0; b.forcePose = null; m.hidden = false; m.hatOn = true; setAct(0); }
+      const m = M(), p = P(), t = ++m.intro;
+      m.st = INTRO - t;
+      const h = m.hats[0];
+      if (t < 70) {
+        h.bulge = 3 + Math.floor(7 * Math.abs(Math.sin(t / 7)));
+        if (t > 35) {
+          m.hidden = false;
+          b.y = GROUND + 44 - (t - 35) * 1.2;
+          b.forcePose = 'yank';
+        }
+      }
+      if (t === 70) { sound('pop'); m.hidden = false; b.forcePose = 'show'; }
+      if (t >= 70 && t <= 108) {
+        const q = (t - 70) / 38;
+        b.y = GROUND - Math.sin(q * Math.PI) * 120;
+        b.rot = q * Math.PI * 2;
+      }
+      if (t === 109) { b.rot = 0; b.y = GROUND; }
+      if (t > 115 && t <= 145) b.x = lerp(320, p.x + 46, (t - 115) / 30);
+      if (t === 145) {
+        b.forcePose = 'snap';
+        m.data.coin = { x: p.x + 13, y: p.y - 34, r: 5 };
+      }
+      const c = m.data.coin;
+      if (t === 161) sound('ting');
+      if (t >= 161 && t <= 213) {
+        const q = (t - 161) / 52;
+        c.x = lerp(p.x + 13, 320, q);
+        c.y = lerp(p.y - 34, 78, q) - 65 * Math.sin(q * Math.PI);
+        c.r = 5 + 38 * q;
+        b.x = lerp(p.x + 46, 420, q);
+      }
+      if (t > 213 && t <= 245) {
+        const q = (t - 213) / 32;
+        c.y = 78 + (GROUND - 78) * q * q;
+      }
+      if (t === 245) {
+        sound('coinBoom'); quake(13);
+        m.data.coin = null;
+        signal(h, 36);
+      }
+      if (t === 281) {
+        const out = mate(h);
+        sound('jingle');
+        m.data.coin = { x: out.x, y: out.y + 18, r: 43 };
+        b.forcePose = 'show';
+        say('보셨죠? 사라진 건 반드시 돌아온답니다!', 79);
+      }
+      if (t > 281 && t <= 313) {
+        const q = (t - 281) / 32;
+        m.data.coin.y = 63 + 205 * q * q;
+        m.data.coin.r = 43 - 37 * q;
+      }
+      if (t === 314) { m.data.coin = null; burst(p.x, p.y - 44, '#ffcd42', 36); }
+      if (t >= INTRO) setAct(0);
     }
 
-    // ---------- 공연 고르기 ----------
-    // 라그가 어떻게 싸웠는지에 따라 다음 공연이 달라집니다.
-    function nextAct() {
-      const m = G.mg, s = m.stats, n = Math.max(1, m.played.length);
-      const score = {
-        wand: m.hatUse * 40 + m.hatPops * 60 + s.far * 0.2, hanky: s.far * 0.7, doves: s.air * 1.4, cards: s.swing * 1.6,
-        shadow: s.dash * 14, mirror: s.skill * 30 + s.swing * 0.4, hypno: s.near * 0.7, tank: (s.near + s.far) * 0.25 - s.dash * 4,
-      };
-      // 도구를 잃었으면 그다음 도구를 꺼냅니다: 모자를 거두면 지팡이, 지팡이가 부러지면 손수건, 손수건이 엉키면 비둘기.
-      const follow = { hats: 'wand', wand: 'hanky', hanky: 'doves' }[m.broke];
-      if (follow && !m.played.includes(follow)) return follow;
-      const left = Object.keys(score).filter((id) => !m.played.includes(id));
-      if (!left.length) return 'reveal';
-      left.sort((a, b) => (score[b] / n + rng() * 40) - (score[a] / n + rng() * 40));
-      return left[0];
-    }
-    function setAct(i) {
-      const m = G.mg, b = boss(), p = G.player;
-      if (m.act !== undefined && acts[ACTS[m.act].id] && acts[ACTS[m.act].id].leave && m.entered) acts[ACTS[m.act].id].leave(b);
-      const id = ACTS[i].id;
-      m.act = i; m.broke = null; m.actT = 0; m.data = {}; m.daze = 0; m.step = 0; m.holes = []; m.upper = null; m.mirrorRag = null;
-      m.inside = false; m.float = false; m.stolen = null; m.hidden = false; m.hatOn = true; m.hatAir = 0; m.lie = false; m.entered = true;
-      m.objs = []; G.shots = []; G.waves = []; G.zones = []; G.fields = [];
-      G.layout = { width: W, plats: [], pads: [] };
-      if (!['hats'].includes(id)) m.hats = [];
-      if (id !== 'tank' && id !== 'reveal') m.slip = m.water > 0;
-      Object.assign(b, { x: 460, y: GROUND, rot: 0, stun: 0, forcePose: null, dir: -1, state: 'rest' });
-      p.invuln = Math.max(p.invuln, 50); p.dSilence = 0; p.hidden = false;
-      if (!m.played.includes(id)) m.played.push(id);
-      go('idle', 50);
-      banner(ACTS[i].name, i >= 10 ? '#ff5a78' : '#ffd45e');
-      if (acts[id].enter) acts[id].enter(b);
-    }
-    const jumpTo = (id) => setAct(ACTS.findIndex((a) => a.id === id));
-    // 1페이즈 체력바 = 공연 칸. 지금 공연 칸의 바닥.
-    function floorHp(b) {
-      const m = G.mg, id = ACTS[m.act].id;
-      if (b.p2) return id in P2_FLOORS ? Math.ceil(b.max * P2_FLOORS[id]) : 1;
-      return Math.max(1, b.max - Math.ceil(b.max / SLICES) * m.slot);
-    }
-    // 도구를 부수면 그 공연은 바로 끝납니다.
-    function breakAct(line) {
-      const b = boss();
-      if (!b || G.mg.finish) return;
-      if (line) say(line, '#ff9db5', 100);
-      G.mg.broke = ACTS[G.mg.act].id;
-      b.hp = Math.min(b.hp, floorHp(b));
-      G.mg.finish = 70;
-      emit('stagger'); quake(14); stop(10);
-    }
-    function advance() {
-      const m = G.mg, id = ACTS[m.act].id;
-      if (id === 'reveal') return;   // 비밀 공개는 자기 흐름으로 2페이즈에 들어감
-      if (m.act >= 10) { jumpTo(ACTS[m.act + 1] ? ACTS[m.act + 1].id : 'cape'); return; }
-      if (m.played.filter((x) => x !== 'reveal').length >= SLICES) { jumpTo('reveal'); return; }
-      m.slot++;
-      jumpTo(nextAct());
-    }
-
-    // ---------- 매 프레임 ----------
-    function watch(input) {   // 라그의 버릇 기록
-      const m = G.mg, p = G.player, b = boss();
-      if (m.t % 30 === 0 && b) m.stats[Math.abs(p.x - b.x) < 170 ? 'near' : 'far']++;
-      if (p.attack && p.attack.t === 1) { m.stats.swing++; if (!p.onGround) m.stats.air += 3; }
-      if (p.dash === 1) m.stats.dash++;
-      if (p.cast && p.cast.t === 1) m.stats.skill++;
-      void input;
-    }
-    function tick(input) {
-      const m = G.mg, b = boss();
-      if (!m) return;
-      if (b) b.forceHide = m.hidden;
-      if (!b) { m.objs = []; m.holes = []; m.upper = null; m.mirrorRag = null; m.slip = false; m.float = false; return; }
+    function clocks(m) {
       m.t++;
-      if (m.intro < INTRO || m.cine) return;
-      m.actT++;
+      if (m.lineT > 0) m.lineT--;
       if (m.hatAir > 0) m.hatAir--;
-      if (m.jolt > 0) m.jolt--;
-      watch(input);
-      hatStep();
-      // 지워진 바닥으로 떨어지면 추랑이의 실크햇에서 거꾸로 튀어나와 내동댕이쳐집니다.
-      const p = G.player;
-      if (p.y > GROUND + 70) {
-        p.x = clamp(b.x - 60, 40, W - 40); p.y = Math.max(40, b.y - 130); p.vy = -5; p.vx = -3; p.plunge = false;
-        p.invuln = 0; hurtPlayer(10, p.x + 1); p.invuln = Math.max(p.invuln, 60);
-        m.holes = m.holes.filter((h) => !(p.x > h.x && p.x < h.x + h.w));
-        add({ k: 'spill', x: p.x, y: p.y, update: (o) => o.t < 50 });
-        num(p.x, p.y - 40, '모자에서 뱉어졌다!', '#e8dcff', 50); emit('boom');
+      hatClocks();
+    }
+
+    function objects(m) {
+      for (const o of m.objs.slice()) {
+        o.t++;
+        if (o.t > o.life || o.update && o.update(o) === false) o.dead = true;
+        if (G.state !== 'play' || M() !== m || m.cine) return;
       }
-      for (const o of m.objs.slice()) { o.t++; if (o.update(o) === false) o.dead = true; if (G.state !== 'play') return; }
       m.objs = m.objs.filter((o) => !o.dead);
-      for (const h of m.holes) if (h.life !== undefined) h.life--;
-      m.holes = m.holes.filter((h) => h.life === undefined || h.life > 0);
-      if (m.finish > 0) {   // 도구가 부서진 뒤 잠깐의 빈틈
-        b.forcePose = m.finish > 30 ? 'hurt' : 'tell';
-        if (--m.finish === 0) advance();
-        return;
-      }
-      const act = acts[ACTS[m.act].id];
-      if (m.daze > 0) {
-        m.daze--; b.forcePose = m.lie ? 'down' : 'hurt'; b.rot = 0; b.y = Math.min(GROUND, b.y + 9);
-        if (m.daze === 0) { b.forcePose = null; m.lie = false; if (!(act.keep && act.keep(m.state))) go('idle', 20); if (act.wake) act.wake(b); }
-        if (act.during) act.during(b);
-      } else { m.st--; act.step(b); }
-      if (b.hp <= floorHp(b) && m.actT > (b.p2 ? 90 : MIN_ACT) && ACTS[m.act].id !== 'reveal' && ACTS[m.act].id !== 'cape' && !m.finish) advance();
     }
-    function update(b) {
-      if (!G.mg) { init(b); G.mg.slot = 1; }
-      if (b.flash > 0) b.flash--;
-      if (b.hurt > 0) b.hurt--;
-      if (b.state === 'down') { b.t--; return; }
-      b.stun = 0; b.poise = 0;   // 기절은 이 보스의 daze로만
-    }
-    // 0보다 크면 그만큼 체력을 깎음, 0은 규칙이 대신 처리
-    function takeHit(b, dmg) {
-      if (!G.mg) { init(b); G.mg.slot = 1; }
-      const m = G.mg;
-      if (m.done) return dmg;
-      if (m.intro < INTRO || m.cine || m.hidden || m.finish) return 0;
-      const act = acts[ACTS[m.act].id];
-      if (act.hit) { dmg = act.hit(b, dmg); if (dmg <= 0) return 0; }
-      if (b.p2) dmg = Math.ceil(dmg / 3);
-      const floor = floorHp(b);
-      // 공연이 너무 빨리 끝나지 않게: 최소 시간 전에는 칸 바닥 바로 위에서 버팁니다.
-      return Math.max(0, Math.min(dmg, b.hp - (m.actT > (b.p2 ? 90 : MIN_ACT) ? floor : floor + 1)));
-    }
+
     function locked() {
-      const m = G.mg;
-      return !!m && !!boss() && (m.intro < INTRO || !!m.cine);
+      const m = M();
+      return !!(m && boss() && (m.intro < INTRO || m.cine || m.trip));
     }
+
     function lockedStep() {
-      const m = G.mg, b = boss();
+      const m = M(), b = boss();
+      if (!m || !b) { cleanup(); return; }
+      clocks(m);
       for (const e of G.fx) e.t--;
       G.fx = G.fx.filter((e) => e.t > 0);
-      G.shots = []; G.zones = []; G.waves = [];
-      updatePlayer(NO_INPUT);
-      m.t++;
-      if (m.intro < INTRO) { introStep(b); b.forceHide = m.hidden; return; }
-      b.forceHide = m.hidden;
-      const c = m.cine;
-      c.t++;
-      c.step(b, c.t);
-      if (c.t >= c.len && m.cine === c) { m.cine = null; if (c.end) c.end(b); }
+      if (m.intro < INTRO) introStep(b);
+      else if (m.trip) {
+        if (++m.trip.t >= 12) arrive();
+      } else if (m.cine) {
+        const c = m.cine;
+        c.step(b, ++c.t);
+        if (M() === m && c === m.cine && c.t >= c.len) {
+          m.cine = null;
+          if (c.end) c.end(b);
+        }
+      }
+      if (M() === m) b.forceHide = m.hidden;
     }
-    function cine(len, step, end) {
-      const p = G.player;
-      p.attack = null; p.cast = null; p.plunge = false; p.dash = 0; p.vx = 0;
-      G.mg.cine = { t: 0, len, step, end };
-      G.mg.objs = []; G.mg.holes = []; G.shots = []; G.waves = [];
-    }
-    function noFloor(x) { return !!G.mg && G.mg.holes.some((h) => h.open && x > h.x && x < h.x + h.w); }
 
-    // 테스트창: 원하는 공연부터
-    function jump(i) {
-      const b = boss();
-      if (!b) return;
-      if (!G.mg) init(b);
-      const m = G.mg;
-      m.intro = INTRO; m.cine = null; m.finish = 0; m.done = false; m.entered = false; m.water = 0; m.slip = false; m.upper = null;
-      m.theme = 'theater';
-      b.p2 = i >= 10;
-      m.slot = i === 0 ? 1 : i < 9 ? 3 : SLICES;
-      m.played = i === 0 || i >= 9 ? [] : ['hats', 'x'];
-      b.hp = i >= 10 ? Math.ceil(b.max * [1, 0.72, 0.46, 0.2][i - 10]) : i === 9 ? Math.ceil(b.max / SLICES / 2) : Math.max(1, b.max - Math.ceil(b.max / SLICES) * (m.slot - 1));
-      setAct(i);
+    function tick(input) {
+      const m = M(), b = boss(), p = P();
+      if (!m) return;
+      if (!b || G.state === 'dead') { cleanup(); return; }
+      if (locked()) return;
+      clocks(m);
+      m.actT++;
+      if (!p.plunge && !m.dive) m.diveOwner = null;
+      if (p.plunge && !m.diveOwner) m.diveOwner = {};
+      if (m.finish) {
+        b.forcePose = 'hurt';
+        if (--m.finish === 0) advance(b);
+        m.dive = null;
+        return;
+      }
+      if (p.y > GROUND + 45) {
+        const magic = m.act === 3;
+        const x = magic ? b.x : m.data.side === 1 ? 100 : 540;
+        p.x = clamp(x, 32, 608); p.y = magic ? b.y - 92 : 125;
+        p.vx = magic ? -b.dir * 3 : 0; p.vy = -4;
+        p.plunge = false; p.onGround = false;
+        hurtPlayer(12, p.x + 1);
+        if (G.state !== 'play' || !M()) return;
+        p.invuln = Math.max(p.invuln, 60);
+        if (magic) { m.holes = []; sound('portal'); }
+        burst(p.x, p.y, '#ffe3ae', 40);
+      }
+      hatStep(input || {});
+      if (m.trip) { m.dive = null; return; }
+      objects(m);
+      if (G.state !== 'play' || M() !== m || m.cine) return;
+      m.st--;
+      acts[ACTS[m.act].id].step(b, input || {});
+      if (G.state !== 'play' || M() !== m) return;
+      m.dive = null;
+      b.forceHide = m.hidden;
+      if (m.cine || m.finish || m.act === 4) return;
+      if (b.hp <= floorHp(b)) {
+        clearPlayer();
+        m.finish = 42; m.objs = []; m.hats = [];
+        b.y = GROUND; b.rot = 0; b.sq = 0;
+        b.forcePose = 'hurt';
+        quake(8);
+      }
+    }
+
+    function update(b) {
+      if (b.hp <= 0 || b.state === 'down') {
+        if (M()) cleanup();
+        if (b.t > 0) b.t--;
+        return;
+      }
+      if (!M()) init(b);
+      if (b.flash > 0) b.flash--;
+      if (b.hurt > 0) b.hurt--;
+      b.stun = 0; b.poise = 0;
+      b.forceHide = M().hidden;
+    }
+
+    function noFloor(x) {
+      return !!M() && !M().cine && M().holes.some((h) =>
+        h.open && x > h.x && x < h.x + h.w);
     }
 
     const ctx = {
-      api, G, rng, W, GROUND, COLORS, lerp, clamp, emit, hurtPlayer, damageFoe, boss, fx, num, banner, say, quake, stop, body, overlap, box, hurtBox, add,
-      swingBox, struck, smack, go, k, hat, mouth, mate, enterFx, breakAct, cine, jumpTo, popHammer,
+      G, M, P, W, GROUND, rng, boss, say, sound, quake, stop, burst,
+      clamp, lerp, box, overlap, body, foeBox, hurt, struck, swingBox,
+      add, go, age, k, hat, mate, mouth, signal, send, popHammer,
+      smack, cine, setAct, settle, clearPlayer, cleanup, damageFoe,
     };
-    const acts = Object.assign({}, actsA()(ctx), actsB()(ctx));
+    const acts = Object.assign({}, first()(ctx), second()(ctx));
 
     return { update, takeHit, tick, locked, lockedStep, jump, noFloor, floorHp };
   }
 
   create.ACTS = ACTS;
-  Object.assign(create, { W, INTRO, COLORS, SLICES });
+  Object.assign(create, { W, INTRO, SLICES, COLORS });
   if (typeof module !== 'undefined') module.exports = create;
   else root.MAGICIAN = create;
 })(this);

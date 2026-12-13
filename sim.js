@@ -174,6 +174,7 @@ function createGame(rng = Math.random) {
   }
 
   function enterRoom() {
+    if (G.mg) G.mg.cleanup();
     const p = G.player;
     G.layout = isBossRoom() ? BOSS_LAYOUT : pick(LAYOUTS);
     Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, bd: null });
@@ -304,6 +305,7 @@ function createGame(rng = Math.random) {
   }
   // 한 조의 다음 보스: 보상 화면 없이 같은 방을 비우고 바로 이어 싸웁니다.
   function handOff(gone) {
+    if (G.mg) G.mg.cleanup();
     const p = G.player, key = G.bossQueue.shift();
     G.layout = BOSS_LAYOUT;
     Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, bd: null, wet: 0, voted: false });
@@ -589,7 +591,7 @@ function createGame(rng = Math.random) {
       emit('encore');
       return true;
     }
-    if (p.hp <= 0) { p.hp = 0; G.state = 'dead'; emit('dead'); }
+    if (p.hp <= 0) { p.hp = 0; G.state = 'dead'; if (G.mg) G.mg.cleanup(); emit('dead'); }
     return true;
   }
 
@@ -1062,7 +1064,7 @@ function createGame(rng = Math.random) {
     const dir = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (p.dFlip > 0 ? -1 : 1);
     const spd = hammer().speed * (p.bHaste > 0 ? 1.3 : 1) * (p.dSlow > 0 ? 0.7 : 1);
     if (press.jump) p.jumpBuf = 8;
-    if (press.attack) p.attackBuf = 14;
+    if (G.mg) G.mg.controls(press); if (press.attack) p.attackBuf = 14;
 
     if (press.dash && p.dashCd === 0) {
       if (dir) p.facing = dir;
@@ -1111,7 +1113,7 @@ function createGame(rng = Math.random) {
       // 버튼을 일찍 떼면 낮게 뜁니다.
       if (!input.jump && p.vy < -3 && !p.plunge && p.hurtPose === 0 && !(p.padT > 0)) p.vy = -3;
       // 공중에서 ↓+공격: 망치를 아래로 내리꽂으며 떨어집니다.
-      if (p.attackBuf > 0 && input.down && !p.onGround && !p.attack && !p.cast && !p.plunge) {
+      if (p.attackBuf > 0 && input.down && !p.onGround && !p.attack && !p.cast && !p.plunge && !(G.mg && G.mg.upper)) {
         p.plunge = true; p.vy = MAX_FALL; p.attackBuf = 0;
         emit('swing', { heavy: true });
       }
@@ -1122,11 +1124,11 @@ function createGame(rng = Math.random) {
     }
 
     if (p.plunge && p.vy > -1) p.vy = MAX_FALL;
-    physics(p, p.drop > 0);
+    physics(p, p.drop > 0); if (G.mg) G.mg.sampleDive();
     // 밟아 튀기: 내리꽂다 적 머리에 닿으면 치고 다시 튀어 오릅니다(2단 점프와 대시가 돌아옴).
     if (p.plunge && !p.onGround && p.vy > 0) {
       const feet = { x: p.x - 12, y: p.y - 14, w: 24, h: 18 };
-      const f = G.foes.find((o) => o.hp > 0 && o.state !== 'spawn' && overlap(feet, body(o)));
+      const f = G.foes.find((o) => o.hp > 0 && o.state !== 'spawn' && !o.forceHide && overlap(feet, body(o)));   // 숨은 보스는 밟지 않음
       if (f) {
         p.plunge = false; p.vy = -8.6; p.jumps = 0; p.dashCd = 0;
         p.invuln = Math.max(p.invuln, 10);
