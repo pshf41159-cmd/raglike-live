@@ -121,6 +121,9 @@
     const onBeat = (clock) => offBeat(clock) <= (G.bd.p2 ? WIN2 : WIN1);
     const measureBeat = () => Math.floor(G.bd.clock / beatLen()) % 4;   // 0~3, 2가 '셋', 3이 빈틈
 
+    // 곡을 처음부터 다시 셉니다. 누른 시각도 같은 시계라 함께 지워야 Z가 계속 먹힙니다.
+    function restartClock() { Object.assign(G.bd, { clock: 0, seen: -1, presses: [], pressAt: -99, swingGood: false }); }
+
     // 매 프레임(타격 정지 중에도) 곡이 흘러갑니다.
     function pulse(input) {
       const m = G.bd;
@@ -588,7 +591,7 @@
     }
     function finishIntro(b) {
       const m = G.bd;
-      m.intro = INTRO; m.title = null; m.bubble = null; m.carriage = null; m.objs = []; m.clock = 0; m.seen = -1; m.presses = [];
+      m.intro = INTRO; m.title = null; m.bubble = null; m.carriage = null; m.objs = []; restartClock();
       Object.assign(b, { x: 500, y: GROUND, forcePose: null, rot: 0, dir: -1 });
       G.player.x = 150; G.player.invuln = 60;
       sfx('start');
@@ -619,7 +622,7 @@
         }
       }, (b) => {
         b.p2 = true; b.hp = b.max; b.forcePose = null;
-        m.p2 = true; m.clock = 0; m.seen = -1; m.gray = 0; m.torches = 1; m.presses = []; m.again = 0;
+        m.p2 = true; restartClock(); m.gray = 0; m.torches = 1; m.again = 0;
         G.player.invuln = 40;
       });
     }
@@ -762,7 +765,8 @@
       if (!G.bd) init(b);
       const m = G.bd, id = ACTS[i].id, live = i >= FIRST.length;
       finishIntro(b);
-      Object.assign(m, fresh(), { cine: null, intro: INTRO, clock: 0, seen: -1 });
+      Object.assign(m, fresh(), { cine: null, intro: INTRO });
+      restartClock();
       G.layout = { width: W, plats: [], pads: [] };
       b.p2 = live; m.p2 = live; m.torches = live ? 1 : 0;
       m.first = live ? FIRST.length : i + 1; m.last = id; m.again = id === 'final' ? 3 : Math.max(0, AGAIN.indexOf(id) + 1);
