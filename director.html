@@ -18,6 +18,8 @@
   .box { border: 1px solid #453d72; border-radius: .6em; padding: 10px; margin: 10px 0; }
   .dim { color: #9a95b5; font-size: .85em; }
   #state { font-weight: bold; }
+  h2 { font-size: 1em; color: #ff9db5; margin: 16px 0 0; }
+  #log { position: sticky; bottom: 0; background: #11101c; padding: 8px 0; min-height: 2.6em; color: #ffe7a1; }
 </style>
 </head>
 <body>
@@ -31,28 +33,38 @@
   <div id="state">연결 준비 중…</div>
   <div id="info" class="dim"></div>
 </div>
-<div class="grid">
-  <button data-cmd="foes">졸개 난입</button>
-  <button data-cmd="flip">조작 반전 5초</button>
-  <button data-cmd="water">물병 선물</button>
-</div>
+<label class="box" style="display:block"><input type="checkbox" id="nocool" style="width:auto"> 대기 시간 없이 누르기</label>
 <div class="box">
-  <input id="name" maxlength="12" placeholder="후원자 이름 (비우면 익명의 감독)">
-  <input id="msg" maxlength="28" placeholder="후원 메시지">
+  <input id="name" maxlength="12" placeholder="이름 (후원자·채팅, 비우면 감독)">
+  <input id="text" maxlength="28" placeholder="후원 메시지 · 말풍선 · 자막 · 채팅에 쓸 글">
   <select id="amount"><option value="1000">₩1,000</option><option value="10000">₩10,000</option><option value="100000">₩100,000</option></select>
-  <button data-cmd="donate">가짜 후원 알림</button>
-  <div class="dim">게임 안에서만 뜨는 연출이며 실제 돈은 오가지 않습니다.</div>
+  <div class="dim">후원 알림은 게임 안 연출이며 실제 돈은 오가지 않습니다.</div>
+  <div class="grid" id="textcmds"></div>
 </div>
-<div class="box">
-  <input id="say" maxlength="24" placeholder="추랑이 말풍선에 띄울 말">
-  <button data-cmd="say">말풍선 띄우기</button>
-</div>
+<div id="groups"></div>
 <div id="log" class="dim" role="status"></div>
 <script src="live-common.js"></script>
 <script>
 (async function () {
   'use strict';
   const $ = (id) => document.getElementById(id), L = window.LIVE;
+  if (location.protocol === 'file:') {
+    $('state').textContent = '파일로 열면 방송인과 연결되지 않아요. 게시된 조종판 주소로 열어 주세요.';
+    $('link').value = '';
+    return;
+  }
+  for (const [title, list] of L.GROUPS) {
+    let box = $('textcmds');
+    if (title !== '글') {
+      const h = document.createElement('h2'); h.textContent = title;
+      box = document.createElement('div'); box.className = 'grid';
+      $('groups').append(h, box);
+    }
+    for (const [cmd, label] of list) {
+      const b = document.createElement('button'); b.dataset.cmd = cmd; b.textContent = label;
+      box.appendChild(b);
+    }
+  }
   const buttons = [...document.querySelectorAll('button[data-cmd]')];
   const coolUntil = {};
   let conn = null, connected = false;
@@ -72,7 +84,7 @@
 
   for (const b of buttons) b.onclick = () => {
     if (!connected) return;
-    conn.send({ type: 'cmd', cmd: b.dataset.cmd, name: $('name').value, amount: +$('amount').value, text: $(b.dataset.cmd === 'say' ? 'say' : 'msg').value });
+    conn.send({ type: 'cmd', cmd: b.dataset.cmd, name: $('name').value, amount: +$('amount').value, text: $('text').value, nocool: $('nocool').checked });
   };
 
   const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', vote: '관객 투표', dead: '게임 오버', win: '클리어' };

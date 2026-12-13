@@ -2015,7 +2015,7 @@ function createGame(rng = Math.random) {
 
   Object.assign(G, {
     openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, goEndless, rewardText, viewerBonus, isBossRoom,
-    debug: { bossTell: BOSS_TELL, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect },
+    debug: { bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect },
   });
   return G;
 }

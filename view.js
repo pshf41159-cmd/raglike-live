@@ -1860,5 +1860,6 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 Object.defineProperty(G, 'paused', { get: () => paused, configurable: true }); // 생방송 개입(live.js)이 읽습니다
+G.liveChat = (who, text) => { chatLog.push({ who, text, churang: false, t: 0 }); if (chatLog.length > 4) chatLog.shift(); };
 window.RAG = G; // 점검용
 })();
