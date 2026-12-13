@@ -216,6 +216,7 @@ const BOSSES = {
   magician: { name: '마술사 추랑이', art: 'magician', hp: 260, w: 54, h: 58, scale: 1.15, moves: [] },   // 규칙은 magician.js
   sns: { name: 'SNS 추랑이', art: 'sns', hp: 180, w: 40, h: 50, scale: 1.15, moves: [] },   // 규칙은 sns.js
   wilds: { name: '몬스터 헌터 와일즈 추랑이', art: 'wilds', hp: 180, w: 40, h: 52, scale: 1.15, moves: [] },   // 규칙은 wilds.js
+  bard: { name: '음유시인 추랑이', art: 'bard', hp: 190, w: 40, h: 52, scale: 1.15, moves: [] },   // 규칙은 bard.js
   gamer: { name: '게이머 추랑이', art: 'gamer', hp: 430, w: 54, h: 58, scale: 1.2, moves: [] },   // 규칙은 gamer.js
   gambler: { name: '겜블러 추랑이', art: 'gambler', hp: 420, w: 54, h: 58, scale: 1.2, moves: [] },   // 규칙은 gambler.js
   sponsor: { name: '큰손 후원 추랑이', art: 'sponsor', hp: 285, w: 56, h: 62, scale: 1.1, moves: ['volley', 'don1', 'ring', 'don10', 'don100', 'rain', 'don1', 'don10'] },
@@ -234,7 +235,7 @@ const CHAPTERS = [
   // boss는 차례대로 나오는 보스 방입니다(2026-12-14 사용자 배치). 안쪽 배열은 한 방에서 이어 싸우는 조. 목록에 없는 보스 정의와 그림은 보관만 합니다.
   { name: '범람한 수로',   bg: 'locks', pool: ['guard', 'bow', 'runner', 'bomber', 'pillow', 'mega', 'shieldy', 'medic', 'mic', 'cotton', 'bell', 'party', 'balloon', 'zzz', 'donor', 'titan'], boss: [['circus', 'gambler']], hpMul: 1.2, dmgMul: 1.2 },
   { name: '불 꺼진 방송실', bg: 'studio', pool: ['runner', 'bomber', 'pillow', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'bell', 'party', 'laser', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['gamer', 'sns'], hpMul: 1.4, dmgMul: 1.4 },
-  { name: '새벽 전의 옥상', bg: 'roof', pool: ['runner', 'bomber', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'cotton', 'bell', 'party', 'laser', 'shieldy', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['magician', 'wilds'], hpMul: 1.6, dmgMul: 1.6 },
+  { name: '새벽 전의 옥상', bg: 'roof', pool: ['runner', 'bomber', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'cotton', 'bell', 'party', 'laser', 'shieldy', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['magician', 'wilds', 'bard'], hpMul: 1.6, dmgMul: 1.6 },
 ];
 const ROOMS_PER_CHAPTER = 3;
 // 추랑이 난이도 등급(tier)은 FOES에 있습니다. 진행할수록 쉬운 추랑이는 빠지고 어려운 추랑이가 늘어납니다.
@@ -318,6 +319,7 @@ const TALK = {
   sponsor: [['큰손', '라그 너... 내가 얼마나 후원을 했는데, 지금까지 안 나타났다고?'], ['라그', '석 달 쉰 건 미안한데, 그게 후원이랑 무슨...'], ['큰손', '무슨 상관이냐고? 전부 상관있지! 알림 47개 중 절반이 내 거야!'], ['큰손', '됐어! 후원 맛 좀 받아봐!']],
   sns: [['SNS', '라그야! 여기 서 봐! 내가 자리 다 잡아 놨어!'], ['라그', '무슨 자리?'], ['SNS', '오늘은 꼭 같이 찍은 사진 올린다고 했단 말이야!']],
   wilds: [['헌터', '여기 게시판 보여? 오늘 토벌 대상이 너래.'], ['라그', '누가 올렸는데.'], ['헌터', '나!']],
+  bard: [['음유시인', '선술집에서 잘 팔리려면 영웅담에 악당이 있어야 하거든.'], ['라그', '내가 악당이야?'], ['음유시인', '오늘부터!']],
   magician: [['마술사', '특별 초대석은 딱 한 자리.'], ['라그', '표 산 적 없는데.'], ['마술사', '그러니까 특별 초대지. 모자를 잘 봐.']],
   circus: [['서커스', '어서 와, 오늘의 특별 손님!'], ['라그', '박수 소리가 들리길래.'], ['서커스', '네가 망칠수록 공연은 더 굉장해져. 조명만은 안 뺏겨!']],
   gamer: [['게이머', '…'], ['라그', '저기, 사람이 왔으면 화면에서 눈 좀 떼지?'], ['게이머', '사람? 너는 내가 하는 게임의 캐릭터잖아.']],

@@ -73,7 +73,7 @@
   Storage.prototype.setItem = function (k, v) { if (!String(k).startsWith('rag-remix-')) keepSet.call(this, k, v); };
   // 새로고침하면 고친 코드가 바로 반영되게 합니다.
   const v = Date.now();
-  for (const f of ['data.js', 'gambler.js', 'gamer.js', 'circus-acts.js', 'circus-p2.js', 'circus.js', 'magician-acts.js', 'magician-p2.js', 'magician.js', 'sns-moves.js', 'sns-live.js', 'sns.js', 'wilds-acts.js', 'wilds-p2.js', 'wilds.js', 'skills-a.js', 'skills-b.js', 'skills-c.js', 'skills.js', 'sim.js', 'assets/skins/layout.js', 'skin-loader.js', 'music.js', 'skills-view.js', 'skills-view-a.js', 'skills-view-b.js', 'skills-view-c.js', 'view.js', 'gambler-view.js', 'gamer-view.js', 'circus-view.js', 'magician-view.js', 'sns-view.js', 'wilds-view.js', 'testroom.js']) document.write('<script src="' + f + '?v=' + v + '"><\/script>');
+  for (const f of ['data.js', 'gambler.js', 'gamer.js', 'circus-acts.js', 'circus-p2.js', 'circus.js', 'magician-acts.js', 'magician-p2.js', 'magician.js', 'sns-moves.js', 'sns-live.js', 'sns.js', 'wilds-acts.js', 'wilds-p2.js', 'wilds.js', 'bard.js', 'skills-a.js', 'skills-b.js', 'skills-c.js', 'skills.js', 'sim.js', 'assets/skins/layout.js', 'skin-loader.js', 'music.js', 'skills-view.js', 'skills-view-a.js', 'skills-view-b.js', 'skills-view-c.js', 'view.js', 'gambler-view.js', 'gamer-view.js', 'circus-view.js', 'magician-view.js', 'sns-view.js', 'wilds-view.js', 'bard-view.js', 'testroom.js']) document.write('<script src="' + f + '?v=' + v + '"><\/script>');
 </script>
 </body>
 </html>

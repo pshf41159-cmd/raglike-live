@@ -10,7 +10,8 @@ const SKILLS = typeof module !== 'undefined' ? require('./skills.js') : root.SKI
 const MAGICIAN = typeof module !== 'undefined' ? require('./magician.js') : root.MAGICIAN;
 const SNS = typeof module !== 'undefined' ? require('./sns.js') : root.SNS;
 const WILDS = typeof module !== 'undefined' ? require('./wilds.js') : root.WILDS;
-  const OWN_PHASES = ['gambler', 'gamer', 'circus', 'magician', 'sns', 'wilds'];
+const BARD = typeof module !== 'undefined' ? require('./bard.js') : root.BARD;
+  const OWN_PHASES = ['gambler', 'gamer', 'circus', 'magician', 'sns', 'wilds', 'bard'];
 const { HAMMERS, RELICS, FOES, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, GROUND, LAYOUTS, BOSS_LAYOUT, MESSAGES, TALK, TENSION, FAN, MASTERY, HAMMER_QUOTE, CHAT, TAUNT, HITS, PAD, ELITE, BOSS_RAGE, SUPER, HARD, JUST, MISSIONS, CONCEPTS, foeTierRange, DONOR, SPONSOR, HEIRS } = D;
 
 const GRAVITY = 0.36, MAX_FALL = 8, JUMP_V = 9.4;
@@ -175,7 +176,7 @@ function createGame(rng = Math.random) {
   function enterRoom() {
     const p = G.player;
     G.layout = isBossRoom() ? BOSS_LAYOUT : pick(LAYOUTS);
-    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null });
+    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, bd: null });
     Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 40, combo: 0 });
     p.shieldUp = has('shield');
     G.state = 'play';
@@ -305,7 +306,7 @@ function createGame(rng = Math.random) {
   function handOff(gone) {
     const p = G.player, key = G.bossQueue.shift();
     G.layout = BOSS_LAYOUT;
-    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, wet: 0, voted: false });
+    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, bd: null, wet: 0, voted: false });
     Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 90, combo: 0, hidden: false });
     p.hp = Math.min(p.max, p.hp + 40);
     skills.clear();
@@ -438,6 +439,7 @@ function createGame(rng = Math.random) {
     if (f.kind === 'circus') { dmg = circus.takeHit(f, dmg); if (dmg <= 0) return true; }   // 서커스: 전환·마지막 공연
     if (f.kind === 'magician') { dmg = magician.takeHit(f, dmg); if (dmg <= 0) return true; }   // 마술사: 공연 칸·타격 도둑
     if (f.kind === 'wilds') { dmg = wilds.takeHit(f, dmg); if (dmg <= 0) return true; }   // 와일즈: 상쇄·날씨 전환·마지막 장면
+    if (f.kind === 'bard') { dmg = bard.takeHit(f, dmg); if (dmg <= 0) return true; }   // 음유시인: 박자·곡 전환·마지막 마침표
     if (f.kind === 'sns') { dmg = sns.takeHit(f, dmg); if (dmg <= 0) return true; }   // SNS: 붙잡힘·생방송·마지막 장면
     if (f.kind === 'gamer') { dmg = gamer.takeHit(f, dmg); if (dmg <= 0) return true; }   // 게이머: 일시정지·늘린 체력바·종료 버튼
     f.hp -= dmg;
@@ -1458,6 +1460,7 @@ function createGame(rng = Math.random) {
     if (b.kind === 'circus') { circus.update(b); return; }
     if (b.kind === 'sns') { sns.update(b); return; }
     if (b.kind === 'wilds') { wilds.update(b); return; }
+    if (b.kind === 'bard') { bard.update(b); return; }
     if (b.kind === 'magician') { magician.update(b); return; }
     const p = G.player, dx = p.x - b.x, toward = Math.sign(dx) || 1, mouth = b.y - b.h * 0.65;
     const enraged = b.p2 || b.hp < b.max / 2;
@@ -2022,6 +2025,8 @@ function createGame(rng = Math.random) {
     if (G.cx && circus.locked()) { if (G.hitstop > 0) G.hitstop--; else circus.lockedStep(); return; }
     if (G.mg && magician.locked()) { if (G.hitstop > 0) G.hitstop--; else magician.lockedStep(); return; }
     if (G.sx && sns.locked()) { if (G.hitstop > 0) G.hitstop--; else sns.lockedStep(); return; }
+    if (G.bd) bard.pulse(input || NO_INPUT);   // 곡은 타격 정지 중에도 흘러갑니다.
+    if (G.bd && bard.locked()) { if (G.hitstop > 0) G.hitstop--; else bard.lockedStep(); return; }
     if (G.wx && wilds.locked()) { if (G.hitstop > 0) G.hitstop--; else wilds.lockedStep(); return; }
     if (G.hitT > 0 && --G.hitT === 0) G.hits = 0;
     if (G.hits >= 20) clip('combo', G.hits + ' HIT 연타');
@@ -2058,6 +2063,7 @@ function createGame(rng = Math.random) {
     if (G.mg) magician.tick(input || NO_INPUT);
     if (G.sx) sns.tick(input || NO_INPUT);
     if (G.wx) wilds.tick(input || NO_INPUT);
+    if (G.bd) bard.tick();
     if (G.state !== 'play') return;
     for (const f of G.foes.slice()) {
       const n0 = G.shots.length;
@@ -2086,6 +2092,7 @@ function createGame(rng = Math.random) {
   const magician = MAGICIAN({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
   const sns = SNS({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
   const wilds = WILDS({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
+  const bard = BARD({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
 
   // 세계에 남는 스킬(skills.js): 판정과 그림이 G.fields의 같은 객체를 씁니다.
   const skills = SKILLS({
@@ -2104,7 +2111,7 @@ function createGame(rng = Math.random) {
   });
 
   Object.assign(G, {
-    skills, gambler, gamer, circus, magician, sns, wilds, openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
+    skills, gambler, gamer, circus, magician, sns, wilds, bard, openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
     debug: { bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect },
   });
   return G;

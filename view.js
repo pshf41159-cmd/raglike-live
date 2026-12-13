@@ -16,7 +16,7 @@ function img(path) {
 }
 img('fx/donate-alert'); img('fx/bottle-giant');
 for (const id of ['blade', 'reed', 'storm', 'bastion']) img('rag/' + id); // 옛 그림은 원래 네 해머만 있음
-for (const art of ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'warden-wall', 'boss', 'churang', 'bigsword', 'parcel', 'sound', 'mega', 'hose', 'editor', 'fish', 'shieldy', 'rider', 'ringlight', 'medic', 'sluice', 'cam', 'dawn', 'tower', 'glow', 'coin', 'pop', 'mic', 'sub', 'sun', 'cotton', 'aud', 'thumb', 'gold', 'subbtn', 'bell', 'glitch', 'party', 'ramen', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic']) for (const s of ['normal', 'tell', 'down']) img('foes/' + art + '-' + s);
+for (const art of ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'warden-wall', 'boss', 'churang', 'bigsword', 'parcel', 'sound', 'mega', 'hose', 'editor', 'fish', 'shieldy', 'rider', 'ringlight', 'medic', 'sluice', 'cam', 'dawn', 'tower', 'glow', 'coin', 'pop', 'mic', 'sub', 'sun', 'cotton', 'aud', 'thumb', 'gold', 'subbtn', 'bell', 'glitch', 'party', 'ramen', 'bard', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic']) for (const s of ['normal', 'tell', 'down']) img('foes/' + art + '-' + s);
 // 전용 피격 그림이 있는 적만. 없는 적은 평상시 그림을 젖혀서 씁니다.
 const HAS_HURT = ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'churang', 'warden-wall', 'boss', 'bigsword', 'parcel', 'sound', 'hose', 'editor', 'fish', 'rider', 'ringlight', 'sluice', 'dawn', 'tower', 'coin', 'pop', 'sub', 'sun', 'aud', 'thumb', 'subbtn', 'glitch', 'ramen', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'shieldy', 'bell', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic', 'gambler', 'gamer', 'circus', 'magician'];
 for (const bg of ['circus', 'night']) img('bg/' + bg); for (const pose of ['bow', 'kick', 'roll', 'cheer', 'balance', 'cling', 'throw', 'clap', 'fall', 'down']) img('foes/circus-' + pose);
@@ -72,6 +72,7 @@ function updateBgm() {
   if (G.sx && (G.sx.hush || G.sx.paused)) want = null;
   if (G.wx && G.wx.song && want) want = G.wx.song;   // 와일즈: 고기 굽기 곡·폭풍 곡
   if (G.wx && G.wx.hush) want = null;
+  if (boss && boss.kind === 'bard') want = null;   // 음유시인: 곡을 박자에 맞춰 bard-view.js가 직접 연주
   if (want !== bgmSong) {
     if (bgmPlayer) bgmPlayer.stop();
     bgmSong = want;
@@ -83,6 +84,7 @@ function updateBgm() {
 }
 
 const SOUNDS = {
+  bard: (e) => { if (window.BARD_VIEW) window.BARD_VIEW.sound(e, G, audio, muted); },
   just: () => { tone(1760, 0.08, 'triangle', 0.07, 0.5); tone(2637, 0.18, 'sine', 0.05, 0.7, 0.05); },
   super: () => { tone(880, 0.12, 'square', 0.08, 0.5); tone(55, 0.6, 'sawtooth', 0.12, 0.6, 0.05); tone(1320, 0.3, 'triangle', 0.06, 0.4, 0.1); },
   mission: () => { tone(659, 0.1, 'triangle', 0.07, 1); tone(880, 0.1, 'triangle', 0.07, 1, 0.08); tone(1175, 0.25, 'triangle', 0.07, 1, 0.16); },
@@ -615,7 +617,7 @@ function drawEcho(e) {
   ctx.restore();
 }
 // 보스 전용 그림(gambler-view.js)에 넘기는 도구
-const bossArt = (part) => { for (const a of [window.GAMBLER_VIEW, window.GAMER_VIEW, window.CIRCUS_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, echo: drawEcho }); };
+const bossArt = (part) => { for (const a of [window.GAMBLER_VIEW, window.GAMER_VIEW, window.CIRCUS_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW, window.BARD_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, echo: drawEcho }); };
 
 function drawFoe(f) {
   if (f.forceHide) return;   // 게이머 5막: 화면 밖에서 조작 중
@@ -627,7 +629,7 @@ function drawFoe(f) {
   const showHurt = f.boss ? !down && (f.stun > 0 || f.hurt > 9) : hurt;
   if (showHurt && HAS_HURT.includes(f.art) && ready(img('foes/' + f.art + '-hurt'))) pose = 'hurt';
   if (f.kind === 'gamer' && !down && pose !== 'hurt') pose = f.forcePose || (G.gx && G.gx.pressT > 0 ? 'tell' : 'normal');
-  if ((f.kind === 'circus' || f.kind === 'magician' || f.kind === 'sns' || f.kind === 'wilds') && !down && f.forcePose) pose = f.forcePose;
+  if ((f.kind === 'circus' || f.kind === 'magician' || f.kind === 'sns' || f.kind === 'wilds' || f.kind === 'bard') && !down && f.forcePose) pose = f.forcePose;
   const sprite = img('foes/' + f.art + '-' + pose);
   ctx.save();
   ctx.translate(Math.round(f.x), Math.round(f.y));
@@ -1754,7 +1756,7 @@ function drawHUD() {
     ctx.fillStyle = '#c9a0ff'; ctx.fillRect(480, 338, w, 6);
     ctx.fillStyle = '#f3e9ff'; ctx.beginPath(); ctx.arc(486 + w, 341, 8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#24123c'; ctx.lineWidth = 2; ctx.stroke();
   }
-  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.cine && G.mg.data.end > 0) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && boss.kind === 'wilds' && G.wx && G.wx.barGone);   // 마지막 장면: 체력바 없음
+  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.cine && G.mg.data.end > 0) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && boss.kind === 'wilds' && G.wx && G.wx.barGone) || (boss && boss.kind === 'bard');   // 마지막 장면: 체력바 없음
   if (boss && !gone && !(gx && (gx.act === 4 || gx.intro < 90))) {
     if (!(lostAll && G.gm.noBar)) {
       ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(160, 336, 320, 10);

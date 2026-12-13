@@ -20,7 +20,7 @@
   }
   for (const [id, h] of Object.entries(D.HAMMERS)) $('tr-hammer').appendChild(new Option(h.name, id));
   D.CHAPTERS.forEach((c, i) => $('tr-chapter').appendChild(new Option((i + 1) + '장 ' + c.name, i)));
-  const ACT_BOSS = { gambler: window.GAMBLER, gamer: window.GAMER, circus: window.CIRCUS, magician: window.MAGICIAN, sns: window.SNS, wilds: window.WILDS };   // 막을 고를 수 있는 보스
+  const ACT_BOSS = { gambler: window.GAMBLER, gamer: window.GAMER, circus: window.CIRCUS, magician: window.MAGICIAN, sns: window.SNS, wilds: window.WILDS, bard: window.BARD };   // 막을 고를 수 있는 보스
   function fillActs() {
     const def = ACT_BOSS[$('tr-boss').value], sel = $('tr-act'), keep = sel.value;
     sel.textContent = '';
