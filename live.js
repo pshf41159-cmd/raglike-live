@@ -124,7 +124,47 @@
     if (blocker && (G.paused || !PICKING.includes(G.state))) unblock();   // 멈추면 막을 걷어 재개를 가리지 않습니다
   }, 100);
 
+  // ---------- 내 추랑이 ----------
+  // 조종판의 키로 움직이는 적 추랑이. 보통 추랑이보다 생명이 조금 많습니다.
+  let keys = {}, keysAt = 0;
+  const mine = () => G.foes.find((f) => f.drive && f.hp > 0);
+  function pad(m) { keys = { left: !!m.left, right: !!m.right, jump: !!m.jump || keys.jump, hit: !!m.hit || keys.hit, shot: !!m.shot || keys.shot }; keysAt = Date.now(); }
+  function drive(f) {
+    if (Date.now() - keysAt > 1200) keys = {};   // 소식이 끊기면 멈춥니다
+    const p = G.player, move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (move) f.dir = move;
+    f.vx = move * 3;
+    if (keys.jump && f.onGround) { f.vy = -9.5; f.onGround = false; }
+    if (f.swing > 0) f.swing--;
+    if (f.reload > 0) f.reload--;
+    if (keys.hit && !f.swing) {
+      f.swing = 24;
+      G.fx.push({ type: 'ring', x: f.x + f.dir * 30, y: f.y - 18, r: 30, t: 12, color: '#ffab76' });
+    }
+    if (f.swing === 16 && (p.x - f.x) * f.dir > -12 && Math.abs(p.x - f.x) < 58 && Math.abs(p.y - f.y) < 46) G.debug.hurtPlayer(13, f.x);
+    if (keys.shot && !f.reload) {
+      f.reload = 40;
+      const a = Math.atan2(p.y - 20 - (f.y - 20), p.x - f.x);
+      G.debug.shoot(f.x, f.y - 20, Math.cos(a) * 3, Math.sin(a) * 3, { dmg: 10, text: f.words || '자니?' });
+    }
+    keys.jump = keys.hit = keys.shot = false;   // 한 번 누른 것은 한 번만
+    f.state = f.swing > 14 ? 'tell' : 'move';
+  }
+
   const ACTIONS = {
+    me_spawn(c) {
+      if (mine()) return '이미 나와 있어요';
+      const f = G.debug.spawnFoe('guard', clampX(G.player.x + (G.player.x < G.layout.width / 2 ? 180 : -180)), D.GROUND);
+      f.hp = f.max = Math.round(f.max * 1.35); f.scale = 1.15; f.state = 'move'; f.t = 0; f.drive = drive; f.tag = clean(c.name, 10) || '수상한 추랑이';
+      keys = {}; G.clearTimer = 0;
+      shout('수상한 추랑이 등장!', '#ffcf6b');
+    },
+    me_leave() {
+      const f = mine();
+      if (!f) return '나와 있는 추랑이가 없어요';
+      G.foes.splice(G.foes.indexOf(f), 1);
+      G.fx.push({ type: 'dust', x: f.x, y: f.y, t: 18, life: 18, big: true });
+    },
     dance() { if (!window.LIVESHOW.dance(shout)) return '이미 춤추는 중이에요'; },
     block() {
       if (armed || blocker) return '이미 방해 중이에요';
@@ -238,6 +278,7 @@
     chapter: G.chapter + 1, room: G.room + 1,
     hp: G.player ? Math.ceil(G.player.hp) : 0, max: G.player ? G.player.max : 0,
     boss: (G.foes.find((f) => f.boss && f.hp > 0) || {}).kind || '',
+    me: mine() ? Math.ceil(mine().hp) + '/' + mine().max : '',
   });
 
   function serve(peer, conn) {
@@ -250,6 +291,7 @@
       }
       if (!directors.has(conn)) return;
       if (m.type === 'mouse') { window.LIVESHOW.mouse(m); return; }
+      if (m.type === 'pad') { const f = mine(); if (f) { pad(m); if (typeof m.text === 'string') f.words = clean(m.text, 16); } return; }
       if (m.type !== 'cmd') return;
       const why = run(m);
       conn.send({ type: 'result', cmd: m.cmd, ok: !why, why: why || '' });

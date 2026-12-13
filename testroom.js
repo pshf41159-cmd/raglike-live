@@ -1,0 +1,69 @@
+// 테스트창: 보스를 골라 바로 싸워 보는 시험 방. 본 게임(index.html)에는 영향이 없습니다.
+// 새 보스는 data.js의 BOSSES에 test: true 로 넣으면 여기 '시험 중'에 나오고, CHAPTERS에 넣기 전까지 본 게임에는 안 나옵니다.
+(function () {
+  'use strict';
+  const G = window.RAG, D = window.DATA;
+  const $ = (id) => document.getElementById(id);
+  const inGame = new Set(D.CHAPTERS.flatMap((c) => [].concat(c.boss)));
+  const groups = { '시험 중': [], '게임에 넣은 보스': [], '보관 중': [] };
+  for (const [key, b] of Object.entries(D.BOSSES)) {
+    if (key === 'report') continue;   // 그림이 없는 미완성분
+    groups[b.test ? '시험 중' : inGame.has(key) ? '게임에 넣은 보스' : '보관 중'].push([key, b.name]);
+  }
+  for (const [label, list] of Object.entries(groups)) {
+    if (!list.length) continue;
+    const g = document.createElement('optgroup'); g.label = label;
+    for (const [key, name] of list) g.appendChild(new Option(name, key));
+    $('tr-boss').appendChild(g);
+  }
+  for (const [id, h] of Object.entries(D.HAMMERS)) $('tr-hammer').appendChild(new Option(h.name, id));
+  D.CHAPTERS.forEach((c, i) => $('tr-chapter').appendChild(new Option((i + 1) + '장 ' + c.name, i)));
+  const ACT_BOSS = { gambler: window.GAMBLER, gamer: window.GAMER, circus: window.CIRCUS, magician: window.MAGICIAN, sns: window.SNS, wilds: window.WILDS };   // 막을 고를 수 있는 보스
+  function fillActs() {
+    const def = ACT_BOSS[$('tr-boss').value], sel = $('tr-act'), keep = sel.value;
+    sel.textContent = '';
+    if (def) def.ACTS.forEach((a, i) => sel.appendChild(new Option(a.name, i)));
+    if (def && keep && keep < def.ACTS.length) sel.value = keep;
+    $('tr-act-label').hidden = !def;
+  }
+
+  // 고른 것은 새로고침해도 남겨 둡니다.
+  const saved = JSON.parse(sessionStorage.getItem('testroom') || '{}');
+  $('tr-chapter').value = saved.chapter || 2;
+  for (const id of ['tr-boss', 'tr-hammer']) if (saved[id] && [...$(id).options].some((o) => o.value === saved[id])) $(id).value = saved[id];
+  for (const id of ['tr-god', 'tr-skip']) if (saved[id] !== undefined) $(id).checked = saved[id];
+  fillActs();
+  if (saved.act && $('tr-act').querySelector('option[value="' + saved.act + '"]')) $('tr-act').value = saved.act;
+  const remember = () => sessionStorage.setItem('testroom', JSON.stringify({ chapter: $('tr-chapter').value, 'tr-boss': $('tr-boss').value, 'tr-hammer': $('tr-hammer').value, 'tr-god': $('tr-god').checked, 'tr-skip': $('tr-skip').checked, act: $('tr-act').value }));
+
+  let ended = 0;
+  function begin() {
+    remember(); ended = 0;
+    const key = $('tr-boss').value, ch = +$('tr-chapter').value;
+    if (!D.TALK[key]) D.TALK[key] = [[D.BOSSES[key].name, '…']];
+    G.openPick(); G.start($('tr-hammer').value); G.advanceTalk(true);
+    const keep = D.CHAPTERS[ch].boss;
+    D.CHAPTERS[ch].boss = [key];
+    G.chapter = ch; G.room = D.ROOMS_PER_CHAPTER; G.foes = [];
+    G.debug.enterRoom();
+    D.CHAPTERS[ch].boss = keep;
+    fillActs();
+    if ($('tr-skip').checked) { G.skipScene(); G.advanceTalk(true); }
+    if (ACT_BOSS[key] && +$('tr-act').value) { G.advanceTalk(true); G[key].jump(+$('tr-act').value); }
+  }
+  $('tr-start').onclick = begin;
+  $('tr-half').onclick = () => { const b = G.foes.find((f) => f.boss && f.hp > 0); if (b) { G.voted = true; b.hp = Math.min(b.hp, Math.floor(b.max * 0.49)); } };
+  for (const id of ['tr-boss', 'tr-hammer', 'tr-chapter', 'tr-act']) $(id).onchange = () => { $(id).blur(); begin(); };
+  for (const id of ['tr-god', 'tr-skip']) $(id).onchange = () => { $(id).blur(); remember(); };
+  // 버튼에 초점이 남으면 Space(점프)가 버튼을 다시 누르므로, 초점을 주지 않습니다.
+  for (const b of document.querySelectorAll('#tr button')) b.addEventListener('mousedown', (e) => e.preventDefault());
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) begin(); });
+
+  setInterval(() => {
+    if (!G.player) return;
+    if ($('tr-god').checked && G.state === 'play') G.player.hp = G.player.max;
+    // 보스를 잡으면 보상 화면 대신 같은 보스로 다시 시작합니다.
+    if (G.state === 'reward' || G.state === 'win') { if (++ended > 30) begin(); }
+  }, 40);
+  begin();
+})();

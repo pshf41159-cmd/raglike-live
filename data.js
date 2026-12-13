@@ -212,6 +212,12 @@ const BOSSES = {
   fanart: { name: '팬아트 추랑이', art: 'fanart', hp: 920, w: 50, h: 56, scale: 1, moves: ['cross', 'wall', 'ring', 'rain', 'spiral', 'charge'] },
   critic: { name: '악플러 추랑이', art: 'critic', hp: 250, w: 52, h: 58, scale: 1.1, moves: ['flame', 'type', 'ratio', 'flame', 'type', 'ratio'] },
   report: { name: '신고 추랑이', art: 'report', hp: 270, w: 54, h: 60, scale: 1.1, moves: ['stamp', 'gavel', 'yellow', 'timeout', 'gavel', 'stamp'] },
+  circus: { name: '서커스 추랑이', art: 'circus', hp: 170, w: 54, h: 58, scale: 1.15, moves: [], test: true },   // 규칙은 circus.js
+  magician: { name: '마술사 추랑이', art: 'magician', hp: 260, w: 54, h: 58, scale: 1.15, moves: [], test: true },   // 규칙은 magician.js
+  sns: { name: 'SNS 추랑이', art: 'sns', hp: 180, w: 40, h: 50, scale: 1.15, moves: [], test: true },   // 규칙은 sns.js
+  wilds: { name: '몬스터 헌터 와일즈 추랑이', art: 'wilds', hp: 180, w: 40, h: 52, scale: 1.15, moves: [], test: true },   // 규칙은 wilds.js
+  gamer: { name: '게이머 추랑이', art: 'gamer', hp: 430, w: 54, h: 58, scale: 1.2, moves: [], test: true },   // 규칙은 gamer.js
+  gambler: { name: '겜블러 추랑이', art: 'gambler', hp: 420, w: 54, h: 58, scale: 1.2, moves: [], test: true },   // 규칙은 gambler.js
   sponsor: { name: '큰손 후원 추랑이', art: 'sponsor', hp: 285, w: 56, h: 62, scale: 1.1, moves: ['volley', 'don1', 'ring', 'don10', 'don100', 'rain', 'don1', 'don10'] },
   roulette: { name: '룰렛 추랑이', art: 'roulette', hp: 330, w: 50, h: 56, scale: 1, moves: ['spiral', 'barrage', 'volley', 'ring', 'drop', 'rain'] },
   sluice: { name: '수문지기 추랑이', art: 'sluice', hp: 800, w: 54, h: 58, scale: 1, moves: ['hose', 'quake', 'ring', 'rain', 'charge'] },
@@ -310,6 +316,12 @@ const TALK = {
   critic: [['악플러', 'ㅋㅋ 아직도 방송해? 석 달 쉬었으면 접지 그랬어.'], ['라그', '그 말풍선, 되받아쳐 줄게.'], ['악플러', '어디 해 보든가. 내 말은 안 맞아야 정상이거든!']],
   report: [['신고', '방송 정지 사유 접수. 석 달 미접속 및 무단 복귀입니다.'], ['라그', '내 방송인데 무단이 어딨어.'], ['신고', '심의 중에는 말씀 금지! 신고 도장 찍겠습니다!']],
   sponsor: [['큰손', '라그 너... 내가 얼마나 후원을 했는데, 지금까지 안 나타났다고?'], ['라그', '석 달 쉰 건 미안한데, 그게 후원이랑 무슨...'], ['큰손', '무슨 상관이냐고? 전부 상관있지! 알림 47개 중 절반이 내 거야!'], ['큰손', '됐어! 후원 맛 좀 받아봐!']],
+  sns: [['SNS', '라그야! 여기 서 봐! 내가 자리 다 잡아 놨어!'], ['라그', '무슨 자리?'], ['SNS', '오늘은 꼭 같이 찍은 사진 올린다고 했단 말이야!']],
+  wilds: [['헌터', '여기 게시판 보여? 오늘 토벌 대상이 너래.'], ['라그', '누가 올렸는데.'], ['헌터', '나!']],
+  magician: [['마술사', '특별 초대석은 딱 한 자리.'], ['라그', '표 산 적 없는데.'], ['마술사', '그러니까 특별 초대지. 모자를 잘 봐.']],
+  circus: [['서커스', '어서 와, 오늘의 특별 손님!'], ['라그', '박수 소리가 들리길래.'], ['서커스', '네가 망칠수록 공연은 더 굉장해져. 조명만은 안 뺏겨!']],
+  gamer: [['게이머', '…'], ['라그', '저기, 사람이 왔으면 화면에서 눈 좀 떼지?'], ['게이머', '사람? 너는 내가 하는 게임의 캐릭터잖아.']],
+  gambler: [['겜블러', '어서 와. 네 판돈은 받아 뒀어. 석 달 치 알림 전부.'], ['라그', '내 알림을 걸고 뭘 하겠다는 건데?'], ['겜블러', '네 다음 행동을 맞히는 거지. 자, 걸 준비 됐어?']],
   roulette: [['룰렛', '자, 오늘의 이벤트는! 라그 때리기 룰렛, 돌립니다!'], ['라그', '내가 걸리는 칸밖에 없네.'], ['룰렛', '어머, 꽝도 있었는데... 다시 돌릴게요!']],
   ramen: [['라면', '방송 전에 든든히 먹고 가세요! 면은 3분이면 불어요!'], ['라그', '나 지금 3분도 못 기다리거든.'], ['라면', '그럼 국물부터 맞으세요, 뜨거운 걸로!']],
   glitch: [['방송사고', '어, 화면이 왜 이래? 아니 이건 내 탓이 아니에요!'], ['라그', '그 케이블 네가 뽑은 거 아냐?'], ['방송사고', '지지직... 사고는 생방송의 꽃이죠!']],

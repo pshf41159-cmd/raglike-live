@@ -22,7 +22,7 @@
   #info, .dim { color: #aaa5c6; font-size: .85em; }
   #why { color: #ffcf6b; font-size: .9em; }
   main { display: grid; gap: 12px; padding: 12px; max-width: 72em; margin: 0 auto; }
-  @media (min-width: 56em) { main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } #left { position: sticky; top: 5.5em; } }
+  @media (min-width: 56em) { main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
   .box { border: 1px solid #453d72; border-radius: .7em; padding: 10px; margin-bottom: 10px; }
   .box b { color: #ffe7a1; }
   #tabs { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -32,6 +32,10 @@
   .grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 6.4em; justify-content: center; }
   .grid i { font-style: normal; font-size: 1.7em; line-height: 1.2; }
   .grid small { color: #b9b4d6; font-size: .75em; }
+  .row, .pad { display: flex; gap: 6px; margin: 8px 0; }
+  .row button { flex: 1; }
+  .pad button { flex: 1; min-height: 3.4em; padding: .3em; touch-action: none; user-select: none; }
+  .pad button.down { background: #ff9db5; color: #2a1030; }
   #toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: #fff; color: #2a1030; font-weight: bold; border-radius: 99px; padding: .6em 1.2em; max-width: 92%; box-shadow: 0 4px 18px #0008; opacity: 0; pointer-events: none; transition: opacity .2s; }
   #toast.show { opacity: 1; }
   #toast.bad { background: #ffb3b3; }
@@ -55,6 +59,12 @@
       <b>② 방송 화면</b>
       <video id="view" autoplay muted playsinline style="width:100%;aspect-ratio:16/9;background:#000;touch-action:none;cursor:crosshair"></video>
       <div class="dim">화면을 누른 채 움직이면 라그를 끌고 다녀요. (메뉴 글자는 안 보입니다)</div>
+    </div>
+    <div class="box">
+      <b>🎮 내 추랑이</b> <span id="me" class="dim">아직 안 불렀어요</span>
+      <div class="row"><button data-cmd="me_spawn"><span>추랑이 부르기</span></button><button data-cmd="me_leave"><span>돌려보내기</span></button></div>
+      <div class="pad"><button data-pad="left">◀</button><button data-pad="right">▶</button><button data-pad="jump">⤴ 점프</button><button data-pad="hit">👊 때리기</button><button data-pad="shot">💬 말풍선</button></div>
+      <div class="dim">키보드: ← → 또는 A D 이동 · W/Space 점프 · J 때리기 · K 말풍선. 말풍선 글은 "글 보내기" 칸에 적은 글이에요.</div>
     </div>
   </div>
   <div>
@@ -151,9 +161,31 @@
   view.onpointerup = view.onpointercancel = (e) => { holding = false; point(e, true); };
   setInterval(() => { if (holding && last) point(last, true); }, 500);   // 가만히 누르고 있어도 놓치지 않게
 
+  // ---------- 내 추랑이 조종 ----------
+  const held = {};
+  const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyJ: 'hit', KeyK: 'shot' };
+  // 이동은 누르는 동안, 점프·때리기·말풍선은 누른 순간 한 번만 보냅니다.
+  function sendPad(tap) { if (connected) conn.send({ type: 'pad', text: $('text').value, left: !!held.left, right: !!held.right, jump: tap === 'jump', hit: tap === 'hit', shot: tap === 'shot' }); }
+  function press(k, on) {
+    if (!!held[k] === on) return;
+    held[k] = on;
+    document.querySelector('[data-pad=' + k + ']').classList.toggle('down', on);
+    sendPad(on ? k : '');
+  }
+  for (const b of document.querySelectorAll('[data-pad]')) {
+    b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(b.dataset.pad, true); };
+    b.onpointerup = b.onpointercancel = () => press(b.dataset.pad, false);
+  }
+  const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+  window.addEventListener('keydown', (e) => { const k = KEYS[e.code]; if (!k || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (!e.repeat) press(k, true); });
+  window.addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k && !typing(e)) { e.preventDefault(); press(k, false); } });
+  window.addEventListener('blur', () => { for (const k in held) if (held[k]) press(k, false); });
+  setInterval(() => { if (held.left || held.right) sendPad(); }, 400);   // 누르고 있는 동안 계속 알립니다
+
   function onData(m) {
     if (m.type === 'status') {
       connected = true; playing = m.state === 'play' && !m.paused;
+      $('me').textContent = m.me ? '생명 ' + m.me : '아직 안 불렀어요';
       $('state').textContent = '연결됨 · ' + (m.paused ? '일시정지' : STATE[m.state] || m.state);
       $('info').textContent = m.max ? m.chapter + '장 ' + m.room + '번 방 · 생명 ' + m.hp + '/' + m.max + (m.boss ? ' · 보스전' : '') : '';
     } else if (m.type === 'result') {

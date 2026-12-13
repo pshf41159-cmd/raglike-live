@@ -18,7 +18,13 @@ img('fx/donate-alert'); img('fx/bottle-giant');
 for (const id of ['blade', 'reed', 'storm', 'bastion']) img('rag/' + id); // 옛 그림은 원래 네 해머만 있음
 for (const art of ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'warden-wall', 'boss', 'churang', 'bigsword', 'parcel', 'sound', 'mega', 'hose', 'editor', 'fish', 'shieldy', 'rider', 'ringlight', 'medic', 'sluice', 'cam', 'dawn', 'tower', 'glow', 'coin', 'pop', 'mic', 'sub', 'sun', 'cotton', 'aud', 'thumb', 'gold', 'subbtn', 'bell', 'glitch', 'party', 'ramen', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic']) for (const s of ['normal', 'tell', 'down']) img('foes/' + art + '-' + s);
 // 전용 피격 그림이 있는 적만. 없는 적은 평상시 그림을 젖혀서 씁니다.
-const HAS_HURT = ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'churang', 'warden-wall', 'boss', 'bigsword', 'parcel', 'sound', 'hose', 'editor', 'fish', 'rider', 'ringlight', 'sluice', 'dawn', 'tower', 'coin', 'pop', 'sub', 'sun', 'aud', 'thumb', 'subbtn', 'glitch', 'ramen', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'shieldy', 'bell', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic'];
+const HAS_HURT = ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'churang', 'warden-wall', 'boss', 'bigsword', 'parcel', 'sound', 'hose', 'editor', 'fish', 'rider', 'ringlight', 'sluice', 'dawn', 'tower', 'coin', 'pop', 'sub', 'sun', 'aud', 'thumb', 'subbtn', 'glitch', 'ramen', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'shieldy', 'bell', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic', 'gambler', 'gamer', 'circus', 'magician'];
+for (const bg of ['circus', 'night']) img('bg/' + bg); for (const pose of ['bow', 'kick', 'roll', 'cheer', 'balance', 'cling', 'throw', 'clap', 'fall', 'down']) img('foes/circus-' + pose);
+for (const n of ['stand', 'toss', 'kick', 'link', 'flat', 'pull']) img('foes/cch-' + n); for (const n of ['hat', 'ball', 'barrel', 'base', 'bike', 'staff']) img('foes/ccp-' + n);
+img('bg/theater'); img('bg/backstage');
+for (const n of ['normal', 'show', 'bow', 'tell', 'hurt', 'down', 'throw', 'yank', 'snap', 'flat', 'wet', 'cling']) img('foes/magician-' + n);
+for (const n of ['mgh-bunny', 'mgh-squash', 'mgh-leap', 'mgh-crew', 'mgh-fan', 'mgh-fanbig', 'mgp-hat', 'mgp-coin', 'mgp-dove1', 'mgp-dove2', 'mgp-card', 'mgp-watch']) img('foes/' + n);
+img('foes/gamer-sit'); img('cut/gamer-face');
 for (const art of HAS_HURT) img('foes/' + art + '-hurt');
 for (const bg of ['gate', 'locks', 'studio', 'roof', 'hub']) img('bg/' + bg);
 
@@ -46,123 +52,33 @@ function tone(freq, dur, type, vol, slide, delay) {
   o.start(t); o.stop(t + dur);
 }
 // ---------- 배경음악 ----------
-// 직접 지은 짧은 칩튠 곡을 박자에 맞춰 미리 예약해 연주합니다. 장마다 곡이 다르고 보스 방은 따로.
-// prog: [근음 반음, 단조?], lead: 반음 높이(널은 쉼표), 한 칸 = 16분음표.
-const _ = null;
-const DRUMS = {   // 16칸: k=킥, s=스네어, h=하이햇, 점=쉼
-  march:  { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
-  four:   { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.' },
-  gallop: { k: 'x..x..x.x..x..x.', s: '....x.......x..x', h: 'x.x.x.x.x.x.x.xx' },
-  broken: { k: 'x.....x...x...x.', s: '....x.......x.x.', h: 'xxxxxxxxxxxxxxxx' },
-  bounce: { k: 'x.x...x.x.x...x.', s: '....x.......x...', h: '.x.x.x.x.x.x.x.x' },
-  soft:   { k: 'x.......x.......', s: '................', h: '..x...x...x...x.' },
-  none:   { k: '................', s: '................', h: '................' },
-};
-// bass: 'root' 한 박마다 근음, 'pump' 8분음표 펌핑, 'walk' 근음-5도 오가기, 'drone' 길게 한 음
-const SONGS = {
-  gate: { bpm: 128, key: 57, drums: 'soft', bass: 'root', prog: [[0, 0], [5, 0], [7, 0], [3, 1]],
-    lead: [12, _, 11, 12, 14, _, 12, _, 9, _, 7, _, 9, _, _, _, 5, _, 7, 9, 12, _, 9, _, 7, _, 5, _, 4, _, _, _,
-      7, _, 9, 11, 12, _, 14, _, 16, _, 14, _, 12, _, _, _, 15, _, 14, _, 12, _, 10, _, 12, _, _, _, _, _, _, _] },
-  locks: { bpm: 136, key: 55, drums: 'four', bass: 'walk', prog: [[0, 1], [8, 0], [3, 0], [10, 0]],
-    lead: [12, _, 15, _, 14, 12, _, 10, 12, _, _, _, 7, _, _, _, 8, _, 12, _, 15, _, 17, 15, 14, _, _, _, 12, _, _, _,
-      15, _, 14, _, 12, _, 10, _, 8, _, 10, _, 12, _, _, _, 14, _, 12, _, 10, _, 7, _, 10, _, _, _, _, _, _, _] },
-  studio: { bpm: 144, key: 52, drums: 'bounce', bass: 'pump', prog: [[0, 1], [7, 0], [8, 0], [5, 1]],
-    lead: [12, 12, _, 15, _, 12, 19, _, 17, _, 15, _, 14, _, 12, _, 11, _, 14, _, 19, _, 17, 15, 14, _, _, _, _, _, _, _,
-      12, _, 15, 17, 19, _, 20, _, 19, _, 17, _, 15, _, 14, _, 13, _, 15, _, 17, _, 13, _, 12, _, _, _, _, _, _, _] },
-  roof: { bpm: 140, key: 54, drums: 'gallop', bass: 'pump', prog: [[0, 0], [9, 1], [5, 0], [7, 0]],
-    lead: [14, _, 16, 17, 19, _, 17, _, 16, _, 14, _, 12, _, _, _, 12, _, 14, 16, 17, _, 16, _, 14, _, 12, _, 11, _, _, _,
-      9, _, 12, _, 14, 16, 17, _, 19, _, 21, _, 19, _, _, _, 17, _, 16, _, 14, _, 16, _, 12, _, _, _, _, _, _, _] },
-  // ----- 보스마다 따로 있는 곡 -----
-  warden: { bpm: 126, key: 45, drums: 'march', bass: 'root', arp: false, prog: [[0, 1], [0, 1], [8, 0], [7, 0]],   // 묵직한 행진곡
-    lead: [12, _, _, 12, _, _, 15, _, 12, _, _, 10, _, _, _, _, 12, _, _, 12, _, _, 17, _, 15, _, _, 12, _, _, _, _,
-      20, _, _, 19, _, _, 17, _, 15, _, _, 17, _, _, _, _, 19, _, 17, _, 15, _, 14, _, 12, _, _, _, _, _, _, _] },
-  fish: { bpm: 150, key: 52, drums: 'bounce', bass: 'walk', prog: [[0, 0], [5, 0], [2, 1], [7, 0]],   // 통통 튀는 물장구
-    lead: [12, 16, 19, 16, 12, 16, 19, 24, 23, _, 19, _, 16, _, 12, _, 14, 17, 21, 17, 14, 17, 21, 26, 24, _, 21, _, 17, _, 14, _,
-      11, 14, 18, 14, 11, 14, 18, 23, 21, _, 18, _, 14, _, 11, _, 12, _, 16, _, 19, _, 24, _, 23, 21, 19, 16, 14, _, 12, _] },
-  editor: { bpm: 160, key: 50, drums: 'broken', bass: 'pump', prog: [[0, 1], [3, 1], [5, 0], [6, 1]],   // 뚝뚝 끊기는 편집 점프컷
-    lead: [12, _, 12, _, _, 15, _, _, 12, _, _, 13, _, _, 12, _, 17, _, 17, _, _, 20, _, _, 17, _, _, 18, _, _, 17, _,
-      15, _, 15, 17, 15, _, 13, _, 12, _, 10, _, 12, _, _, _, 24, _, _, 22, _, _, 20, _, 19, _, _, 17, _, _, 15, _] },
-  roulette: { bpm: 156, key: 55, drums: 'four', bass: 'root', arp: true, prog: [[0, 0], [7, 0], [9, 1], [5, 0]],   // 반짝이는 카지노
-    lead: [24, _, 19, _, 16, _, 19, _, 24, _, 19, _, 16, 19, 24, _, 23, _, 19, _, 14, _, 19, _, 23, _, 19, _, 14, 19, 23, _,
-      21, _, 17, _, 14, _, 17, _, 21, 24, 21, _, 17, _, 14, _, 19, 19, _, 19, 21, _, 23, _, 24, _, _, _, 28, _, _, _] },
-  chat: { bpm: 168, key: 53, drums: 'gallop', bass: 'pump', arp: true, prog: [[0, 1], [8, 0], [3, 0], [10, 0]],   // 정신없는 채팅창 속도전
-    lead: [12, 15, 17, 15, 12, 15, 17, 20, 19, 17, 15, 12, 15, 17, 19, 22, 20, 19, 17, 15, 17, 19, 20, 24, 22, 20, 19, 17, 15, 17, 19, 15,
-      12, _, 12, 15, 17, _, 20, _, 19, _, 17, _, 15, _, 12, _, 24, 22, 20, 19, 17, 15, 14, 12, 14, 15, 17, 19, 20, 22, 24, _] },
-  sponsor: { bpm: 148, key: 55, drums: 'bounce', bass: 'pump', arp: true, coin: true, prog: [[0, 0], [5, 0], [7, 0], [0, 0]],   // 번쩍번쩍 후원 팡파르
-    lead: [12, _, 16, _, 19, _, 16, _, 12, _, 16, _, 19, _, 24, _, 17, _, 21, _, 24, _, 21, _, 17, _, 21, _, 24, _, 26, _,
-      19, _, 23, _, 26, _, 23, _, 19, 21, 23, 24, _, 23, _, 21, 24, _, 19, _, 16, _, 12, _, 16, 19, 24, _, _, _, _, _] },
-  giant: { bpm: 158, key: 48, drums: 'gallop', bass: 'pump', arp: true, prog: [[0, 1], [8, 0], [5, 1], [7, 0]],   // 최종 결전
-    lead: [12, _, 15, _, 19, _, 15, _, 20, _, 19, _, 15, _, 12, _, 13, _, 17, _, 20, _, 17, _, 22, _, 20, _, 17, _, 13, _,
-      15, _, 19, _, 24, _, 22, _, 20, _, 19, _, 17, _, 15, _, 14, 15, 17, 19, 20, 22, 24, _, 27, _, 24, _, 22, _, 20, _] },
-  boss: { bpm: 152, key: 50, drums: 'gallop', bass: 'pump', arp: true, prog: [[0, 1], [1, 0], [0, 1], [7, 0]],
-    lead: [12, _, 12, 13, 12, _, 10, _, 12, _, _, 15, _, 13, 12, _, 12, _, 12, 13, 15, _, 17, _, 18, _, 17, _, 15, _, 13, _,
-      24, _, 22, _, 20, _, 19, _, 17, _, 15, _, 13, _, 12, _, 13, _, 15, _, 17, _, 19, _, 18, _, 17, _, 15, _, 13, _] },
-  // 큰손 후원 추랑이 등장 전, 텅 빈 방송실: 아주 드문드문한 음과 낮은 울림
-  empty: { bpm: 70, key: 50, drums: 'none', bass: 'drone', arp: false, prog: [[0, 1], [0, 1], [8, 0], [7, 0]],
-    lead: [12, _, _, _, _, _, _, _, 11, _, _, _, _, _, _, _, 10, _, _, _, _, _, 15, _, _, _, _, _, _, _, _, _,
-      12, _, _, _, _, _, _, _, 8, _, _, _, _, _, _, _, 7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _] },
-};
+// 곡과 악기는 music.js에 있고, 여기서는 지금 어느 곡을 틀지만 정합니다.
 const BGM_FOR_CHAPTER = ['gate', 'locks', 'studio', 'roof'];
-let bgmGain = null, bgmSong = null, bgmNext = 0, bgmStep = 0, noiseBuf = null;
-function bgmNote(midi, t, dur, type, vol, slideTo) {
-  const o = audio.createOscillator(), g = audio.createGain();
-  const f = 440 * Math.pow(2, (midi - 69) / 12);
-  o.type = type; o.frequency.setValueAtTime(f, t);
-  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  o.connect(g).connect(bgmGain);
-  o.start(t); o.stop(t + dur + 0.02);
-}
-function bgmNoise(t, dur, vol, hp) {
-  if (!noiseBuf) { noiseBuf = audio.createBuffer(1, audio.sampleRate * 0.3, audio.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
-  s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  s.connect(f).connect(g).connect(bgmGain); s.start(t); s.stop(t + dur + 0.02);
-}
-function bgmPlayStep(s, step, t, spb, rage) {
-  const i = step % 16, bar = Math.floor(step / 16), [semi, minor] = s.prog[bar % s.prog.length];
-  const root = s.key + semi, tones = minor ? [0, 3, 7, 12] : [0, 4, 7, 12];
-  // 베이스
-  const bassLow = root - 12;
-  if (s.bass === 'drone') { if (i === 0) bgmNote(bassLow - 12, t, spb * 15, 'triangle', 0.13); }
-  else if (s.bass === 'pump') { if (i % 2 === 0) bgmNote(bassLow + (i % 8 === 6 ? 7 : 0), t, spb * 1.6, 'triangle', 0.14); }
-  else if (s.bass === 'walk') { if (i % 4 === 0) bgmNote(bassLow + (i % 8 === 4 ? 7 : 0), t, spb * 3.2, 'triangle', 0.16); if (i === 14) bgmNote(bassLow + tones[1] , t, spb * 1.6, 'triangle', 0.1); }
-  else if (i % 4 === 0) bgmNote(bassLow, t, spb * 3.2, 'triangle', 0.16);
-  // 드럼
-  const d = DRUMS[s.drums || 'none'], dv = rage ? 1.25 : 1;
-  if (d.k[i] === 'x') bgmNote(48, t, 0.12, 'sine', 0.24 * dv, 40);
-  if (d.s[i] === 'x') { bgmNoise(t, 0.11, 0.07 * dv, 1800); bgmNote(60, t, 0.06, 'triangle', 0.05, 40); }
-  if (d.h[i] === 'x') bgmNoise(t, 0.03, 0.022 * dv, 7000);
-  if (rage && s.drums !== 'none' && i % 2 === 1) bgmNoise(t, 0.025, 0.014, 8000);   // 2페이즈: 하이햇이 빽빽해짐
-  // 화음 아르페지오
-  if (s.arp !== false) bgmNote(root + 12 + tones[i % 4], t, spb * 0.8, 'square', 0.02);
-  else if (i % 4 === 2 && s.drums !== 'none') bgmNote(96, t, 0.03, 'square', 0.012);
-  // 후원곡: 동전 띵
-  if (s.coin && (i === 6 || i === 14)) bgmNote(96 + (i === 14 ? 4 : 0), t, spb * 2, 'sine', 0.05);
-  // 멜로디(2페이즈는 한 옥타브 위 겹침)
-  const m = s.lead[step % s.lead.length];
-  if (m !== null) {
-    bgmNote(s.key + m, t, spb * 1.8, 'square', 0.035);
-    if (rage) bgmNote(s.key + m + 12, t + spb * 0.5, spb * 1.2, 'square', 0.014);
-  }
-}
-const BOSS_SONG = { critic: 'chat', warden: 'warden', fish: 'fish', editor: 'editor', roulette: 'roulette', sponsor: 'sponsor' };
+const BOSS_SONG = { critic: 'chat', warden: 'warden', fish: 'fish', editor: 'editor', roulette: 'roulette', sponsor: 'sponsor', circus: 'circus', magician: 'roulette', sns: 'sns1', wilds: 'hunt' };
+let bgmGain = null, bgmSong = null, bgmPlayer = null;
 function updateBgm() {
-  if (!audio) return;
   if (G.bgmOff) return;   // 생방송 이벤트가 따로 곡을 트는 동안
+  if (!audio) return;
   if (!bgmGain) { bgmGain = audio.createGain(); bgmGain.connect(audio.destination); }
-  bgmGain.gain.value = muted ? 0 : 0.55;
+  bgmGain.gain.value = muted ? 0 : 0.32;   // 효과음이 묻히지 않는 크기
   const playing = G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'vote';
   const boss = G.player && G.foes.find((f) => f.boss);
   let want = !G.player ? 'gate' : !playing ? null : G.isBossRoom() ? (boss ? BOSS_SONG[boss.kind] || 'boss' : 'boss') : BGM_FOR_CHAPTER[G.chapter];
   if (G.scene) want = G.scene.step === 'look' ? 'empty' : G.scene.step === 'fly' ? (G.scene.t < 66 ? null : 'sponsor') : 'sponsor';   // 후원이 날아오는 동안은 침묵
-  if (want !== bgmSong) { bgmSong = want; bgmStep = 0; bgmNext = audio.currentTime + 0.05; }
-  if (!want || muted) return;
+  if (G.cx && G.cx.song && want) want = G.cx.song;   // 서커스: 2페이즈는 어두운 전자음
+  if (G.cx && G.cx.hush) want = null;   // 서커스: 박수와 북이 멎는 순간
+  if (G.sx && G.sx.song && want) want = G.sx.song;   // SNS: 생방송은 어두운 전자음
+  if (G.sx && (G.sx.hush || G.sx.paused)) want = null;
+  if (G.wx && G.wx.song && want) want = G.wx.song;   // 와일즈: 고기 굽기 곡·폭풍 곡
+  if (G.wx && G.wx.hush) want = null;
+  if (want !== bgmSong) {
+    if (bgmPlayer) bgmPlayer.stop();
+    bgmSong = want;
+    bgmPlayer = want ? window.MUSIC.player(audio, bgmGain, want) : null;
+  }
+  if (!bgmPlayer || muted) return;
   const rage = !!(boss && boss.hp < boss.max / 2 && G.state !== 'scene');
-  const s = SONGS[want], spb = 60 / (s.bpm * (G.hype > 0 ? 1.15 : 1) * (rage ? 1.07 : 1)) / 4;
-  if (bgmNext < audio.currentTime) bgmNext = audio.currentTime + 0.02; // 탭이 잠들었다 깨면 밀린 음은 건너뜀
-  while (bgmNext < audio.currentTime + 0.15) { bgmPlayStep(s, bgmStep, bgmNext, spb, rage); bgmStep++; bgmNext += spb; }
+  bgmPlayer.pump(0.15, (G.hype > 0 ? 1.15 : 1) * (rage ? 1.07 : 1), rage);
 }
 
 const SOUNDS = {
@@ -171,6 +87,35 @@ const SOUNDS = {
   mission: () => { tone(659, 0.1, 'triangle', 0.07, 1); tone(880, 0.1, 'triangle', 0.07, 1, 0.08); tone(1175, 0.25, 'triangle', 0.07, 1, 0.16); },
   donate: () => { tone(988, 0.08, 'square', 0.05, 1); tone(1318, 0.18, 'square', 0.05, 1, 0.07); },
   vote: () => { tone(523, 0.12, 'triangle', 0.07, 1); tone(392, 0.2, 'triangle', 0.07, 1, 0.1); },
+  // 와일즈 추랑이
+  clank: () => { tone(196, 0.09, 'square', 0.11, 0.6); tone(1480, 0.14, 'triangle', 0.07, 0.9, 0.03); },
+  lock: () => { for (let i = 0; i < 6; i++) tone(1200 + i * 190, 0.04, 'square', 0.035, 1, i * 0.055); },
+  scratch: () => { for (let i = 0; i < 5; i++) tone(2400 + (i % 2) * 700, 0.02, 'sawtooth', 0.02, 0.8, i * 0.022); },
+  sizzle: () => { for (let i = 0; i < 10; i++) tone(3500 + Math.random() * 3500, 0.05, 'square', 0.006, 0.7, i * 0.02); },
+  fizz: () => { for (let i = 0; i < 12; i++) tone(900 + i * 260, 0.05, 'sawtooth', 0.025, 1.4, i * 0.012); },
+  thunder: () => { tone(60, 0.6, 'sawtooth', 0.16, 0.5); for (let i = 0; i < 10; i++) tone(400 + Math.random() * 2600, 0.08, 'square', 0.014, 0.4, i * 0.018); },
+  drip: () => tone(1900, 0.03, 'sine', 0.025, 0.5),
+  // SNS 추랑이
+  shutter: () => { tone(2400, 0.03, 'square', 0.06, 0.4); tone(900, 0.05, 'square', 0.05, 0.5, 0.05); },
+  focus: () => { tone(1568, 0.05, 'sine', 0.07); tone(2093, 0.08, 'sine', 0.06, 1, 0.07); },
+  ding: () => { tone(1760, 0.12, 'sine', 0.05); tone(2637, 0.2, 'sine', 0.035, 1, 0.05); },
+  like: () => { tone(120, 0.18, 'sine', 0.16, 0.6); tone(95, 0.24, 'sine', 0.14, 0.6, 0.2); },
+  slap: () => { tone(220, 0.07, 'square', 0.09, 0.35); tone(1100, 0.04, 'triangle', 0.05, 0.4); },
+  thud: () => tone(70, 0.3, 'sine', 0.18, 0.5),
+  rip: () => { for (let i = 0; i < 9; i++) tone(2000 - i * 160, 0.03, 'sawtooth', 0.03, 0.6, i * 0.015); },
+  bonk: () => { tone(330, 0.14, 'square', 0.09, 0.5); tone(660, 0.3, 'triangle', 0.07, 0.95, 0.02); },
+  tap: () => tone(1400, 0.035, 'sine', 0.06, 0.7),
+  swell: () => tone(200, 0.28, 'sine', 0.08, 2.4),
+  squish: () => tone(420, 0.14, 'sine', 0.09, 0.35),
+  boing: () => { tone(180, 0.2, 'triangle', 0.09, 2.6); tone(360, 0.12, 'sine', 0.05, 1.8, 0.05); },
+  click: () => tone(1900, 0.03, 'square', 0.05, 0.6),
+  swipe: () => tone(1500, 0.14, 'triangle', 0.05, 0.3),
+  crumple: () => { for (let i = 0; i < 10; i++) tone(500 + Math.random() * 900, 0.025, 'square', 0.02, 0.6, i * 0.018); },
+  clapp: () => { tone(1500, 0.04, 'square', 0.07, 0.4); tone(2300, 0.03, 'square', 0.04, 0.5, 0.01); },
+  rewind: () => { for (let i = 0; i < 8; i++) tone(500 + i * 190, 0.04, 'sawtooth', 0.025, 1.2, i * 0.022); },
+  tag: () => { tone(880, 0.08, 'triangle', 0.07, 1.5); tone(1320, 0.14, 'triangle', 0.06, 1, 0.08); },
+  glass: () => { for (let i = 0; i < 16; i++) tone(2600 + Math.random() * 4200, 0.12, 'triangle', 0.02, 0.7, i * 0.012); },
+  paper: () => { for (let i = 0; i < 6; i++) tone(900 + i * 100, 0.04, 'triangle', 0.035, 0.6, i * 0.04); },
   encore: () => { tone(392, 0.12, 'triangle', 0.08, 1); tone(523, 0.12, 'triangle', 0.08, 1, 0.1); tone(659, 0.12, 'triangle', 0.08, 1, 0.2); tone(784, 0.4, 'triangle', 0.09, 1, 0.3); tone(1568, 0.5, 'sine', 0.04, 1, 0.3); },
   rage: () => { tone(110, 0.4, 'sawtooth', 0.1, 0.5); tone(82, 0.5, 'square', 0.08, 0.7, 0.1); },
   elite: () => { tone(196, 0.18, 'sawtooth', 0.06, 0.9); tone(147, 0.25, 'sawtooth', 0.05, 0.8, 0.12); },
@@ -199,7 +144,18 @@ const SOUNDS = {
   win: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.08, 1, i * 0.14)),
   dead: () => [330, 262, 196].forEach((f, i) => tone(f, 0.35, 'triangle', 0.08, 1, i * 0.2)),
   select: () => tone(740, 0.1, 'triangle', 0.06, 1.3),
+  bell: () => { tone(1568, 0.5, 'sine', 0.08); tone(2093, 0.35, 'sine', 0.04, 1, 0.02); },
+  clang: () => { tone(523, 0.16, 'square', 0.06, 0.98); tone(1245, 0.28, 'triangle', 0.07, 0.99); },
+  drum: () => tone(96, 0.22, 'sine', 0.18, 0.55),
+  drumrip: () => { tone(64, 0.35, 'square', 0.13, 0.4); tone(180, 0.14, 'sawtooth', 0.08, 0.25); },
+  applause: () => { for (let i = 0; i < 26; i++) tone(1800 + Math.random() * 2600, 0.03, 'square', 0.014, 0.5, i * 0.045 + Math.random() * 0.03); },
   room: () => {},
+  // 서커스: 드럼롤·심벌즈·환호·들이켜는 숨·시동
+  roll: () => { for (let i = 0; i < 4; i++) tone(170 + Math.random() * 30, 0.04, 'triangle', 0.06, 0.6, i * 0.035); },
+  cymbal: () => { for (let i = 0; i < 14; i++) tone(3000 + Math.random() * 4000, 0.45, 'square', 0.008, 0.8, i * 0.004); },
+  cheer: () => { for (let i = 0; i < 18; i++) tone(520 + Math.random() * 700, 0.14, 'sawtooth', 0.008, 1.3, i * 0.022 + Math.random() * 0.04); },
+  gasp: () => tone(420, 0.35, 'sine', 0.07, 1.9),
+  rev: () => { tone(58, 0.55, 'sawtooth', 0.12, 2.4); tone(87, 0.4, 'square', 0.05, 2.1, 0.05); },
 };
 
 // ---------- 입력 ----------
@@ -492,6 +448,8 @@ let hitsSeen = 0, hitPop = 0; // 연타 수 튀어 오름
 
 function drawRag() {
   const p = G.player;
+  if (p.hidden) return;   // 마술사의 상자 안
+  const upper = G.mg && G.mg.upper, at = upper || p;   // 반으로 잘리면 망치는 상반신에
   const id = p.hammers[p.active];
   const skin = window.SKINS.pick(id);
   const sheet = skin ? skin.image : img('rag/' + id);
@@ -544,6 +502,10 @@ function drawRag() {
         break;
       default: if (a.t < d.wind) rot = -0.15 * pre;
     }
+  } else if (p.cast) {   // 스킬: 그림 몇 장이 뚝뚝 바뀌지 않게, 움츠렸다가 뻗으며 출렁이는 탄력을 얹습니다.
+    const w = HAMMERS[id].skill.wind || 1, ct = p.cast.t;
+    if (ct < w) { const q = Math.sin(ct / w * Math.PI / 2); sy = 1 - 0.1 * q; sx = 1 + 0.07 * q; }
+    else { const wob = Math.cos((ct - w) * 0.55) * Math.max(0, 1 - (ct - w) / 16); sy = 1 + 0.16 * wob; sx = 1 - 0.1 * wob; }
   } else if (p.plunge) rot = 0.7;
   // 전용 동작 그림은 기울기를 이미 담고 있어, 한 바퀴 도는 회전만 얹습니다.
   if (useMoves && !(a && ['spin', 'spin2', 'flip'].includes(a.def.motion))) rot = 0;
@@ -583,10 +545,19 @@ function drawRag() {
       ctx.beginPath(); ctx.ellipse(p.x, p.y - 22, 20, 30, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
-    ctx.save(); pose(p.x, p.y, p.facing, rot, sx, sy);
-    if (blink || flick) ctx.globalAlpha = 0.45;
-    ctx.filter = useMoves ? 'none' : filt; blit(frame, useMoves); ctx.filter = 'none';
-    ctx.restore();
+    const body = (x, y, facing, clipY, clipH) => {
+      ctx.save();
+      if (clipY !== undefined) { ctx.beginPath(); ctx.rect(x - 80, clipY, 160, clipH); ctx.clip(); }
+      pose(x, y, facing, rot, sx, sy);
+      if (blink || flick) ctx.globalAlpha = 0.45;
+      ctx.filter = useMoves ? 'none' : filt; blit(frame, useMoves); ctx.filter = 'none';
+      ctx.restore();
+    };
+    if (upper) {
+      body(p.x, p.y, p.facing, p.y - 18, 40);
+      body(upper.x, upper.y, upper.facing, upper.y - 100, 82);
+      for (const [x, y] of [[p.x, p.y - 18], [upper.x, upper.y - 18]]) { ctx.fillStyle = '#ffd45e'; ctx.fillRect(x - 11, y - 1, 22, 3); }
+    } else body(p.x, p.y, p.facing);
   } else { ctx.fillStyle = '#8be8c8'; ctx.fillRect(p.x - 9, p.y - 38, 18, 38); }
 
   if (p.guardAura > 0) {
@@ -598,7 +569,7 @@ function drawRag() {
   if (a && a.t >= a.def.wind && a.t < a.def.wind + a.def.active) {
     const d = a.def, k = (a.t - d.wind) / Math.max(1, d.active), R = d.reach - 8;
     ctx.save();
-    ctx.translate(p.x, p.y - 22); ctx.scale(p.facing, 1);
+    ctx.translate(at.x, at.y - 22); ctx.scale(at.facing, 1);
     ctx.strokeStyle = HAMMERS[id].color; ctx.lineCap = 'round';
     const arc = (r, from, to, w, back) => { ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, from, to, back); ctx.stroke(); };
     switch (d.motion) {
@@ -630,7 +601,23 @@ function drawRag() {
 }
 
 const AD_TEXT = [['지금 가입하면', '₩100 쿠폰!'], ['클릭 금지', '(진짜 아님)'], ['오늘만 특가!', '구독 99%↓']];
+// 겜블러 4막: 지난 시간의 라그(반투명 분신)
+function drawEcho(e) {
+  const id = G.player.hammers[G.player.active], skin = window.SKINS.pick(id), sheet = skin ? skin.image : img('rag/' + id);
+  if (!ready(sheet)) return;
+  const l = skin ? skin.layout : { cols: 5, rows: 6, width: 100, height: 88, footX: 47, footY: 77 };
+  const fr = e.dash ? 11 : e.swing ? HAMMERS[id].combo[0].frames[1] : 0, cell = l.frames && l.frames[fr] !== undefined ? l.frames[fr] : fr;
+  const cw = sheet.naturalWidth / l.cols, ch = sheet.naturalHeight / l.rows;
+  ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y)); ctx.scale(e.facing, 1);
+  if (!e.flat) { ctx.globalAlpha = 0.5; ctx.filter = 'brightness(1.7) hue-rotate(150deg)'; }   // flat: 부르는 쪽의 필터를 그대로
+  ctx.drawImage(sheet, (cell % l.cols) * cw, Math.floor(cell / l.cols) * ch, cw, ch, -l.footX, -l.footY, l.width, l.height);
+  ctx.restore();
+}
+// 보스 전용 그림(gambler-view.js)에 넘기는 도구
+const bossArt = (part) => { for (const a of [window.GAMBLER_VIEW, window.GAMER_VIEW, window.CIRCUS_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, echo: drawEcho }); };
+
 function drawFoe(f) {
+  if (f.forceHide) return;   // 게이머 5막: 화면 밖에서 조작 중
   const down = f.state === 'down';
   let pose = down ? 'down' : f.state === 'tell' || f.bg || f.state === 'counter' || (f.state === 'act' && f.kind !== 'bow') ? 'tell' : 'normal';
   // 맞는 중: 전용 피격 그림이 있으면 쓰고, 몸을 뒤로 젖히고 찌그러뜨립니다.
@@ -638,9 +625,14 @@ function drawFoe(f) {
   // 보스는 세게 맞은 직후와 휘청(기절) 동안만 피격 그림을 씁니다.
   const showHurt = f.boss ? !down && (f.stun > 0 || f.hurt > 9) : hurt;
   if (showHurt && HAS_HURT.includes(f.art) && ready(img('foes/' + f.art + '-hurt'))) pose = 'hurt';
+  if (f.kind === 'gamer' && !down && pose !== 'hurt') pose = f.forcePose || (G.gx && G.gx.pressT > 0 ? 'tell' : 'normal');
+  if ((f.kind === 'circus' || f.kind === 'magician' || f.kind === 'sns' || f.kind === 'wilds') && !down && f.forcePose) pose = f.forcePose;
   const sprite = img('foes/' + f.art + '-' + pose);
   ctx.save();
   ctx.translate(Math.round(f.x), Math.round(f.y));
+  if (f.rot) { ctx.translate(0, -f.h * f.scale * 0.5); ctx.rotate(f.rot); ctx.translate(0, f.h * f.scale * 0.5); }   // 거꾸로 매달리기·튕겨 돌기
+  if (f.sq) ctx.scale(1 + f.sq * 0.6, 1 - f.sq * 0.6);   // SNS: 깔리거나 내려찍으며 납작
+  if (f.shadow) ctx.filter = 'brightness(0)';   // 겜블러 5막: 그림자만 남음
   if (f.bg) {   // 배경으로 물러난 보스: 작고 흐리게, 몸이 뒤쪽 바닥선에 선 것처럼
     ctx.globalAlpha = 0.42 + 0.08 * Math.sin(G.frame * 0.2); ctx.translate(0, f.boss ? -34 : -16); ctx.scale(0.62, 0.62);
     ctx.fillStyle = 'rgba(10,6,24,0.25)'; ctx.beginPath(); ctx.ellipse(0, 34, 34, 7, 0, 0, 6.3); ctx.fill();
@@ -767,6 +759,12 @@ function drawFoe(f) {
 }
 
 function drawShot(s) {
+  if (s.pixel) {   // 게이머의 픽셀 조각
+    ctx.fillStyle = '#1a1230'; ctx.fillRect(s.x - s.r - 1, s.y - s.r - 1, s.r * 2 + 2, s.r * 2 + 2);
+    ctx.fillStyle = s.friendly ? '#ffe45c' : s.pixel; ctx.fillRect(s.x - s.r + 1, s.y - s.r + 1, s.r * 2 - 2, s.r * 2 - 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(s.x - s.r + 3, s.y - s.r + 3, s.r - 2, 3);
+    return;
+  }
   const fs = s.big ? (s.mega ? 20 : 14) : 10;
   ctx.font = 'bold ' + fs + 'px sans-serif';
   ctx.textAlign = 'center';
@@ -810,8 +808,7 @@ function drawFxCell(path, row, col, cx, cy, size, flip) {
   return true;
 }
 
-
-// 스킬 효과를 코드로 직접 그립니다. 원칙: 선이 아니라 채운 모양 + 밝은 심지 + 은은한 빛, 처음에 빠르게 터지고 천천히 사라짐.
+// 스킬 효과를 코드로 직접 그립니다(그림이 아직 없을 때와 작은 타격 효과). 원칙: 채운 모양 + 밝은 심지 + 은은한 빛.
 // (x, y)는 바닥 기준점, size는 크기, k는 0→1 진행도.
 function drawSig(e) {
   const k = 1 - e.t / e.life, s = e.size, x = e.x, y = e.y;
@@ -1709,6 +1706,11 @@ function drawHUD() {
     text(cd > 0 ? 'X ' + Math.ceil(cd / 60) + '초' : 'X ' + h.skill.name, x + 22, y + 21, 8, cd > 0 ? '#9a95b5' : '#fff', 'center');
     const cd2 = p.skillCd[id + '2'] || 0;
     text(cd2 > 0 ? 'C ' + Math.ceil(cd2 / 60) + '초' : 'C ' + h.skill2.name, x + 66, y + 21, 8, cd2 > 0 ? '#9a95b5' : '#ffe9a8', 'center');
+    if (active && G.gx && G.gx.stolen) {   // 뜯겨 나간 스킬 자리
+      const sx = G.gx.stolen === 'skill' ? x + 2 : x + 48;
+      ctx.fillStyle = '#05030c'; ctx.fillRect(sx, y + 13, 46, 10);
+      text('뜯김', sx + 23, y + 21, 8, '#ff6b8a', 'center');
+    }
   });
   if (p.hammers.length > 1) text(p.swapCd > 0 ? 'V 교체 ' + Math.ceil(p.swapCd / 60) + '초' : 'V 교체 가능', 12, 78, 9, p.swapCd > 0 ? '#9a95b5' : '#fff2a8');
 
@@ -1743,11 +1745,22 @@ function drawHUD() {
   if (hitPop > 0) hitPop--;
 
   const boss = G.foes.find((f) => f.boss && f.hp > 0);
-  if (boss) {
-    ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(160, 336, 320, 10);
-    ctx.fillStyle = '#ff6b8a'; ctx.fillRect(162, 338, 316 * boss.hp / boss.max, 6);
-    text(BOSSES[boss.kind].name, W / 2, 332, 11, '#fff', 'center');
-    for (let i = 0; i < 6; i++) { ctx.fillStyle = i < boss.poise || boss.stun > 0 ? '#ffe45c' : '#4a4366'; ctx.fillRect(285 + i * 12, 350, 9, 4); }
+  const lostAll = boss && boss.kind === 'gambler' && G.gm;   // 겜블러 5막: 체력바와 이름이 사라짐
+  const gx = boss && boss.kind === 'gamer' && G.gx;
+  if (gx && gx.extra > 0 && gx.act === 3) {   // 손으로 잡아 늘린 체력바
+    const w = 140 * gx.extra / gx.extraMax * (1 - gx.stretchT / 70);
+    ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(480, 336, w + 4, 10);
+    ctx.fillStyle = '#c9a0ff'; ctx.fillRect(480, 338, w, 6);
+    ctx.fillStyle = '#f3e9ff'; ctx.beginPath(); ctx.arc(486 + w, 341, 8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#24123c'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.cine && G.mg.data.end > 0) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && boss.kind === 'wilds' && G.wx && G.wx.barGone);   // 마지막 장면: 체력바 없음
+  if (boss && !gone && !(gx && (gx.act === 4 || gx.intro < 90))) {
+    if (!(lostAll && G.gm.noBar)) {
+      ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(160, 336, 320, 10);
+      ctx.fillStyle = boss.p2 ? '#ff2f52' : '#ff6b8a'; ctx.fillRect(162, 338, 316 * boss.hp / boss.max, 6);
+    }
+    if (!(lostAll && G.gm.noName)) text(BOSSES[boss.kind].name + (boss.p2 ? ' · 2페이즈' : ''), W / 2, 332, 11, boss.p2 ? '#ff9db5' : '#fff', 'center');
+    for (let i = 0; i < 6 && !lostAll && !gx && boss.kind !== 'magician' && boss.kind !== 'circus' && boss.kind !== 'sns' && boss.kind !== 'wilds'; i++) { ctx.fillStyle = i < boss.poise || boss.stun > 0 ? '#ffe45c' : '#4a4366'; ctx.fillRect(285 + i * 12, 350, 9, 4); }
   }
   if (G.chapter === 0 && G.room === 0 && G.state === 'play') {
     text('←→ 이동 · Space 점프 · Z 공격 · X 스킬 · C 보조스킬 · V 교체 · Ctrl 대시 → Z 돌진 · 공중 ↓+Z 밟기', W / 2, 90, 10, '#fff', 'center');
@@ -1774,16 +1787,27 @@ function draw() {
     const k = slowmo / slowMax, z = 1 + 0.28 * Math.sin(Math.min(1, (1 - k) * 4) * Math.PI / 2) * Math.min(1, k * 3);
     ctx.translate(focus.x, focus.y); ctx.scale(z, z); ctx.translate(-focus.x, -focus.y);
   }
+  // 서커스: 추락할 때 바닥으로 한 번 꺼지고, 연결대가 내려올 때는 천장 쪽이 열립니다.
+  if (window.CIRCUS_VIEW) ctx.translate(0, window.CIRCUS_VIEW.camera(G));
+  if (window.WILDS_VIEW) window.WILDS_VIEW.camera(ctx, G);   // 와일즈: 대검이 펼쳐질 때 화면이 뒤로 밀림
   drawStage();
+  const skillH = { W, H, GROUND, img, ready, camX };
+  window.SKILL_VIEW.under(ctx, G, skillH);
+  bossArt('under');
   for (const e of G.fx) if (e.type === 'bottle') drawBottle(e);
   for (const f of G.foes) drawFoe(f);
   drawCharge(p);
   drawRag();
+  window.SKILL_VIEW.over(ctx, G, skillH);
+  bossArt('over');
   drawEffects();
   for (const s of G.shots) drawShot(s);
   ctx.restore();
+  window.SKILL_VIEW.screen(ctx, G, skillH);
   drawWet();
+  bossArt('screen');
   drawHUD();
+  bossArt('top');
   for (const e of G.fx) if (e.type === 'cine') drawCine(e);
   drawSceneCard();
   // 정전: 라그 주변만 밝고 나머지는 어둡습니다. HUD 위에 덮지 않도록 월드 그린 직후에 그립니다.
@@ -1861,8 +1885,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 Object.defineProperty(G, 'paused', { get: () => paused, configurable: true }); // 생방송 개입(live.js)이 읽습니다
+Object.defineProperty(G, 'camX', { get: () => camX, configurable: true });
 G.liveChat = (who, text) => { chatLog.push({ who, text, churang: false, t: 0 }); if (chatLog.length > 4) chatLog.shift(); };
-Object.defineProperty(G, 'paused', { get: () => paused });
-Object.defineProperty(G, 'camX', { get: () => camX });
 window.RAG = G; // 점검용
 })();
