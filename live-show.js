@@ -17,29 +17,36 @@
   }
 
   // ---------- 마우스 ----------
-  let hand = null, target = null, lastMove = 0;
+  // 조종하는 사람의 커서는 보여 주지 않습니다. 누르고 있는 동안만 추랑이가 라그를 붙잡고 옮기는 모습이 나옵니다.
+  let grab = null, target = null, lastMove = 0;
   function mouse(m) {
     if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
     const x = Math.max(0, Math.min(1, m.x)), y = Math.max(0, Math.min(1, m.y));
-    if (!hand) {
-      hand = document.createElement('div');
-      hand.style.cssText = 'position:absolute;z-index:8;width:5cqw;height:5cqw;pointer-events:none;filter:drop-shadow(0 0 4px #000)';
-      hand.innerHTML = '<svg viewBox="0 0 20 20" width="100%" height="100%"><path d="M2 1l14 8-6 1 4 7-3 2-4-7-5 5z" fill="#fff" stroke="#e0457b" stroke-width="1.4"/></svg>';
-      frame.appendChild(hand);
-    }
-    hand.hidden = false;
-    hand.style.left = x * 100 + '%'; hand.style.top = y * 100 + '%';
-    hand.style.transform = m.down ? 'scale(.8)' : '';
     target = m.down ? { x: x * W, y: y * H } : null;
     lastMove = Date.now();
   }
+  function holder(show) {
+    if (!show) { if (grab) grab.hidden = true; return; }
+    if (!grab) {
+      grab = document.createElement('div');
+      grab.style.cssText = 'position:absolute;z-index:4;width:12.5%;aspect-ratio:1;pointer-events:none;background:url(assets/fx/grab-churang.png) 0 0/200% 100%;image-rendering:pixelated';
+      frame.appendChild(grab);
+    }
+    const p = G.player;
+    grab.hidden = false;
+    grab.style.left = (p.x - (G.camX || 0) - 40) / W * 100 + '%';
+    grab.style.top = (p.y - 46 - 64) / H * 100 + '%';          // 앞발이 라그 머리에 닿는 높이
+    grab.style.backgroundPositionX = Math.floor(Date.now() / 180) % 2 ? '100%' : '0';
+  }
   function drag() {
-    if (hand && Date.now() - lastMove > 2500) { hand.hidden = true; target = null; }   // 소식이 끊기면 놓습니다
-    if (target && G.player && G.state === 'play' && !G.paused) {
+    if (Date.now() - lastMove > 2500) target = null;   // 소식이 끊기면 놓습니다
+    const on = !!(target && G.player && G.state === 'play' && !G.paused);
+    if (on) {
       const p = G.player;
       const x = Math.max(12, Math.min(G.layout.width - 12, target.x + (G.camX || 0))), y = Math.max(50, Math.min(D.GROUND, target.y + 20));
       p.x += (x - p.x) * 0.3; p.y += (y - p.y) * 0.3; p.vx = 0; p.vy = 0; p.dash = 0;
     }
+    holder(on);
     requestAnimationFrame(drag);
   }
   requestAnimationFrame(drag);

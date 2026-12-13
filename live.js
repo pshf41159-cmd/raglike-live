@@ -4,8 +4,6 @@
   const room = new URLSearchParams(location.search).get('live');
   if (!room || !/^[0-9a-f]{24}$/.test(room)) return;
   const G = window.RAG, D = window.DATA, L = window.LIVE;
-  const COOL = Object.fromEntries(L.GROUPS.flatMap(([, list]) => list.map(([cmd, , sec]) => [cmd, sec])));
-  const ready = {};
   const directors = new Set();
 
   const banner = (text, color) => G.fx.push({ type: 'banner', text, t: 100, life: 100, color });
@@ -43,6 +41,43 @@
     const m = G.roomMods.find((x) => x.id === id);
     G.debug.applyRoomMod(m);
   }
+
+  // ---------- 보스 기술 ----------
+  // 게임의 보스 공격 모양을 따라, 보스 없이도 쏩니다. 게임이 멈추면 기다리고, 방이 바뀌면 남은 공격은 버립니다.
+  const casts = [];
+  const at = (frames, fn) => casts.push({ t: frames, fn, chapter: G.chapter, room: G.room });
+  setInterval(() => {
+    if (!casts.length || G.paused) return;
+    if (G.state === 'talk' || G.state === 'scene' || G.hitstop > 0) return;
+    for (let i = casts.length - 1; i >= 0; i--) {
+      const c = casts[i];
+      if (G.state !== 'play' || c.chapter !== G.chapter || c.room !== G.room) { casts.splice(i, 1); continue; }
+      if ((c.t -= 6) <= 0) { casts.splice(i, 1); c.fn(); }
+    }
+  }, 100);
+  const W = () => G.layout.width;
+  // 쏘는 자리: 보스가 있으면 보스, 없으면 라그 건너편 공중.
+  const origin = () => { const b = boss(); if (b) return { x: b.x, y: b.y - 40 }; return { x: clampX(G.player.x + (G.player.x < W() / 2 ? 240 : -240)), y: D.GROUND - 120 }; };
+  const shot = (x, y, vx, vy, o) => G.debug.shoot(x, y, vx, vy, Object.assign({ dmg: 10 }, o));
+  const aimed = (o, speed, off, opts) => { const a = Math.atan2(G.player.y - 20 - o.y, G.player.x - o.x) + off; shot(o.x, o.y, Math.cos(a) * speed, Math.sin(a) * speed, opts); };
+  const zone = (x, w, h, t, dmg, more) => G.zones.push(Object.assign({ x: clampX(x), y: D.GROUND, w, h, t, t0: t, dmg }, more));
+  const shock = (x, dir) => G.waves.push({ x, dir, speed: 3.6, dmg: 12, friendly: false, w: 14, h: 18, life: 110, hit: new Set() });
+  const flash = (o) => G.fx.push({ type: 'ring', x: o.x, y: o.y, r: 44, t: 16, color: '#ff8b9f' });
+  const SKILLS = {
+    stamp: ['신고 도장!', () => { for (let i = 0; i < 3; i++) at(i * 34, () => zone(G.player.x, 64, 150, 42, 11, { silence: true })); }],
+    gavel: ['정숙!', () => { for (let i = 0; i < 2; i++) at(i * 52, () => zone(G.player.x, 130, 180, 46, 20)); }],
+    ratio: ['장문 악플!', () => { const o = origin(); flash(o); aimed(o, 1.5, 0, { dmg: 22, r: 20, text: '이 방송 아직도 하냐', big: true, life: 520 }); }],
+    barrage: ['연속 조준탄!', () => { const o = origin(); flash(o); for (let i = 0; i < 4; i++) at(30 + i * 16, () => { for (const off of [-0.18, 0, 0.18]) aimed(o, 3.7, off, { dmg: 11 }); }); }],
+    ring: ['알림 고리!', () => { const o = origin(); flash(o); for (let k = 0; k < 2; k++) at(30 + k * 32, () => { const gap = Math.floor(Math.random() * 14); for (let i = 0; i < 14; i++) { if (i === gap || i === (gap + 1) % 14) continue; const a = (i / 14) * Math.PI * 2; shot(o.x, o.y, Math.cos(a) * 2.6, Math.sin(a) * 2.6, { dmg: 11 }); } }); }],
+    spiral: ['소용돌이!', () => { const o = origin(); flash(o); for (let i = 0; i < 26; i++) at(30 + i * 6, () => { for (const arm of [0, Math.PI]) shot(o.x, o.y, Math.cos(i * 0.42 + arm) * 2.2, Math.sin(i * 0.42 + arm) * 2.2); }); }],
+    cross: ['교차 사격!', () => { for (let k = 0; k < 3; k++) at(30 + k * 30, () => { const low = k % 2 === 0; shot(8, D.GROUND - (low ? 10 : 64), 3, 0, { dmg: 12, r: 8, text: low ? '쿵' : '삑' }); shot(W() - 8, D.GROUND - (low ? 64 : 10), -3, 0, { dmg: 12, r: 8, text: low ? '삑' : '쿵' }); }); }],
+    speaker: ['스피커 폭발!', () => { const x = G.player.x; [0, 100, -100].forEach((off, i) => zone(x + off, 84, 150, 40 + i * 16, 16)); }],
+    cut: ['싹둑 편집!', () => { const gap = Math.max(120, Math.min(W() - 120, G.player.x)); for (let k = 0; k * 70 < W() / 2; k++) for (const x of [35 + k * 70, W() - 35 - k * 70]) if (Math.abs(x - gap) >= 66) zone(x, 66, 160, 54 + k * 4, 16); note('✂', '#ffe45c', 60); }],
+    parcel: ['택배 왔어요!', () => { const o = origin(); flash(o); for (let k = 0; k < 2; k++) at(30 + k * 30, () => { const T = 58; for (const off of [-60, 40]) shot(o.x, o.y, (clampX(G.player.x + off) - o.x) / T, (D.GROUND - 6 - o.y - 0.5 * 0.18 * T * (T + 1)) / T, { dmg: 13, grav: 0.18, bomb: true, text: '택배 도착', r: 11 }); }); }],
+    quake: ['충격파! 점프!', () => { for (let k = 0; k < 2; k++) at(30 + k * 36, () => { shock(10, 1); shock(W() - 10, -1); G.quake = Math.max(G.quake, 8); }); }],
+    cheese: ['치즈 폭탄!', () => { if (boss()) { for (let i = 0; i < 8; i++) at(i * 8, () => zone(50 + Math.random() * (W() - 100), 54, 150, 48, 20)); return; } for (let i = 0; i < 8; i++) at(i * 8, () => zone(i % 3 ? 50 + Math.random() * (W() - 100) : G.player.x, 54, 150, 48, 20, { cheese: true })); G.clearTimer = 0; }],
+    flood: ['물바다!', () => { G.fx.push({ type: 'bottle', t: 380, life: 380 }); at(140, () => { G.wet = 780; G.quake = Math.max(G.quake, 14); banner('병이 터졌다! 바닥이 미끄럽다!', '#8fd8ff'); }); }],
+  };
 
   // 선택 방해: 고르는 화면에 추랑이가 떨어져 잠시 클릭과 키를 막습니다. 아직 고를 때가 아니면 기다립니다.
   const PICKING = ['pick', 'reward', 'vote'];
@@ -190,15 +225,12 @@
     },
   };
 
+  for (const [id, [text, fire]] of Object.entries(SKILLS)) ACTIONS['sk_' + id] = () => { fire(); shout(text, '#ff8b9f'); };
+
   function run(c) {
     if (!Object.prototype.hasOwnProperty.call(ACTIONS, c.cmd)) return '모르는 명령';
     if (c.cmd !== 'block' && (G.state !== 'play' || G.paused)) return '지금은 안 돼요 (메뉴·대화·일시정지 중)';
-    const wait = Math.ceil(((ready[c.cmd] || 0) - Date.now()) / 1000);
-    if (wait > 0 && !c.nocool) return wait + '초 뒤에 다시';
-    const why = ACTIONS[c.cmd](c);
-    if (why) return why;
-    ready[c.cmd] = Date.now() + COOL[c.cmd] * 1000;
-    return '';
+    return ACTIONS[c.cmd](c) || '';
   }
 
   const status = () => ({
@@ -220,7 +252,7 @@
       if (m.type === 'mouse') { window.LIVESHOW.mouse(m); return; }
       if (m.type !== 'cmd') return;
       const why = run(m);
-      conn.send({ type: 'result', cmd: m.cmd, ok: !why, why: why || '', cool: why || m.nocool ? 0 : COOL[m.cmd] });
+      conn.send({ type: 'result', cmd: m.cmd, ok: !why, why: why || '' });
     });
     conn.on('close', () => directors.delete(conn));
     conn.on('error', () => directors.delete(conn));

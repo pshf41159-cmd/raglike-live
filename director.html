@@ -8,70 +8,107 @@
 <link rel="icon" href="data:,">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 30em; padding: 16px; background: #11101c; color: #f1eefc; font-family: "Malgun Gothic", sans-serif; word-break: keep-all; }
-  h1 { font-size: 1.3em; color: #ffe7a1; }
-  input, select, button { font: inherit; color: inherit; background: #322c55; border: 2px solid #6d63a8; border-radius: .5em; padding: .5em .7em; }
+  body { margin: 0; background: #11101c; color: #f1eefc; font-family: "Malgun Gothic", sans-serif; word-break: keep-all; }
+  input, select, button { font: inherit; color: inherit; background: #322c55; border: 2px solid #6d63a8; border-radius: .6em; padding: .55em .7em; }
   input { width: 100%; margin: 4px 0; }
   button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #ff9db5; }
+  button:active:not(:disabled) { transform: scale(.97); }
   button:disabled { opacity: .4; cursor: default; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
-  .box { border: 1px solid #453d72; border-radius: .6em; padding: 10px; margin: 10px 0; }
-  .dim { color: #9a95b5; font-size: .85em; }
-  #state { font-weight: bold; }
-  h2 { font-size: 1em; color: #ff9db5; margin: 16px 0 0; }
-  #log { position: sticky; bottom: 0; background: #11101c; padding: 8px 0; min-height: 2.6em; color: #ffe7a1; }
+  header { position: sticky; top: 0; z-index: 2; background: #1d1a31; border-bottom: 2px solid #453d72; padding: 10px 14px; }
+  #state { font-weight: bold; font-size: 1.1em; }
+  #state::before { content: ''; display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .45em; background: #ffb454; }
+  body.on #state::before { background: #5fe08a; }
+  #info, .dim { color: #aaa5c6; font-size: .85em; }
+  #why { color: #ffcf6b; font-size: .9em; }
+  main { display: grid; gap: 12px; padding: 12px; max-width: 72em; margin: 0 auto; }
+  @media (min-width: 56em) { main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } #left { position: sticky; top: 5.5em; } }
+  .box { border: 1px solid #453d72; border-radius: .7em; padding: 10px; margin-bottom: 10px; }
+  .box b { color: #ffe7a1; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  #tabs button { background: transparent; }
+  #tabs button[aria-selected="true"] { background: #ff9db5; border-color: #ff9db5; color: #2a1030; font-weight: bold; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: 8px; margin: 10px 0; }
+  .grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 6.4em; justify-content: center; }
+  .grid i { font-style: normal; font-size: 1.7em; line-height: 1.2; }
+  .grid small { color: #b9b4d6; font-size: .75em; }
+  #toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: #fff; color: #2a1030; font-weight: bold; border-radius: 99px; padding: .6em 1.2em; max-width: 92%; box-shadow: 0 4px 18px #0008; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toast.show { opacity: 1; }
+  #toast.bad { background: #ffb3b3; }
 </style>
 </head>
 <body>
-<h1>라그라이크 조종판</h1>
-<div class="box">
-  <div class="dim">방송인에게 보낼 링크 (이 조종판 주소는 보내지 마세요)</div>
-  <input id="link" readonly>
-  <button id="copy">링크 복사</button>
-</div>
-<div class="box">
+<header>
   <div id="state">연결 준비 중…</div>
-  <div id="info" class="dim"></div>
-</div>
-<div class="box">
-  <div class="dim">방송 화면 — 누른 채 움직이면 라그를 끌고 다닙니다 (메뉴 글자는 안 보입니다)</div>
-  <video id="view" autoplay muted playsinline style="width:100%;aspect-ratio:16/9;background:#000;touch-action:none;cursor:crosshair"></video>
-</div>
-<label class="box" style="display:block"><input type="checkbox" id="nocool" style="width:auto"> 대기 시간 없이 누르기</label>
-<div class="box">
-  <input id="name" maxlength="12" placeholder="이름 (후원자·채팅, 비우면 익명)">
-  <input id="text" maxlength="28" placeholder="후원 메시지 · 말풍선 · 자막 · 채팅에 쓸 글">
-  <select id="amount"><option value="1000">₩1,000</option><option value="10000">₩10,000</option><option value="100000">₩100,000</option></select>
-  <div class="dim">후원 알림은 게임 안 연출이며 실제 돈은 오가지 않습니다.</div>
-  <div class="grid" id="textcmds"></div>
-</div>
-<div id="groups"></div>
-<div id="log" class="dim" role="status"></div>
+  <div id="info"></div>
+  <div id="why"></div>
+</header>
+<main>
+  <div id="left">
+    <div class="box">
+      <b>① 방송인에게 이 링크를 보내세요</b>
+      <input id="link" readonly aria-label="방송인용 링크">
+      <button id="copy">📋 링크 복사</button>
+      <div class="dim">지금 보고 있는 조종판 주소는 보내지 마세요.</div>
+    </div>
+    <div class="box">
+      <b>② 방송 화면</b>
+      <video id="view" autoplay muted playsinline style="width:100%;aspect-ratio:16/9;background:#000;touch-action:none;cursor:crosshair"></video>
+      <div class="dim">화면을 누른 채 움직이면 라그를 끌고 다녀요. (메뉴 글자는 안 보입니다)</div>
+    </div>
+  </div>
+  <div>
+    <div class="box">
+      <b>③ 하고 싶은 걸 누르세요</b> <span class="dim">대기 시간 없이 계속 누를 수 있어요.</span>
+      <div id="tabs" role="tablist"></div>
+    </div>
+    <div class="box" id="textbox" hidden>
+      <input id="name" maxlength="12" placeholder="이름 (비우면 익명)" aria-label="이름">
+      <input id="text" maxlength="28" placeholder="보낼 글 (후원 메시지·말풍선·자막·채팅)" aria-label="보낼 글">
+      <select id="amount" aria-label="후원 금액"><option value="1000">₩1,000</option><option value="10000">₩10,000</option><option value="100000">₩100,000</option></select>
+      <div class="dim">후원 알림은 게임 안 연출이며 실제 돈은 오가지 않습니다.</div>
+    </div>
+    <div id="groups"></div>
+  </div>
+</main>
+<div id="toast" role="status"></div>
 <script src="live-common.js"></script>
 <script>
 (async function () {
   'use strict';
   const $ = (id) => document.getElementById(id), L = window.LIVE;
+  let toastTimer = 0;
+  function toast(text, bad) {
+    const t = $('toast'); t.textContent = text; t.className = 'show' + (bad ? ' bad' : '');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, 2000);
+  }
   if (location.protocol === 'file:') {
     $('state').textContent = '파일로 열면 방송인과 연결되지 않아요. 게시된 조종판 주소로 열어 주세요.';
     $('link').value = '';
     return;
   }
-  for (const [title, list] of L.GROUPS) {
-    let box = $('textcmds');
-    if (title !== '글') {
-      const h = document.createElement('h2'); h.textContent = title;
-      box = document.createElement('div'); box.className = 'grid';
-      $('groups').append(h, box);
+  const panels = [];
+  L.GROUPS.forEach(([title, help, list], n) => {
+    const tab = document.createElement('button'); tab.textContent = title; tab.setAttribute('role', 'tab');
+    const panel = document.createElement('div');
+    const p = document.createElement('div'); p.className = 'dim'; p.textContent = help;
+    const grid = document.createElement('div'); grid.className = 'grid';
+    for (const [cmd, icon, label, desc] of list) {
+      const b = document.createElement('button'); b.dataset.cmd = cmd;
+      for (const [tag, text] of [['i', icon], ['span', label], ['small', desc]]) { const el = document.createElement(tag); el.textContent = text; b.appendChild(el); }
+      grid.appendChild(b);
     }
-    for (const [cmd, label] of list) {
-      const b = document.createElement('button'); b.dataset.cmd = cmd; b.textContent = label;
-      box.appendChild(b);
-    }
+    panel.append(p, grid); $('tabs').appendChild(tab); $('groups').appendChild(panel);
+    panels.push([tab, panel, title.includes('글 보내기')]);
+    tab.onclick = () => select(n);
+  });
+  function select(n) {
+    panels.forEach(([tab, panel], i) => { tab.setAttribute('aria-selected', i === n); panel.hidden = i !== n; });
+    $('textbox').hidden = !panels[n][2];
   }
+  select(0);
   const buttons = [...document.querySelectorAll('button[data-cmd]')];
-  const coolUntil = {};
-  let conn = null, connected = false;
+  let conn = null, connected = false, playing = false;
 
   // 조종 비밀값은 이 브라우저에만 저장합니다.
   let key = localStorage.getItem('rag-director-key');
@@ -81,14 +118,20 @@
   }
   const room = await L.roomOf(key);
   $('link').value = new URL('index.html?live=' + room, location.href).href;
-  $('copy').onclick = () => { $('link').select(); navigator.clipboard.writeText($('link').value).then(() => { $('log').textContent = '복사했어요'; }, () => { $('log').textContent = '직접 복사해 주세요'; }); };
+  $('copy').onclick = () => { $('link').select(); navigator.clipboard.writeText($('link').value).then(() => { toast('링크를 복사했어요'); }, () => { toast('직접 복사해 주세요', true); }); };
 
-  const refresh = () => { for (const b of buttons) b.disabled = !connected || Date.now() < (coolUntil[b.dataset.cmd] || 0); };
-  setInterval(refresh, 300); refresh();
+  // 못 누르는 때에는 버튼을 흐리게 하고 이유를 위에 적습니다.
+  const refresh = () => {
+    document.body.classList.toggle('on', connected);
+    for (const b of buttons) b.disabled = !connected || (!playing && b.dataset.cmd !== 'block');
+    $('why').textContent = !connected ? '연결되면 버튼이 켜져요.' : playing ? '' : '게임이 플레이 중일 때 누를 수 있어요. ("넌 못 골라"는 지금도 돼요)';
+    if (!connected) $('info').textContent = '';
+  };
+  refresh();
 
   for (const b of buttons) b.onclick = () => {
     if (!connected) return;
-    conn.send({ type: 'cmd', cmd: b.dataset.cmd, name: $('name').value, amount: +$('amount').value, text: $('text').value, nocool: $('nocool').checked });
+    conn.send({ type: 'cmd', cmd: b.dataset.cmd, name: $('name').value, amount: +$('amount').value, text: $('text').value });
   };
 
   const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
@@ -102,18 +145,21 @@
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
     conn.send({ type: 'mouse', x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), down: holding });
   }
-  view.onpointerdown = (e) => { e.preventDefault(); holding = true; view.setPointerCapture(e.pointerId); point(e, true); };
-  view.onpointermove = (e) => point(e);
+  let last = null;
+  view.onpointerdown = (e) => { e.preventDefault(); holding = true; last = e; view.setPointerCapture(e.pointerId); point(e, true); };
+  view.onpointermove = (e) => { last = e; point(e); };
   view.onpointerup = view.onpointercancel = (e) => { holding = false; point(e, true); };
+  setInterval(() => { if (holding && last) point(last, true); }, 500);   // 가만히 누르고 있어도 놓치지 않게
 
   function onData(m) {
     if (m.type === 'status') {
-      connected = true;
+      connected = true; playing = m.state === 'play' && !m.paused;
       $('state').textContent = '연결됨 · ' + (m.paused ? '일시정지' : STATE[m.state] || m.state);
       $('info').textContent = m.max ? m.chapter + '장 ' + m.room + '번 방 · 생명 ' + m.hp + '/' + m.max + (m.boss ? ' · 보스전' : '') : '';
     } else if (m.type === 'result') {
-      if (m.ok) coolUntil[m.cmd] = Date.now() + m.cool * 1000;
-      $('log').textContent = m.ok ? (m.cmd === 'block' ? '장전! 고르는 화면이 뜨면 추랑이가 떨어져요' : '보냈어요') : m.why;
+      const b = buttons.find((x) => x.dataset.cmd === m.cmd);
+      if (m.ok) toast(m.cmd === 'block' ? '장전! 고르는 화면이 뜨면 추랑이가 떨어져요' : (b ? b.querySelector('span').textContent + ' 보냈어요' : '보냈어요'));
+      else toast(m.why, true);
     }
     refresh();
   }
