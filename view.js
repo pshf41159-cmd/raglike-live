@@ -53,8 +53,9 @@ function tone(freq, dur, type, vol, slide, delay) {
 }
 // ---------- 배경음악 ----------
 // 곡과 악기는 music.js에 있고, 여기서는 지금 어느 곡을 틀지만 정합니다.
-const BGM_FOR_CHAPTER = ['gate', 'locks', 'studio', 'roof'];
-const BOSS_SONG = { critic: 'chat', warden: 'warden', fish: 'fish', editor: 'editor', roulette: 'roulette', sponsor: 'sponsor', circus: 'circus', magician: 'roulette', sns: 'sns1', wilds: 'hunt' };
+// 장마다 방 세 곳이 서로 다른 곡입니다.
+const BGM_FOR_CHAPTER = [['gate', 'gate2', 'gate3'], ['locks', 'locks2', 'locks3'], ['studio', 'studio2', 'studio3'], ['roof', 'roof2', 'roof3']];
+const BOSS_SONG = { sponsor: 'sponsor', circus: 'circus', gambler: 'gambler', gamer: 'gamer', sns: 'sns1', magician: 'magician', wilds: 'hunt' };
 let bgmGain = null, bgmSong = null, bgmPlayer = null;
 function updateBgm() {
   if (G.bgmOff) return;   // 생방송 이벤트가 따로 곡을 트는 동안
@@ -63,11 +64,11 @@ function updateBgm() {
   bgmGain.gain.value = muted ? 0 : 0.32;   // 효과음이 묻히지 않는 크기
   const playing = G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'vote';
   const boss = G.player && G.foes.find((f) => f.boss);
-  let want = !G.player ? 'gate' : !playing ? null : G.isBossRoom() ? (boss ? BOSS_SONG[boss.kind] || 'boss' : 'boss') : BGM_FOR_CHAPTER[G.chapter];
+  let want = !G.player ? 'gate' : !playing ? null : G.isBossRoom() ? (boss ? BOSS_SONG[boss.kind] || 'boss' : 'boss') : BGM_FOR_CHAPTER[G.chapter][G.room % 3];
   if (G.scene) want = G.scene.step === 'look' ? 'empty' : G.scene.step === 'fly' ? (G.scene.t < 66 ? null : 'sponsor') : 'sponsor';   // 후원이 날아오는 동안은 침묵
-  if (G.cx && G.cx.song && want) want = G.cx.song;   // 서커스: 2페이즈는 어두운 전자음
+  if (G.cx && G.cx.song && want) want = G.cx.song;   // 서커스: 2페이즈 곡
   if (G.cx && G.cx.hush) want = null;   // 서커스: 박수와 북이 멎는 순간
-  if (G.sx && G.sx.song && want) want = G.sx.song;   // SNS: 생방송은 어두운 전자음
+  if (G.sx && G.sx.song && want) want = G.sx.song;   // SNS: 생방송 곡
   if (G.sx && (G.sx.hush || G.sx.paused)) want = null;
   if (G.wx && G.wx.song && want) want = G.wx.song;   // 와일즈: 고기 굽기 곡·폭풍 곡
   if (G.wx && G.wx.hush) want = null;
