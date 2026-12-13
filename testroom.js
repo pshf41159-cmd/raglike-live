@@ -4,7 +4,9 @@
   'use strict';
   const G = window.RAG, D = window.DATA;
   const $ = (id) => document.getElementById(id);
-  const inGame = new Set(D.CHAPTERS.flatMap((c) => [].concat(c.boss)));
+  const inGame = new Set(D.CHAPTERS.flatMap((c) => [].concat(c.boss).flat()));
+  // 본 게임에서 이어 나오는 조는 테스트창에서도 이어 나옵니다.
+  const teamOf = (key) => D.CHAPTERS.flatMap((c) => [].concat(c.boss)).find((t) => Array.isArray(t) && t[0] === key) || key;
   const groups = { '시험 중': [], '게임에 넣은 보스': [], '보관 중': [] };
   for (const [key, b] of Object.entries(D.BOSSES)) {
     if (key === 'report') continue;   // 그림이 없는 미완성분
@@ -43,7 +45,7 @@
     if (!D.TALK[key]) D.TALK[key] = [[D.BOSSES[key].name, '…']];
     G.openPick(); G.start($('tr-hammer').value); G.advanceTalk(true);
     const keep = D.CHAPTERS[ch].boss;
-    D.CHAPTERS[ch].boss = [key];
+    D.CHAPTERS[ch].boss = [teamOf(key)];
     G.chapter = ch; G.room = D.ROOMS_PER_CHAPTER; G.foes = [];
     G.debug.enterRoom();
     D.CHAPTERS[ch].boss = keep;

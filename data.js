@@ -212,12 +212,12 @@ const BOSSES = {
   fanart: { name: '팬아트 추랑이', art: 'fanart', hp: 920, w: 50, h: 56, scale: 1, moves: ['cross', 'wall', 'ring', 'rain', 'spiral', 'charge'] },
   critic: { name: '악플러 추랑이', art: 'critic', hp: 250, w: 52, h: 58, scale: 1.1, moves: ['flame', 'type', 'ratio', 'flame', 'type', 'ratio'] },
   report: { name: '신고 추랑이', art: 'report', hp: 270, w: 54, h: 60, scale: 1.1, moves: ['stamp', 'gavel', 'yellow', 'timeout', 'gavel', 'stamp'] },
-  circus: { name: '서커스 추랑이', art: 'circus', hp: 170, w: 54, h: 58, scale: 1.15, moves: [], test: true },   // 규칙은 circus.js
-  magician: { name: '마술사 추랑이', art: 'magician', hp: 260, w: 54, h: 58, scale: 1.15, moves: [], test: true },   // 규칙은 magician.js
-  sns: { name: 'SNS 추랑이', art: 'sns', hp: 180, w: 40, h: 50, scale: 1.15, moves: [], test: true },   // 규칙은 sns.js
-  wilds: { name: '몬스터 헌터 와일즈 추랑이', art: 'wilds', hp: 180, w: 40, h: 52, scale: 1.15, moves: [], test: true },   // 규칙은 wilds.js
-  gamer: { name: '게이머 추랑이', art: 'gamer', hp: 430, w: 54, h: 58, scale: 1.2, moves: [], test: true },   // 규칙은 gamer.js
-  gambler: { name: '겜블러 추랑이', art: 'gambler', hp: 420, w: 54, h: 58, scale: 1.2, moves: [], test: true },   // 규칙은 gambler.js
+  circus: { name: '서커스 추랑이', art: 'circus', hp: 170, w: 54, h: 58, scale: 1.15, moves: [] },   // 규칙은 circus.js
+  magician: { name: '마술사 추랑이', art: 'magician', hp: 260, w: 54, h: 58, scale: 1.15, moves: [] },   // 규칙은 magician.js
+  sns: { name: 'SNS 추랑이', art: 'sns', hp: 180, w: 40, h: 50, scale: 1.15, moves: [] },   // 규칙은 sns.js
+  wilds: { name: '몬스터 헌터 와일즈 추랑이', art: 'wilds', hp: 180, w: 40, h: 52, scale: 1.15, moves: [] },   // 규칙은 wilds.js
+  gamer: { name: '게이머 추랑이', art: 'gamer', hp: 430, w: 54, h: 58, scale: 1.2, moves: [] },   // 규칙은 gamer.js
+  gambler: { name: '겜블러 추랑이', art: 'gambler', hp: 420, w: 54, h: 58, scale: 1.2, moves: [] },   // 규칙은 gambler.js
   sponsor: { name: '큰손 후원 추랑이', art: 'sponsor', hp: 285, w: 56, h: 62, scale: 1.1, moves: ['volley', 'don1', 'ring', 'don10', 'don100', 'rain', 'don1', 'don10'] },
   roulette: { name: '룰렛 추랑이', art: 'roulette', hp: 330, w: 50, h: 56, scale: 1, moves: ['spiral', 'barrage', 'volley', 'ring', 'drop', 'rain'] },
   sluice: { name: '수문지기 추랑이', art: 'sluice', hp: 800, w: 54, h: 58, scale: 1, moves: ['hose', 'quake', 'ring', 'rain', 'charge'] },
@@ -230,11 +230,11 @@ const BOSSES = {
 };
 
 const CHAPTERS = [
-  { name: '바람받이 성벽', bg: 'gate',  pool: ['guard', 'bow', 'runner', 'shieldy'], boss: [], hpMul: 1, dmgMul: 1 },
-  // 보스는 다섯 마리만 쓰고(방패장·낚시꾼·편집자·룰렛·채팅창), 나머지 정의와 그림은 보관만 해 둡니다. boss가 여럿이면 갈 때마다 하나를 뽑습니다.
-  { name: '범람한 수로',   bg: 'locks', pool: ['guard', 'bow', 'runner', 'bomber', 'pillow', 'mega', 'shieldy', 'medic', 'mic', 'cotton', 'bell', 'party', 'balloon', 'zzz', 'donor', 'titan'], boss: [], hpMul: 1.2, dmgMul: 1.2 },
-  { name: '불 꺼진 방송실', bg: 'studio', pool: ['runner', 'bomber', 'pillow', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'bell', 'party', 'laser', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['sponsor'], hpMul: 1.4, dmgMul: 1.4 },
-  { name: '새벽 전의 옥상', bg: 'roof', pool: ['runner', 'bomber', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'cotton', 'bell', 'party', 'laser', 'shieldy', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['sponsor'], hpMul: 1.6, dmgMul: 1.6 },
+  { name: '바람받이 성벽', bg: 'gate',  pool: ['guard', 'bow', 'runner', 'shieldy'], boss: ['sponsor'], hpMul: 1, dmgMul: 1 },
+  // boss는 차례대로 나오는 보스 방입니다(2026-12-14 사용자 배치). 안쪽 배열은 한 방에서 이어 싸우는 조. 목록에 없는 보스 정의와 그림은 보관만 합니다.
+  { name: '범람한 수로',   bg: 'locks', pool: ['guard', 'bow', 'runner', 'bomber', 'pillow', 'mega', 'shieldy', 'medic', 'mic', 'cotton', 'bell', 'party', 'balloon', 'zzz', 'donor', 'titan'], boss: [['circus', 'gambler']], hpMul: 1.2, dmgMul: 1.2 },
+  { name: '불 꺼진 방송실', bg: 'studio', pool: ['runner', 'bomber', 'pillow', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'bell', 'party', 'laser', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['gamer', 'sns'], hpMul: 1.4, dmgMul: 1.4 },
+  { name: '새벽 전의 옥상', bg: 'roof', pool: ['runner', 'bomber', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'cotton', 'bell', 'party', 'laser', 'shieldy', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['magician', 'wilds'], hpMul: 1.6, dmgMul: 1.6 },
 ];
 const ROOMS_PER_CHAPTER = 3;
 // 추랑이 난이도 등급(tier)은 FOES에 있습니다. 진행할수록 쉬운 추랑이는 빠지고 어려운 추랑이가 늘어납니다.

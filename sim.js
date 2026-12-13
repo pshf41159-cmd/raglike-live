@@ -75,7 +75,7 @@ function createGame(rng = Math.random) {
   }
   function start(first) {
     G.beaten = []; G.heirSeen = {};
-    Object.assign(G, { chapter: 0, room: 0, viewers: 1, peakViewers: 1, time: 0, kills: 0, reflects: 0, frame: 0, tension: 0, hype: 0, chain: 0, hits: 0, hitT: 0, bestHits: 0, supers: 0, justs: 0, clips: [], donateT: 1500, loop: 0 });
+    Object.assign(G, { chapter: 0, room: 0, viewers: 1, peakViewers: 1, time: 0, kills: 0, reflects: 0, frame: 0, tension: 0, hype: 0, chain: 0, bossAt: 0, bossQueue: [], hits: 0, hitT: 0, bestHits: 0, supers: 0, justs: 0, clips: [], donateT: 1500, loop: 0 });
     G.player = newPlayer(first);
     G.concept = pick(CONCEPTS);
     if (G.concept.id === 'tank') { G.player.max += 25; G.player.hp = G.player.max; }
@@ -96,6 +96,9 @@ function createGame(rng = Math.random) {
   }
 
   const isBossRoom = () => G.room === ROOMS_PER_CHAPTER;
+  // 장의 boss는 차례대로 나오는 보스 방 목록입니다. 안쪽 배열은 한 방에서 이어 싸우는 조(앞이 쓰러지면 다음이 등장).
+  const bossRooms = () => [].concat(CHAPTERS[G.chapter].boss);
+  const lastBossRoom = () => (G.bossAt || 0) >= bossRooms().length - 1;
 
   // ---------- 하이라이트 클립(끝 화면에 보여 줄 방송 명장면) ----------
   function clip(kind, text) {
@@ -187,11 +190,11 @@ function createGame(rng = Math.random) {
     if (has('bell') && isBossRoom()) G.player.hp = Math.min(G.player.max, G.player.hp + 15);
     if (isBossRoom()) {
       G.waveLeft = 0;
-      const list = CHAPTERS[G.chapter].boss;
-      const key = Array.isArray(list) ? pick(list) : list;
-      if (key === 'sponsor') startSponsorScene();
-      else { spawnBoss(key, G.layout.width - 150); say(TALK[key]); }
+      const team = [].concat(bossRooms()[G.bossAt || 0]);
+      G.bossQueue = team.slice(1);
+      summonBoss(team[0]);
     } else {
+      G.bossQueue = [];
       G.waveLeft = conceptIs('horde') ? 3 : 2;
       spawnWave();
       if (!(G.chapter === 0 && G.room === 0) && rng() < ROOM_MOD_CHANCE) applyRoomMod(pick(ROOM_MODS));
@@ -224,7 +227,7 @@ function createGame(rng = Math.random) {
       // 두리번두리번: 55프레임마다 고개를 돌리며 조금씩 걷습니다.
       p.facing = Math.floor(t / 55) % 2 === 0 ? 1 : -1;
       if (t % 55 > 12 && t % 55 < 42) p.x = clamp(p.x + p.facing * 0.5, 60, G.layout.width - 60);
-      if (t >= 170) { p.facing = 1; sceneSay([['라그', '…아무도 없네?'], ['라그', '분명 방송실이 맞는데… 다들 어디 갔지?']], 'fly'); }
+      if (t >= 170) { p.facing = 1; sceneSay([['라그', '…아무도 없네?'], ['라그', '분명 여기가 맞는데… 다들 어디 갔지?']], 'fly'); }
     } else if (sc.step === 'fly') {
       if (t === 12) { emit('donate', { name: '후원' }); G.fx.push({ type: 'num', x: p.x, y: p.y - 70, text: '띠링~ ♪', t: 60, color: '#ffe45c' }); }
       if (t === 66) { emit('boom'); G.quake = 18; }
@@ -292,6 +295,23 @@ function createGame(rng = Math.random) {
     if (m.id === 'cheer') { G.player.hp = Math.min(G.player.max, G.player.hp + 20); addViewers(60); }
     if (m.id === 'goldrush') for (let i = 0; i < 2; i++) { const g = spawnFoe('gold', clamp(G.layout.width - 80 - i * 120, 60, G.layout.width - 30), GROUND); g.life = 480; }
     G.fx.push({ type: 'banner', text: '방송 사고: ' + m.name + '! ' + m.desc, t: 120, life: 120, color: m.color });
+  }
+
+  function summonBoss(key) {
+    if (key === 'sponsor') startSponsorScene();
+    else { spawnBoss(key, G.layout.width - 150); say(TALK[key]); }
+  }
+  // 한 조의 다음 보스: 보상 화면 없이 같은 방을 비우고 바로 이어 싸웁니다.
+  function handOff(gone) {
+    const p = G.player, key = G.bossQueue.shift();
+    G.layout = BOSS_LAYOUT;
+    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, wet: 0, voted: false });
+    Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 90, combo: 0, hidden: false });
+    p.hp = Math.min(p.max, p.hp + 40);
+    skills.clear();
+    summonBoss(key);
+    G.fx.push({ type: 'banner', text: BOSSES[gone.kind].name + ' 퇴장! 다음 손님: ' + BOSSES[key].name, t: 120, life: 120, color: '#ffe45c' });
+    emit('room');
   }
 
   function spawnWave() {
@@ -1941,7 +1961,8 @@ function createGame(rng = Math.random) {
     }
     emit('select');
     // 보스가 아직 없는 장은 보스 방을 건너뛰고 다음 장으로 갑니다.
-    if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && ![].concat(CHAPTERS[G.chapter].boss).length)) { G.chapter++; G.room = 0; p.hp = Math.min(p.max, p.hp + 40); }
+    if (isBossRoom() && !lastBossRoom()) { G.bossAt++; p.hp = Math.min(p.max, p.hp + 40); }
+    else if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && !bossRooms().length)) { G.chapter++; G.room = 0; G.bossAt = 0; p.hp = Math.min(p.max, p.hp + 40); }
     else G.room++;
     enterRoom();
   }
@@ -1955,7 +1976,7 @@ function createGame(rng = Math.random) {
   function goEndless() {
     if (G.state !== 'win') return;
     G.loop = (G.loop || 0) + 1;
-    G.chapter = 0; G.room = 0; G.foes = []; G.hype = 0; G.tension = 0;
+    G.chapter = 0; G.room = 0; G.bossAt = 0; G.foes = []; G.hype = 0; G.tension = 0;
     const p = G.player;
     p.hp = Math.min(p.max, p.hp + 60);
     enterRoom();
@@ -1968,8 +1989,9 @@ function createGame(rng = Math.random) {
     // 쓰러지는 모습을 잠깐 보여 주고 넘어갑니다.
     if (++G.clearTimer < (isBossRoom() ? 110 : 55)) return;
     const boss = G.foes.find((f) => f.boss);
-    // 마지막 장의 보스를 쓰러뜨리면 클리어입니다.
-    if (boss && G.chapter === CHAPTERS.length - 1) {
+    if (boss && G.bossQueue && G.bossQueue.length) { handOff(boss); return; }
+    // 마지막 장의 마지막 보스를 쓰러뜨리면 클리어입니다.
+    if (boss && G.chapter === CHAPTERS.length - 1 && lastBossRoom()) {
       addViewers(500);
       say(TALK.win, () => { G.state = 'win'; emit('win'); });
       return;
