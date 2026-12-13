@@ -15,7 +15,7 @@ const ROOM_MODS = [
   { id: 'blackout', name: '정전', desc: '클리어 시청자 +80', color: '#9fb4ff' },
   { id: 'donor', name: '도네 소나기', desc: '후원이 쏟아진다', color: '#ffd36b' },
   { id: 'goldrush', name: '황금 소동', desc: '황금 추랑이 난입', color: '#ffe45c' },
-  { id: 'lag', name: '렉 걸림', desc: '졸개들이 가끔 굳는다', color: '#b8f0ff' },
+  { id: 'lag', name: '렉 걸림', desc: '추랑이들이 가끔 굳는다', color: '#b8f0ff' },
   { id: 'cheer', name: '응원 폭주', desc: '생명 +20, 시청자 +60', color: '#8be8a8' },
   { id: 'trolls', name: '악플 소나기', desc: '클리어 시청자 +40', color: '#ff8b9f' },
 ];
@@ -102,7 +102,7 @@ function createGame(rng = Math.random) {
     { name: '큰손 후원', text: '큰손 후원!! 시청자 +80', apply: () => addViewers(80) },
     { name: '방패 후원', text: '방패 후원! 잠시 무적', apply: () => { G.player.invuln = Math.max(G.player.invuln, 180); } },
     { name: '쿨타임 후원', text: '쿨타임 후원! 스킬이 다시 준비됐다', apply: () => { G.player.skillCd = {}; } },
-    { name: '폭죽 후원', text: '폭죽 후원! 졸개들이 움찔한다', apply: () => { for (const f of G.foes) if (f.hp > 0 && !f.boss) damageFoe(f, 14, 0, 0); } },
+    { name: '폭죽 후원', text: '폭죽 후원! 추랑이들이 움찔한다', apply: () => { for (const f of G.foes) if (f.hp > 0 && !f.boss) damageFoe(f, 14, 0, 0); } },
     { name: '운동화 후원', text: '운동화 후원! 잠시 대시가 바로 준비된다', apply: () => { G.player.sneakerT = 600; } },
     { name: '구독 폭탄', text: '구독 폭탄!! 시청자 +40, 텐션 +15', apply: () => { addViewers(40); addTension(15); } },
   ];
@@ -293,7 +293,7 @@ function createGame(rng = Math.random) {
     let pool = G.chapter === 0 && G.room === 0 ? ['guard', 'bow'] : ch.pool;
     if (!(G.chapter === 0 && G.room === 0)) {
       const [lo, hi] = foeTierRange(G.chapter, G.room, G.loop || 0);
-      // 등급 범위 안의 졸개만 쓰되, 종류가 너무 적으면 범위를 넓혀 채웁니다.
+      // 등급 범위 안의 추랑이만 쓰되, 종류가 너무 적으면 범위를 넓혀 채웁니다.
       for (let w = 0; w < 4 && pool === ch.pool; w++) {
         const f = ch.pool.filter((k) => FOES[k].tier >= lo - w && FOES[k].tier <= hi + w);
         if (f.length >= 3) pool = f;
@@ -1261,7 +1261,7 @@ function createGame(rng = Math.random) {
           emit('shoot'); rest();
         }
         if (f.kind === 'mega') {
-          // 응원 외치기: 화면의 다른 졸개를 잠시 빠르게 만듭니다. 쓰러뜨리면 응원이 끊깁니다.
+          // 응원 외치기: 화면의 다른 추랑이를 잠시 빠르게 만듭니다. 쓰러뜨리면 응원이 끊깁니다.
           for (const o of G.foes) if (o !== f && o.hp > 0 && !o.boss) o.rally = 260;
           G.fx.push({ type: 'ring', x: f.x, y: f.y - 20, r: 70, t: 18, color: '#ff9db5' });
           G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 14, text: '파이팅!', t: 40, color: '#ffb36b' });
@@ -1279,7 +1279,7 @@ function createGame(rng = Math.random) {
           emit('shoot'); rest();
         }
         if (f.kind === 'caller') {
-          // 응원단장: 친구 졸개(경비)를 한 마리 불러옵니다. 방에 졸개가 많거나 이미 두 번 불렀으면 응원만 합니다.
+          // 응원단장: 친구 추랑이(경비)를 한 마리 불러옵니다. 방에 추랑이가 많거나 이미 두 번 불렀으면 응원만 합니다.
           f.calls = (f.calls || 0) + 1;
           const alive = G.foes.filter((o) => !o.boss && o.hp > 0).length;
           if (f.calls <= 2 && alive < 6) {
@@ -1364,7 +1364,7 @@ function createGame(rng = Math.random) {
           emit('shoot'); rest();
         }
         if (f.kind === 'medic') {
-          // 응원 치료: 화면의 다른 졸개를 조금 회복시킵니다. 쓰러뜨리면 치료가 끊깁니다.
+          // 응원 치료: 화면의 다른 추랑이를 조금 회복시킵니다. 쓰러뜨리면 치료가 끊깁니다.
           for (const o of G.foes) if (o !== f && o.hp > 0 && !o.boss && o.hp < o.max) {
             o.hp = Math.min(o.max, o.hp + Math.ceil(o.max * 0.4));
             G.fx.push({ type: 'num', x: o.x, y: o.y - o.h - 10, text: '+', t: 30, color: '#ff9db5' });
@@ -1900,8 +1900,8 @@ function createGame(rng = Math.random) {
     if (id === 'thick') { p.max += 20; p.hp = Math.min(p.max, p.hp + 20); }
   }
   function chooseReward(i) {
-    if (G.state !== 'reward' || !G.rewards[i]) return;
-    const p = G.player, r = G.rewards[i];
+    if (G.state !== 'reward' || (i >= 0 && !G.rewards[i])) return;
+    const p = G.player, r = i < 0 ? { type: 'none' } : G.rewards[i];   // -1: 보상 없이 넘어감
     if (r.type === 'heal') p.hp = Math.min(p.max, p.hp + 45);
     if (r.type === 'relic') { p.relics.push(r.id); gainRelic(r.id); }
     if (r.type === 'maxhp') { p.max += 15; p.hp = Math.min(p.max, p.hp + 15); }
@@ -1920,6 +1920,13 @@ function createGame(rng = Math.random) {
     if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && ![].concat(CHAPTERS[G.chapter].boss).length)) { G.chapter++; G.room = 0; p.hp = Math.min(p.max, p.hp + 40); }
     else G.room++;
     enterRoom();
+  }
+
+  // 고르기 방해: 고르지 못한 채 다음으로 넘어갑니다.
+  function skipChoice() {
+    if (G.state === 'pick') start(pick(G.offer));
+    else if (G.state === 'reward') chooseReward(-1);
+    else if (G.state === 'vote') G.state = 'play';
   }
 
   // 방송 연장: 클리어 뒤 같은 장비로 처음부터 다시 — 적이 강해집니다.
@@ -2014,7 +2021,7 @@ function createGame(rng = Math.random) {
   }
 
   Object.assign(G, {
-    openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, goEndless, rewardText, viewerBonus, isBossRoom,
+    openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
     debug: { bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect },
   });
   return G;

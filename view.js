@@ -150,6 +150,7 @@ function bgmPlayStep(s, step, t, spb, rage) {
 const BOSS_SONG = { critic: 'chat', warden: 'warden', fish: 'fish', editor: 'editor', roulette: 'roulette', sponsor: 'sponsor' };
 function updateBgm() {
   if (!audio) return;
+  if (G.bgmOff) return;   // 생방송 이벤트가 따로 곡을 트는 동안
   if (!bgmGain) { bgmGain = audio.createGain(); bgmGain.connect(audio.destination); }
   bgmGain.gain.value = muted ? 0 : 0.55;
   const playing = G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'vote';
@@ -1861,5 +1862,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 Object.defineProperty(G, 'paused', { get: () => paused, configurable: true }); // 생방송 개입(live.js)이 읽습니다
 G.liveChat = (who, text) => { chatLog.push({ who, text, churang: false, t: 0 }); if (chatLog.length > 4) chatLog.shift(); };
+Object.defineProperty(G, 'paused', { get: () => paused });
+Object.defineProperty(G, 'camX', { get: () => camX });
 window.RAG = G; // 점검용
 })();

@@ -33,9 +33,13 @@
   <div id="state">연결 준비 중…</div>
   <div id="info" class="dim"></div>
 </div>
+<div class="box">
+  <div class="dim">방송 화면 — 누른 채 움직이면 라그를 끌고 다닙니다 (메뉴 글자는 안 보입니다)</div>
+  <video id="view" autoplay muted playsinline style="width:100%;aspect-ratio:16/9;background:#000;touch-action:none;cursor:crosshair"></video>
+</div>
 <label class="box" style="display:block"><input type="checkbox" id="nocool" style="width:auto"> 대기 시간 없이 누르기</label>
 <div class="box">
-  <input id="name" maxlength="12" placeholder="이름 (후원자·채팅, 비우면 감독)">
+  <input id="name" maxlength="12" placeholder="이름 (후원자·채팅, 비우면 익명)">
   <input id="text" maxlength="28" placeholder="후원 메시지 · 말풍선 · 자막 · 채팅에 쓸 글">
   <select id="amount"><option value="1000">₩1,000</option><option value="10000">₩10,000</option><option value="100000">₩100,000</option></select>
   <div class="dim">후원 알림은 게임 안 연출이며 실제 돈은 오가지 않습니다.</div>
@@ -88,6 +92,20 @@
   };
 
   const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
+  // 화면 위의 마우스를 0~1 좌표로 보냅니다.
+  const view = $('view');
+  let sentAt = 0, holding = false;
+  function point(e, force) {
+    if (!connected || (!force && Date.now() - sentAt < 40)) return;
+    sentAt = Date.now();
+    const r = view.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    conn.send({ type: 'mouse', x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), down: holding });
+  }
+  view.onpointerdown = (e) => { e.preventDefault(); holding = true; view.setPointerCapture(e.pointerId); point(e, true); };
+  view.onpointermove = (e) => point(e);
+  view.onpointerup = view.onpointercancel = (e) => { holding = false; point(e, true); };
+
   function onData(m) {
     if (m.type === 'status') {
       connected = true;
@@ -95,7 +113,7 @@
       $('info').textContent = m.max ? m.chapter + '장 ' + m.room + '번 방 · 생명 ' + m.hp + '/' + m.max + (m.boss ? ' · 보스전' : '') : '';
     } else if (m.type === 'result') {
       if (m.ok) coolUntil[m.cmd] = Date.now() + m.cool * 1000;
-      $('log').textContent = m.ok ? '보냈어요' : m.why;
+      $('log').textContent = m.ok ? (m.cmd === 'block' ? '장전! 고르는 화면이 뜨면 추랑이가 떨어져요' : '보냈어요') : m.why;
     }
     refresh();
   }
@@ -108,6 +126,11 @@
     const me = peer = new window.Peer();
     let done = false;
     const retry = (why) => { if (done || me !== peer) return; done = true; connected = false; $('state').textContent = why; refresh(); setTimeout(connect, 3000); };
+    me.on('call', (call) => {
+      if (done || me !== peer || call.peer !== L.PREFIX + room) { call.close(); return; }
+      call.answer();
+      call.on('stream', (s) => { $('view').srcObject = s; $('view').play().catch(() => {}); });
+    });
     me.on('open', () => {
       if (done || me !== peer) return;
       $('state').textContent = '방송인의 게임을 기다리는 중…';

@@ -117,17 +117,17 @@ const RELICS = {
   sub:     { name: '구독 알림음', desc: '시청자가 1.5배로 늘어난다' },
   clipper: { name: '요청 게시판', desc: '시청자 요청 보상이 2배' },
   mic:     { name: '방송 시작 멘트', desc: '방에 들어갈 때마다 텐션이 조금 찬다' },
-  snack:   { name: '간식 보급', desc: '졸개를 쓰러뜨리면 생명을 조금 회복' },
+  snack:   { name: '간식 보급', desc: '추랑이를 쓰러뜨리면 생명을 조금 회복' },
   cushion: { name: '방석 쿠션', desc: '받는 피해가 15% 줄어든다' },
   lastsong: { name: '앵콜 직전 곡', desc: '생명이 30% 이하면 내 공격 1.35배' },
   thermos: { name: '보온 텀블러', desc: '새 방에 들어갈 때마다 생명 6 회복' },
   ringtone: { name: '알림음 커스텀', desc: '저스트 회피 때 텐션이 12 찬다' },
   popbox:  { name: '팝콘 한 통', desc: '보스를 쓰러뜨리면 생명 25 회복' },
   banner: { name: '응원 현수막', desc: '탄을 쳐낼 때마다 생명 2 회복' },
-  piggy: { name: '후원 저금통', desc: '졸개를 쓰러뜨리면 30% 확률로 시청자 +15' },
+  piggy: { name: '후원 저금통', desc: '추랑이를 쓰러뜨리면 30% 확률로 시청자 +15' },
   kettle: { name: '긴장 완화 주전자', desc: '보스 방에 들어가면 텐션 +40' },
   spotlight: { name: '보스 전용 조명', desc: '보스에게 주는 피해 +20%' },
-  armband: { name: '관리자 완장', desc: '졸개에게 주는 피해 +20%' },
+  armband: { name: '관리자 완장', desc: '추랑이에게 주는 피해 +20%' },
   cleanbadge: { name: '무결점 배지', desc: '피해 없이 방을 클리어하면 시청자 +60, 생명 +8' },
   nightowl: { name: '올빼미 알림', desc: '체력이 절반 이하면 주는 피해 +25%' },
   cheerbox: { name: '응원 상자', desc: '방에 들어갈 때마다 시청자 +12' },
@@ -231,7 +231,7 @@ const CHAPTERS = [
   { name: '새벽 전의 옥상', bg: 'roof', pool: ['runner', 'bomber', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'cotton', 'bell', 'party', 'laser', 'shieldy', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['sponsor'], hpMul: 1.6, dmgMul: 1.6 },
 ];
 const ROOMS_PER_CHAPTER = 3;
-// 졸개 난이도 등급(tier)은 FOES에 있습니다. 진행할수록 쉬운 졸개는 빠지고 어려운 졸개가 늘어납니다.
+// 추랑이 난이도 등급(tier)은 FOES에 있습니다. 진행할수록 쉬운 추랑이는 빠지고 어려운 추랑이가 늘어납니다.
 // 진행도 p = 장*(방 수+1) + 방. 쉬운 쪽 하한은 장마다 한 등급씩 오르고(최대 3), 어려운 쪽 상한은 3칸마다 한 등급씩 열립니다.
 const foeTierRange = (chapter, room, loop) => {
   if (loop > 0) return [3, 5];
@@ -248,7 +248,7 @@ const CONCEPTS = [
   { id: 'chill',  name: '느긋한 방송', desc: '적이 느리지만 시청자가 0.8배' },
   { id: 'combo',  name: '연타 방송', desc: '연타가 오래 이어지지만 받는 피해 1.15배' },
   { id: 'skill',  name: '스킬 방송', desc: '스킬 대기 40% 감소, 대신 일반 피해 0.9배' },
-  { id: 'horde',  name: '떼거리 방송', desc: '졸개가 한 무리 더 오고, 처치 시청자 2배' },
+  { id: 'horde',  name: '떼거리 방송', desc: '추랑이가 한 무리 더 오고, 처치 시청자 2배' },
   { id: 'glass',  name: '유리대포 방송', desc: '내 공격 1.3배, 받는 피해 1.4배' },
 ];
 
@@ -257,7 +257,7 @@ const MISSIONS = [
   { id: 'nohit', text: '시청자 요청: 한 대도 안 맞고 클리어' },
   { id: 'combo', text: '시청자 요청: 10 HIT 연타 보여줘' },
   { id: 'just',  text: '시청자 요청: 저스트 회피 한 번만' },
-  { id: 'kills', text: '시청자 요청: 졸개 6마리 쓰러뜨려' },
+  { id: 'kills', text: '시청자 요청: 추랑이 6마리 쓰러뜨려' },
   { id: 'super', text: '시청자 요청: 필살기 한 번 보여줘' },
   { id: 'reflect', text: '시청자 요청: 탄을 세 번 쳐내줘' },
   { id: 'pogo', text: '시청자 요청: 적을 밟고 튀어 올라 보여줘' },
