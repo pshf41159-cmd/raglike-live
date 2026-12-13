@@ -175,8 +175,30 @@ const tapped = new Set();   // 마지막 프레임 뒤에 한 번이라도 눌�
 const blocked = new Set();  // 메뉴에서 눌러, 뗄 때까지 전투에 쓰지 않는 키
 const MOVES = ['left', 'right', 'down'];
 let paused = false;
+// ---------- 마우스·터치(화면 안 좌표 640×360) ----------
+const mouse = { x: 320, y: 180, down: false };
+function mouseAt(e) {
+  const r = cv.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) / r.width * W;
+  mouse.y = (e.clientY - r.top) / r.height * H;
+}
+cv.style.touchAction = 'none';
+cv.addEventListener('pointerdown', (e) => {
+  if (e.button > 0) return;
+  mouseAt(e);
+  mouse.down = true;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 진행 */ }
+  if (G.state === 'play' && !paused) tapped.add('click');
+});
+cv.addEventListener('pointermove', mouseAt);
+const mouseUp = () => { mouse.down = false; };
+cv.addEventListener('pointerup', mouseUp);
+cv.addEventListener('pointercancel', mouseUp);
+window.addEventListener('blur', mouseUp);
 function readInput() {
   const input = Object.assign({}, window.SIM.NO_INPUT);
+  input.mouse = { x: mouse.x, y: mouse.y, down: mouse.down, click: tapped.has('click') };
+  if (window.CIRCUS_VIEW && window.CIRCUS_VIEW.voice) input.voice = window.CIRCUS_VIEW.voice(G);
   for (const code of held) if (KEYMAP[code] && !blocked.has(code)) input[KEYMAP[code]] = true;
   for (const action of tapped) input[action] = true;
   input.taps = new Set(tapped);

@@ -2024,7 +2024,7 @@ function createGame(rng = Math.random) {
     if (G.quake > 0) G.quake--;
     // 게이머의 등장·일시정지·카트리지 교체·마무리 동안은 평소 진행을 멈춥니다.
     if (G.gx && gamer.locked()) { if (G.hitstop > 0) G.hitstop--; else gamer.lockedStep(input || NO_INPUT); return; }
-    if (G.cx && circus.locked()) { if (G.hitstop > 0) G.hitstop--; else circus.lockedStep(); return; }
+    if (G.cx && circus.locked()) { if (G.hitstop > 0) G.hitstop--; else circus.lockedStep(input || NO_INPUT); return; }
     if (G.mg && magician.locked()) { if (G.hitstop > 0) G.hitstop--; else magician.lockedStep(); return; }
     if (G.sx && sns.locked()) { if (G.hitstop > 0) G.hitstop--; else sns.lockedStep(); return; }
     if (G.bd) bard.pulse(input || NO_INPUT);   // 곡은 타격 정지 중에도 흘러갑니다.

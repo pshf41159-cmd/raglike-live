@@ -1,589 +1,245 @@
-/* 서커스 추랑이 — 무대, 조명, 곡예 장치와 효과음.
-   그림은 규칙의 상태를 읽기만 합니다. */
+/* 서커스 추랑이 — 무대, 소품, 창 밖 바탕화면, 마이크, 효과음.
+   그림은 규칙의 상태(G.cx)를 읽기만 합니다. */
 (function (root) {
   'use strict';
 
   const TAU = Math.PI * 2;
-  const INK = '#24152e', GOLD = '#ffda52', RED = '#ff445b';
-  const node = typeof module !== 'undefined' && typeof require === 'function';
-  const P2 = () => node ? require('./circus-p2.js') : root.CIRCUS_P2;
+  const INK = '#24152e', GOLD = '#ffda52', RED = '#ff445b', CREAM = '#fff1d6';
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const lerp = (a, b, q) => a + (b - a) * q;
   const ground = () => root.DATA ? root.DATA.GROUND : 312;
   const find = (G) => G.foes.find((f) => f.kind === 'circus' && f.hp > 0);
-  const camera = (G) => G.cx && find(G) ? Math.round(G.cx.camY || 0) : 0;
+  const camera = () => 0;
 
   // ---------- 그림 도구 ----------
   function line(c, x, y, u, v, color, w) {
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(u, v);
-    c.strokeStyle = color;
-    c.lineWidth = w || 2;
-    c.stroke();
+    c.beginPath(); c.moveTo(x, y); c.lineTo(u, v);
+    c.strokeStyle = color; c.lineWidth = w || 2; c.stroke();
   }
-
-  function disc(c, x, y, r, fill, edge, w) {
-    c.beginPath();
-    c.arc(x, y, Math.max(0.1, r), 0, TAU);
-    c.fillStyle = fill;
-    c.fill();
-    if (edge) {
-      c.strokeStyle = edge;
-      c.lineWidth = w || 2;
-      c.stroke();
-    }
-  }
-
   function oval(c, x, y, rx, ry, fill, edge, w) {
-    c.beginPath();
-    c.ellipse(x, y, rx, ry, 0, 0, TAU);
-    c.fillStyle = fill;
-    c.fill();
-    if (edge) {
-      c.strokeStyle = edge;
-      c.lineWidth = w || 2;
-      c.stroke();
-    }
+    c.beginPath(); c.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (edge) { c.strokeStyle = edge; c.lineWidth = w || 2; c.stroke(); }
   }
-
+  const disc = (c, x, y, r, fill, edge, w) => oval(c, x, y, r, r, fill, edge, w);
   function poly(c, pts, fill, edge, w) {
     c.beginPath();
     pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
     c.closePath();
-    c.fillStyle = fill;
-    c.fill();
-    if (edge) {
-      c.strokeStyle = edge;
-      c.lineWidth = w || 2;
-      c.stroke();
-    }
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (edge) { c.strokeStyle = edge; c.lineWidth = w || 2; c.stroke(); }
   }
-
-  function star(c, x, y, r, color, rot) {
-    const pts = [];
-    for (let i = 0; i < 10; i++) {
-      const a = i * Math.PI / 5 - Math.PI / 2 + (rot || 0);
-      const n = i % 2 ? r * 0.45 : r;
-      pts.push([x + Math.cos(a) * n, y + Math.sin(a) * n]);
-    }
-    poly(c, pts, color || GOLD, '#fff6ce', 1.3);
+  function box(c, x, y, w, h, fill, edge, lw, r) {
+    c.beginPath();
+    if (c.roundRect) c.roundRect(x, y, w, h, r === undefined ? 5 : r); else c.rect(x, y, w, h);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (edge) { c.strokeStyle = edge; c.lineWidth = lw || 2; c.stroke(); }
   }
-
-  function glow(c, x, y, r, color) {
-    const g = c.createRadialGradient(x, y, 1, x, y, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(255,185,65,0)');
-    disc(c, x, y, r, g);
-  }
-
-  function arrow(c, x, y, a, color, n) {
-    const r = n || 8;
-    c.save();
-    c.translate(x, y);
-    c.rotate(a);
-    poly(c, [[r, 0], [-r, -r * 0.65], [-r * 0.4, 0], [-r, r * 0.65]], color);
-    c.restore();
-  }
-
-  function spr(c, V, name, x, y, s, rot, flip) {
-    const im = V.img('foes/' + name);
-    if (!V.ready(im)) return;
-    c.save();
-    c.translate(x, y);
-    c.rotate(rot || 0);
-    c.scale(flip ? -(s || 1) : s || 1, s || 1);
-    c.drawImage(im, -im.width / 2, -im.height / 2);
-    c.restore();
-  }
-
   function label(c, text, x, y, size, color) {
     c.save();
     c.font = '900 ' + size + 'px "Malgun Gothic", sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.strokeStyle = '#180e28';
-    c.lineWidth = 4;
-    c.lineJoin = 'round';
-    c.strokeText(text, x, y);
-    c.fillStyle = color || '#fff';
-    c.fillText(text, x, y);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.strokeStyle = '#180e28'; c.lineWidth = 4; c.strokeText(text, x, y);
+    c.fillStyle = color || '#fff'; c.fillText(text, x, y);
     c.restore();
   }
-
-  function dotted(c, pts, color, w, offset) {
-    if (!pts || pts.length < 2) return;
+  function star(c, x, y, r, color, rot) {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 - Math.PI / 2 + (rot || 0), n = i % 2 ? r * 0.45 : r;
+      pts.push([x + Math.cos(a) * n, y + Math.sin(a) * n]);
+    }
+    poly(c, pts, color || GOLD);
+  }
+  // 발밑 가운데를 (x, y)에 두고 그립니다.
+  function actor(c, V, name, x, y, s, rot, flip, filter) {
+    const im = V.img('foes/' + name);
+    if (!V.ready(im)) return;
+    const w = im.width * s, h = im.height * s;
     c.save();
-    c.lineCap = 'round';
-    c.setLineDash([4, 8]);
-    c.lineDashOffset = offset || 0;
-    c.strokeStyle = color;
-    c.lineWidth = w;
-    c.beginPath();
-    pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
-    c.stroke();
+    c.translate(x, y);
+    c.rotate(rot || 0);
+    if (flip) c.scale(-1, 1);
+    if (filter) c.filter = filter;
+    c.drawImage(im, -w / 2, -h + 2, w, h);
     c.restore();
   }
-
-  function sparks(c, x, y, t, r, color, count) {
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.39996 + t * 0.025;
-      const q = ((t + i * 11) % 32) / 32;
-      const u = x + Math.cos(a) * r * q;
-      const v = y + Math.sin(a) * r * q;
-      c.save();
-      c.globalAlpha *= 1 - q;
-      line(c, u, v, u + Math.cos(a) * 5, v + Math.sin(a) * 5, color, 2);
-      c.restore();
-    }
+  // 가운데를 (x, y)에 두고 그립니다.
+  function prop(c, V, name, x, y, s, rot, flip) {
+    const im = V.img('foes/' + name);
+    if (!V.ready(im)) return false;
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot || 0);
+    c.scale(flip ? -s : s, s);
+    c.drawImage(im, -im.width / 2, -im.height / 2);
+    c.restore();
+    return true;
   }
-
-  function target(c, x, y, r, t) {
-    oval(c, x, y, r, 8, 'rgba(255,43,72,0.25)', RED, 2);
-    oval(c, x, y, r * (0.8 + Math.sin(t * 0.2) * 0.12), 5,
-      'rgba(255,80,50,0.1)', '#ffab82', 1);
-    for (const s of [-1, 1]) {
-      line(c, x + s * (r + 8), y - 8, x + s * r, y + 1, RED, 3);
-    }
+  function rag(c, G, V, x, y, rot, facing, frame) {
+    const id = G.player.hammers[G.player.active], skin = root.SKINS && root.SKINS.pick(id);
+    const sheet = skin ? skin.image : V.img('rag/' + id);
+    if (!V.ready(sheet)) return;
+    const l = skin ? skin.layout : { cols: 5, rows: 6, width: 100, height: 88, footX: 47, footY: 77 };
+    const fr = frame || 0, cell = l.frames && l.frames[fr] !== undefined ? l.frames[fr] : fr;
+    const cw = sheet.naturalWidth / l.cols, ch = sheet.naturalHeight / l.rows;
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot || 0);
+    c.scale(facing || 1, 1);
+    c.drawImage(sheet, (cell % l.cols) * cw, Math.floor(cell / l.cols) * ch, cw, ch, -l.footX, -l.footY, l.width, l.height);
+    c.restore();
   }
 
   // ---------- 무대 ----------
-  function backdrop(c, G, V, m) {
-    const cam = camera(G), y = -cam, g = ground();
-    const night = m.theme === 'night';
+  function backdrop(c, V, m) {
+    const g = ground(), night = m.theme === 'night', high = m.theme === 'high' || m.theme === 'globe';
     c.fillStyle = night ? '#100e30' : '#190d24';
-    c.fillRect(-8, y - 5, 656, 374);
+    c.fillRect(-8, -8, 656, 376);
     const im = V.img('bg/' + (night ? 'night' : 'circus'));
-    if (V.ready(im)) c.drawImage(im, 0, y, 640, 360);
-
-    if (night) {
-      c.fillStyle = 'rgba(9,9,36,0.25)';
-      c.fillRect(0, y, 640, 360);
-      for (let i = 0; i < 62; i++) {
-        const x = (i * 173 + 31) % 638;
-        const v = y + ((i * 61 + cam * 0.16 + 6600) % 300);
-        const a = 0.45 + 0.4 * Math.sin(m.t * 0.045 + i);
-        c.fillStyle = 'rgba(255,245,206,' + a + ')';
-        c.fillRect(x, v, i % 4 ? 1 : 2, i % 4 ? 1 : 2);
-      }
-      glow(c, 505, y + 78, 86, 'rgba(208,228,255,0.26)');
-      disc(c, 505, y + 78, 32, '#ece6cf');
-      disc(c, 494, y + 68, 6, '#d7d6c8');
-      disc(c, 517, y + 88, 8, '#dcddcc');
-      if (cam > 12) {
-        c.fillStyle = 'rgba(14,13,45,0.65)';
-        c.fillRect(0, y + 300, 640, 60);
-      }
+    if (V.ready(im)) c.drawImage(im, 0, high ? -46 : 0, 640, 360);
+    c.fillStyle = high ? 'rgba(8,5,22,0.62)' : 'rgba(25,8,36,0.28)';
+    c.fillRect(0, 0, 640, 360);
+    if (high) {
+      // 안전망이 없는 아래쪽: 어둠과 조그만 객석
+      const gr = c.createLinearGradient(0, 270, 0, 360);
+      gr.addColorStop(0, 'rgba(3,2,10,0)'); gr.addColorStop(1, 'rgba(3,2,10,0.92)');
+      c.fillStyle = gr; c.fillRect(0, 270, 640, 90);
+      for (let i = 0; i < 46; i++) disc(c, (i * 97) % 640, 334 + (i % 3) * 9 + Math.sin(m.t * 0.1 + i) * 1.5, 3, i % 2 ? '#6a5a86' : '#86688f');
     } else {
-      c.fillStyle = 'rgba(25,8,36,0.28)';
-      c.fillRect(0, y, 640, 360);
-    }
-
-    if (m.theme !== 'night' || g + cam < 360) {
       c.fillStyle = night ? '#353151' : '#59233a';
       c.fillRect(0, g, 640, 64);
       line(c, 0, g, 640, g, night ? '#9d9bbf' : '#f2b971', 3);
-      for (let x = 0; x < 640; x += 32) {
-        line(c, x, g + 3, x - 12, g + 33, 'rgba(15,9,34,0.27)', 2);
-      }
-    }
-    if (m.dim > 0) {
-      c.fillStyle = 'rgba(3,3,14,' + m.dim * 0.91 + ')';
-      c.fillRect(0, y, 640, 360);
+      for (let x = 0; x < 640; x += 32) line(c, x, g + 3, x - 12, g + 33, 'rgba(15,9,34,0.27)', 2);
     }
   }
 
-  function spotlight(c, G, m, b) {
-    const rag = m.light === 'rag';
-    const e = rag ? G.player : b;
-    const x = e.x, y = e.y, top = -camera(G) - 22;
-    const r = rag ? 48 : 68;
-    const color = rag ? '255,216,74' : '255,150,86';
-    const g = c.createLinearGradient(0, top, 0, Math.max(top + 1, y));
-    g.addColorStop(0, 'rgba(' + color + ',0.62)');
-    g.addColorStop(1, 'rgba(' + color + ',0.14)');
-    poly(c, [[x - 8, top], [x + 8, top], [x + r, y], [x - r, y]], g);
-    oval(c, x, y, r, 12, 'rgba(' + color + ',0.27)', '#ffe5a0', 1.5);
-    glow(c, x, y - e.h * 0.6, r + 23, 'rgba(' + color + ',0.22)');
-    if (m.lightT < 18) {
-      const q = m.lightT / 18;
-      oval(c, x, y, r + q * 35, 12 + q * 9,
-        'rgba(255,245,190,0)', 'rgba(255,245,190,' + (1 - q) + ')', 3);
+  function audience(c, V, m) {
+    if (m.theme === 'high' || m.theme === 'globe') return;
+    const d = m.d, cheering = m.state === 'roar' || (m.act === 0 && d.pulse > 0);
+    const stomp = m.act === 0 && m.state !== 'roar' ? Math.max(0, 1 - (m.st % 30) / 8) * 5 : 0;
+    for (let i = 0; i < 13; i++) {
+      const x = 22 + i * 50, hop = cheering ? Math.abs(Math.sin(m.t * 0.3 + i)) * 7 : stomp * (i % 2 ? 1 : 0.5);
+      actor(c, V, cheering ? 'aud-tell' : 'aud-normal', x, 374 - hop, 0.62, 0, x > 320, 'brightness(0.62)');
     }
   }
 
-  function safetyNet(c, t) {
-    const y = ground(), torn = t >= 48;
-    for (let x = 0; x < 640; x += 16) {
-      if (torn && x >= 272 && x <= 368) continue;
-      const k = torn ? Math.max(0, 1 - Math.abs(x - 320) / 130) * 56 : 0;
-      line(c, x, y + k, x + 16, y + k + 12, '#c8b1a2', 1.4);
-      line(c, x, y + k + 12, x + 16, y + k, '#c8b1a2', 1.4);
-    }
-    if (torn) {
-      line(c, 270, y + 28, 303, y + 63, '#e8cfab', 3);
-      line(c, 370, y + 28, 345, y + 56, '#e8cfab', 3);
-      line(c, 303, y + 63, 309, y + 73, '#e8cfab', 2);
-    }
+  function spot(c, x, y, r, a) {
+    const g = c.createLinearGradient(0, 0, 0, y);
+    g.addColorStop(0, 'rgba(255,224,140,' + a + ')');
+    g.addColorStop(1, 'rgba(255,224,140,' + a * 0.3 + ')');
+    poly(c, [[x - 8, -10], [x + 8, -10], [x + r, y], [x - r, y]], g);
+    oval(c, x, y, r, 10, 'rgba(255,224,140,' + a * 0.6 + ')');
   }
 
-  function sphere(c, m) {
-    const P = P2();
-    const rail = P.rail;
-    const pts = [];
-    for (let i = 0; i <= 96; i++) pts.push(rail(i * TAU / 96));
+  // ---------- 소품 ----------
+  function barrel(c, o, bomb, shake) {
+    const x = o.x + (shake || 0), y = o.y - (o.lift || 0);
+    oval(c, o.x, o.y + 1, 30, 6, 'rgba(0,0,0,0.35)');
+    poly(c, [[x - 29, y], [x - 25, y - 63], [x + 25, y - 63], [x + 29, y]], '#d93d52', INK, 3);
+    for (const k of [-1, 1]) poly(c, [[x + k * 6, y - 2], [x + k * 5, y - 61], [x + k * 16, y - 61], [x + k * 18, y - 2]], '#f6c94b');
+    box(c, x - 30, y - 13, 60, 8, '#8d5b3c', INK, 2, 3);
+    box(c, x - 27, y - 57, 54, 8, '#8d5b3c', INK, 2, 3);
+    oval(c, x, y - 63, 25, 6, '#f08a76', INK, 2);
+    star(c, x, y - 34, 11, CREAM);
+    if (bomb) { disc(c, x + 16, y - 68, 6, '#2b2238', INK); line(c, x + 18, y - 73, x + 23, y - 79, GOLD, 2); }
+  }
+  function bombIcon(c, x, y, lit, t) {
+    disc(c, x, y, 13, '#2b2238', INK, 3);
+    disc(c, x - 4, y - 4, 3, '#8c86a8');
+    box(c, x - 5, y - 17, 10, 6, '#55506e', INK, 2, 2);
+    line(c, x, y - 17, x + 8, y - 28, '#d8c09a', 2.5);
+    if (lit) { star(c, x + 9, y - 30, 6 + Math.sin(t * 0.8) * 2, '#ffb03a', t * 0.3); disc(c, x + 9, y - 30, 2.5, '#fff'); }
+  }
+  function tail(c, x0, x1, y) {
+    // 통 밑으로 말랑하게 늘어난 꼬리(몸)
     c.save();
-    c.beginPath();
-    pts.forEach((o, i) => i ? c.lineTo(o.x, o.y) : c.moveTo(o.x, o.y));
-    c.closePath();
-    c.fillStyle = 'rgba(9,15,35,0.37)';
-    c.fill();
-    c.strokeStyle = '#25243b';
-    c.lineWidth = 12;
-    c.stroke();
-    c.strokeStyle = '#b9b8c2';
-    c.lineWidth = 3;
-    c.stroke();
-    c.clip();
-    for (let i = -280; i < 880; i += 17) {
-      line(c, i, 28, i + 275, 315, 'rgba(174,205,218,0.13)', 1);
-      line(c, i, 28, i - 275, 315, 'rgba(174,205,218,0.13)', 1);
-    }
-    for (let i = -2; i <= 2; i++) {
-      oval(c, 320, 172, 252, 35 + Math.abs(i) * 42,
-        'rgba(0,0,0,0)', 'rgba(170,203,223,0.17)', 2);
-    }
-    c.restore();
-
-    const cracks = m.state === 'breakGlobe' ? 6 : m.data.cracks || 0;
-    for (let i = 0; i < cracks; i++) {
-      const a = i * 1.19 + 0.38, p = rail(a);
-      let x = p.x, y = p.y;
-      for (let j = 0; j < 5; j++) {
-        const u = x + Math.cos(a + Math.PI) * 10 + (j % 2 ? 7 : -7);
-        const v = y + Math.sin(a + Math.PI) * 10 + (j % 2 ? -4 : 5);
-        line(c, x, y, u, v, '#fff2cb', 2);
-        x = u;
-        y = v;
-      }
-    }
-  }
-
-  function tentOff(c, G, V, m) {
-    const t = m.cine.t;
-    if (t < 42) return;
-    const q = clamp((t - 42) / 80, 0, 1);
-    const im = V.img('bg/circus');
-    if (V.ready(im) && q < 1) {
-      for (const s of [-1, 1]) {
-        c.save();
-        c.translate(320 + s * q * 360, 135 - q * 260);
-        c.rotate(s * q * 0.65);
-        c.globalAlpha *= 1 - q;
-        c.drawImage(im, s < 0 ? 0 : im.width / 2, 0,
-          im.width / 2, im.height, s < 0 ? -320 : 0, -135, 320, 360);
-        c.restore();
-      }
-    }
-    for (let i = 0; i < 42; i++) {
-      const a = i * 2.39996;
-      const r = q * (160 + i % 7 * 32);
-      const x = 320 + Math.cos(a) * r;
-      const y = 170 + Math.sin(a) * r + 100 * q * q;
-      line(c, x, y, x + Math.cos(a + q * 9) * 13,
-        y + Math.sin(a + q * 9) * 13, '#b6c3cb', 2);
-    }
-  }
-
-  // ---------- 공과 저글링 ----------
-  function bigBall(c, o, t, bright) {
-    c.save();
-    c.translate(o.x, o.y);
-    c.rotate(o.roll);
-    disc(c, 0, 0, o.r, '#f7c143', INK, 4);
-    for (let i = 0; i < 8; i++) {
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.arc(0, 0, o.r - 3, i * TAU / 8, (i + 1) * TAU / 8);
-      c.closePath();
-      c.fillStyle = i % 2 ? '#e84b54' : '#fff0ac';
-      c.fill();
-    }
-    disc(c, 0, 0, 22, '#f6a84a', '#fff0b6', 3);
-    star(c, 0, 0, 15, '#fff9b4');
-    c.restore();
-    const a = t * 0.08;
-    star(c, o.x + Math.cos(a) * 40, o.y + Math.sin(a) * 40, 7, GOLD, a);
-    if (o.gold || bright) sparks(c, o.x, o.y, t, 65, '#ffdb7a', 11);
-  }
-
-  function yellow(c, x, y, r, t) {
-    disc(c, x, y, r, '#ffcf37', INK, 2.5);
-    disc(c, x - r * 0.27, y - r * 0.3, r * 0.32, '#fff4b3');
-    star(c, x + 1, y + 1, r * 0.65, '#fff6c5', t * 0.06);
-    star(c, x + r * 0.85, y - r * 0.8, 4 + Math.sin(t * 0.2), GOLD);
-  }
-
-  function bomb(c, o, t) {
-    const pts = [];
-    for (let i = 0; i < 24; i++) {
-      const a = i * TAU / 24 + o.turn;
-      const r = i % 2 ? o.r - 4 : o.r + 5;
-      pts.push([o.x + Math.cos(a) * r, o.y + Math.sin(a) * r]);
-    }
-    poly(c, pts, '#171722', RED, 2);
-    disc(c, o.x, o.y, o.r - 4, '#232139', '#8d3c58');
-    line(c, o.x - 5, o.y - 5, o.x + 5, o.y + 5, RED, 3);
-    line(c, o.x - 5, o.y + 5, o.x + 5, o.y - 5, RED, 3);
-    line(c, o.x, o.y - 13, o.x + 7, o.y - 24, '#ecaa64', 3);
-    sparks(c, o.x + 7, o.y - 24, t, 14, '#ff6d3c', 7);
-  }
-
-  function juggleProps(c, G, V, b, m) {
-    if (m.state === 'spill') return;
-    const d = m.data;
-    for (let i = 0; i < 3; i++) {
-      const a = m.actT * 0.065 + i * TAU / 3;
-      const x = b.x + Math.cos(a) * 42;
-      const y = b.y - b.h - 13 - Math.abs(Math.sin(a)) * 42;
-      if (d.angry) spr(c, V, 'cch-toss', x, y, 0.68, a);
-      else yellow(c, x, y, 9, m.t + i);
-    }
-  }
-
-  function throwPath(c, o, t) {
-    const pts = [];
-    const arc = o.k === 'bomb' ? 115 : 80;
-    for (let i = 0; i <= 18; i++) {
-      const q = i / 18;
-      pts.push({
-        x: lerp(o.x, o.tx, q),
-        y: lerp(o.y, o.ty, q) - Math.sin(q * Math.PI) * arc,
-      });
-    }
-    dotted(c, pts, o.k === 'bomb' ? '#ff7081' : '#ffe46d', 2, -t * 0.45);
-  }
-
-  // ---------- 링과 대포 ----------
-  function fireRing(c, x, y, t, turn, spin, bright) {
-    c.save();
-    c.translate(x, y);
-    c.rotate((turn ? Math.PI : 0) - (spin || 0) * Math.PI / 15);
-    for (let i = 0; i < 20; i++) {
-      const a = i * TAU / 20;
-      const n = 6 + 4 * Math.sin(t * 0.23 + i * 2);
-      const u = Math.cos(a) * 23, v = Math.sin(a) * 28;
-      poly(c, [
-        [u - 4, v], [u + Math.cos(a) * n, v + Math.sin(a) * n - 5],
-        [u + 4, v + 2],
-      ], i % 2 ? '#ff5a2e' : '#ffac30');
-    }
-    oval(c, 0, 0, 23, 28, 'rgba(0,0,0,0)', '#972f31', 7);
-    oval(c, 0, 0, 23, 28, 'rgba(0,0,0,0)', '#ffdd63', 3);
-    arrow(c, 0, -27, 0, '#fff5bc', 7);
-    c.restore();
-    star(c, x + 19, y - 24, 7, GOLD, t * 0.055);
-    if (bright) sparks(c, x, y, t, 44, '#ffb445', 10);
-  }
-
-  function cannon(c, d, t) {
-    const o = d.cannon;
-    if (!o) return;
-    const x = o.x, y = o.y;
-    c.save();
-    c.translate(x, y);
-    c.scale(o.dir, 1);
-    if (d.broken) {
-      for (let i = 0; i < 7; i++) {
-        const u = (i - 3) * 14;
-        line(c, u, 28, u + (i % 2 ? 10 : -12), 13 + i % 3 * 5, '#73424d', 7);
-      }
-      disc(c, -25, 23, 12, '#43283d', '#bd7660', 3);
-      c.restore();
-      return;
-    }
-    disc(c, -12, 20, 15, '#48293b', '#d39a66', 4);
-    disc(c, 15, 20, 15, '#48293b', '#d39a66', 4);
-    line(c, -20, 12, 21, 12, '#b04940', 12);
-    c.rotate(-0.55);
-    c.fillStyle = '#382944';
-    c.fillRect(-24, -18, 57, 36);
-    c.fillStyle = '#b84943';
-    c.fillRect(-21, -14, 51, 28);
-    c.fillStyle = '#efad48';
-    c.fillRect(-15, -16, 7, 32);
-    c.fillRect(20, -17, 8, 34);
-    oval(c, 33, 0, 7, 20, '#1a1427', '#f3bc64', 4);
-    star(c, 5, 0, 8, GOLD);
-    c.restore();
-    if (!d.locked) sparks(c, x - o.dir * 24, y - 14, t, 16, '#ff9a32', 8);
-  }
-
-  function cannonPath(c, d, t) {
-    if (!d.path) return;
-    const color = d.returning ? '#ff4253' : '#fff0bb';
-    dotted(c, d.path, 'rgba(28,14,35,0.8)', 6, -t * 0.8);
-    dotted(c, d.path, color, 3.3, -t * 0.8);
-    for (let i = 1; i < d.path.length; i++) {
-      const a = d.path[i - 1], b = d.path[i];
-      arrow(c, lerp(a.x, b.x, 0.67), lerp(a.y, b.y, 0.67),
-        Math.atan2(b.y - a.y, b.x - a.x), color, 7);
-    }
-    if (d.returning) {
-      const a = d.cannon;
-      disc(c, a.x, a.y, 42 + Math.sin(t * 0.2) * 3,
-        'rgba(255,55,62,0.09)', RED, 2);
-    }
-  }
-
-  // ---------- 오토바이 ----------
-  function bike(c, V, o, helper) {
-    c.save();
-    c.translate(o.x, o.y);
-    c.rotate(o.rot || 0);
-    c.scale(o.dir || 1, 1);
-    c.rotate(-(o.lift || 0) * 0.33);
-    if (helper) {
-      spr(c, V, 'cch-kick', 0, -35, 0.9, -0.15);
-      c.filter = 'hue-rotate(145deg)';
-    }
-    spr(c, V, 'ccp-bike', 0, -15, 1);
-    c.restore();
-  }
-
-  function road(c, m) {
-    const d = m.data;
-    if (!d.path || !d.path.length) return;
-    c.save();
-    c.lineJoin = 'round';
     c.lineCap = 'round';
-    c.beginPath();
-    d.path.forEach((v, i) => i ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y));
-    c.strokeStyle = 'rgba(255,37,67,0.25)';
-    c.lineWidth = 10;
-    c.stroke();
-    c.strokeStyle = '#ff4657';
-    c.lineWidth = 3;
-    c.stroke();
+    line(c, x0, y - 6, x1, y - 6, INK, 17);
+    line(c, x0, y - 6, x1, y - 6, '#f7e3ea', 12);
+    disc(c, x1, y - 6, 9, '#f7e3ea', INK, 2.5);
     c.restore();
-    for (let i = 4; i < 48; i += 8) {
-      const a = d.path[i], b = d.path[i + 1];
-      arrow(c, a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), '#ff9e93', 6);
-    }
-    for (let x = 130; x < 550; x += 70) {
-      arrow(c, x, ground() - 10, d.dir > 0 ? 0 : Math.PI, '#ff9e93', 7);
-    }
   }
-
-  // ---------- 달빛과 유성 ----------
-  function meteor(c, b, t, bright) {
-    const x = b.x, y = b.y - b.h / 2;
-    const r = b.h * 0.55;
-    glow(c, x, y, r * 2.5, 'rgba(255,115,34,0.48)');
-    for (let i = 0; i < 16; i++) {
-      const a = i * TAU / 16;
-      const u = Math.cos(a) * r;
-      const v = Math.sin(a) * r;
-      const n = 27 + 19 * Math.sin(i * 7 + t * 0.18);
-      poly(c, [
-        [x + u - 9, y + v],
-        [x + u * 0.65 + 7 * Math.sin(t * 0.13 + i), y + v - n - 20],
-        [x + u + 9, y + v + 6],
-      ], i % 2 ? '#f3492f' : '#ffad30');
-    }
-    disc(c, x, y, r, '#df482b', '#ffe381', 4);
-    if (bright) sparks(c, x, y, t, r + 45, '#ffcf56', 18);
+  function table(c, y) {
+    box(c, 164, y, 312, 12, '#7a4330', INK, 3, 4);
+    for (const x of [184, 448]) box(c, x, y + 11, 8, ground() - y - 11, '#5b2f25', INK, 2, 1);
+    for (let x = 172; x < 470; x += 22) poly(c, [[x, y + 12], [x + 11, y + 22], [x + 22, y + 12]], '#d93d52', INK, 1.5);
   }
-
-  function moonDevice(c, o, t) {
-    const x = o.x, y = o.y;
-    if (o.k === 'moonRing') {
-      oval(c, x, y, 25, 28, 'rgba(255,217,93,0.05)', INK, 8);
-      oval(c, x, y, 25, 28, 'rgba(0,0,0,0)', '#f6b13e', 5);
-      oval(c, x, y, 24, 27, 'rgba(0,0,0,0)', '#fff4bf', 1.5);
-    } else {
-      line(c, x - 30, y - 43, x - 30, y, '#dfbd87', 3);
-      line(c, x + 30, y - 43, x + 30, y, '#dfbd87', 3);
-      line(c, x - 35, y, x + 35, y, INK, 12);
-      line(c, x - 35, y, x + 35, y, '#f6b84b', 8);
-      line(c, x - 30, y - 2, x + 30, y - 2, '#fff3bb', 2);
-    }
-    const q = Math.max(0, o.beat - o.t);
-    const r = 29 + Math.min(38, q * 1.1);
-    disc(c, x, y, r, 'rgba(0,0,0,0)',
-      Math.abs(o.t - o.beat) <= 6 ? '#fff' : '#ffdf78', 2);
-    star(c, x, y, 10 + Math.sin(t * 0.17) * 2, GOLD, t * 0.04);
+  function hammer(c, x, y, s, rot) {
+    c.save();
+    c.translate(x, y); c.rotate(rot || 0); c.scale(s, s);
+    box(c, -6, -8, 12, 62, '#9a6a42', INK, 3, 3);
+    box(c, -38, -40, 76, 36, '#c9ccda', INK, 4, 7);
+    box(c, -38, -40, 16, 36, '#8f93a8', INK, 3, 5);
+    box(c, 22, -40, 16, 36, '#8f93a8', INK, 3, 5);
+    star(c, 0, -22, 10, GOLD);
+    c.restore();
   }
-
-  function goldHammer(c, p, t) {
-    const a = p.attack;
-    const active = a && a.t >= a.def.wind && a.t < a.def.wind + a.def.active;
-    const lift = a && a.t < a.def.wind;
-    const plunge = p.plunge && !p.onGround;
-    const reach = a ? a.def.reach : 58;
-    const dx = plunge ? 0 : p.facing * (active ? reach - 16 : lift ? -10 : 23);
-    const dy = plunge ? 5 : active ? -27 : lift ? -60 : -43;
-    const x = p.x + dx, y = p.y + dy;
-    const hx = p.x + p.facing * 5, hy = p.y - 21;
-    glow(c, x, y, active ? 38 : 26, 'rgba(255,206,61,0.43)');
-    line(c, hx, hy, x, y, INK, 7);
-    line(c, hx, hy, x, y, '#e8a235', 4);
+  function glove(c, x, y, s) {
+    c.save();
+    c.translate(x, y); c.scale(s, s);
+    for (let i = 0; i < 4; i++) disc(c, -3, 34 - i * 8, 6, i % 2 ? '#f6c94b' : '#fff', INK, 2);
+    disc(c, 0, -6, 21, RED, INK, 4);
+    disc(c, -17, 2, 9, RED, INK, 3);
+    line(c, -8, -18, 10, -18, '#ffb3bf', 3);
+    c.restore();
+  }
+  function fireworks(c, f) {
+    if (!f) return;
+    const colors = ['#ff6f91', '#ffd45e', '#7fe0ff', '#b98bff'];
+    if (f.t < 16) { line(c, f.x, 320 - (320 - f.y) * f.t / 16, f.x, 340 - (320 - f.y) * f.t / 16, '#ffe9b0', 2); return; }
+    const q = (f.t - 16) / 48;
+    c.save();
+    c.globalAlpha = Math.max(0, 1 - q);
+    for (let i = 0; i < 26; i++) {
+      const a = i * TAU / 26, r = (i % 2 ? 72 : 46) * Math.sqrt(q);
+      const x = f.x + Math.cos(a) * r, y = f.y + Math.sin(a) * r + q * q * 30;
+      line(c, x, y, x - Math.cos(a) * 9, y - Math.sin(a) * 9, colors[(f.hue + i % 2) % 4], 3);
+      disc(c, x, y, 2.2, '#fff');
+    }
+    c.restore();
+  }
+  function board(c, x, y, r, feet, t) {
+    if (feet) {
+      const hop = Math.abs(Math.sin(t * 0.25)) * 3;
+      for (const k of [-1, 1]) oval(c, x + k * 11, y + r + 7 - (k > 0 ? hop : 3 - hop), 8, 5, '#f7e3ea', INK, 2);
+    } else box(c, x - 3, y + r - 2, 6, ground() - y - r + 2, '#8d5b3c', INK, 2, 1);
+    for (let i = 0; i < 4; i++) disc(c, x, y, r - i * 7.5, i % 2 ? CREAM : RED, i ? null : INK, 3);
+  }
+  function fireRing(c, x, y, t, used) {
+    c.save();
+    c.globalAlpha = used ? 0.45 : 1;
+    oval(c, x, y, 13, 33, null, '#8d2a1f', 8);
+    oval(c, x, y, 13, 33, null, '#ff8a3d', 4);
+    for (let i = 0; i < 14; i++) {
+      const a = i * TAU / 14 + t * 0.03, u = x + Math.cos(a) * 14, v = y + Math.sin(a) * 34;
+      disc(c, u, v - 3 - Math.abs(Math.sin(t * 0.2 + i)) * 6, 3.4, i % 2 ? '#ffd45e' : '#ff6a2a');
+    }
+    c.restore();
+  }
+  function head(c, x, y, s, blink, filter) {
+    c.save();
+    c.translate(x, y); c.scale(s, s);
+    if (filter) c.filter = filter;
+    disc(c, 0, 0, 10, '#f7e3ea', INK, 2);
+    c.beginPath(); c.arc(0, -2, 10, Math.PI, TAU); c.closePath(); c.fillStyle = '#8f93a8'; c.fill(); c.strokeStyle = INK; c.lineWidth = 2; c.stroke();
+    for (const k of [-1, 1]) {
+      poly(c, [[k * 8, -6], [k * 15, -13], [k * 10, -2]], '#fff', INK, 1.5);
+      if (blink) line(c, k * 4 - 2.5, 3, k * 4 + 2.5, 3, INK, 1.8);
+      else { disc(c, k * 4, 3, 2.6, INK); disc(c, k * 4 - 0.8, 2.2, 0.9, '#fff'); }
+    }
+    disc(c, 0, 6, 1.1, '#c9808f');
+    c.restore();
+  }
+  function bike(c, V, x, y, s, ang, blink, rider) {
     c.save();
     c.translate(x, y);
-    c.rotate(plunge ? 0 : active ? Math.PI / 2 : p.facing * 0.4);
-    c.fillStyle = INK;
-    c.fillRect(-18, -11, 36, 22);
-    c.fillStyle = '#f5a923';
-    c.fillRect(-16, -9, 32, 18);
-    c.fillStyle = '#fff2a4';
-    c.fillRect(-15, -8, 30, 5);
-    c.fillStyle = '#ffda52';
-    c.fillRect(-15, -3, 30, 7);
-    for (const s of [-1, 1]) {
-      c.fillStyle = '#fff0a6';
-      c.fillRect(s * 13 - 2, -10, 4, 20);
-    }
-    star(c, 0, 0, 6, '#fff9cf');
-    c.restore();
-    if (active) sparks(c, x, y, t, 37, '#ffe477', 10);
-  }
-
-  function topHat(c, x, y, rot) {
-    c.save();
-    c.translate(x, y);
-    c.rotate(rot);
-    oval(c, 0, 0, 18, 5, '#171326', '#bd9151', 1.5);
-    c.fillStyle = '#171326';
-    c.fillRect(-11, -20, 22, 20);
-    c.fillStyle = '#393048';
-    c.fillRect(-8, -18, 4, 13);
-    oval(c, 0, -20, 11, 3, '#393048', '#b6a2b8', 1);
-    c.fillStyle = '#b63948';
-    c.fillRect(-11, -6, 22, 5);
-    star(c, 6, -4, 3, GOLD);
-    c.restore();
-  }
-
-  function stamp(c, t) {
-    const q = clamp((t - 395) / 11, 0, 1);
-    const s = 1 + (1 - q) * 1.3;
-    c.save();
-    c.translate(320, 145);
-    c.rotate(-0.13);
-    c.scale(s, s);
-    c.globalAlpha = 0.96;
-    c.fillStyle = 'rgba(47,8,28,0.72)';
-    c.fillRect(-116, -33, 232, 66);
-    c.strokeStyle = '#fb4f4f';
-    c.lineWidth = 5;
-    c.strokeRect(-116, -33, 232, 66);
-    c.lineWidth = 1.5;
-    c.strokeRect(-109, -26, 218, 52);
-    label(c, '공연 종료', 0, 1, 33, '#ff6460');
-    for (let i = 0; i < 32; i++) {
-      c.fillStyle = 'rgba(45,9,29,0.42)';
-      c.fillRect((i * 43 % 218) - 109, (i * 59 % 50) - 25, 2, 1);
-    }
+    const flip = Math.cos(ang) < 0;
+    const tilt = clamp(Math.atan2(Math.sin(ang), Math.abs(Math.cos(ang))), -0.9, 0.9);
+    c.rotate(flip ? -tilt : tilt);
+    c.scale(flip ? -s : s, s);
+    if (!prop(c, V, 'ccp-bike', 0, 0, 0.72)) { disc(c, -13, 6, 7, INK); disc(c, 13, 6, 7, INK); box(c, -14, -5, 28, 9, RED, INK, 2); }
+    if (rider) { box(c, -7, -15, 12, 12, '#d93d52', INK, 2, 4); head(c, 0, -22, 0.82, blink); }
     c.restore();
   }
 
@@ -591,156 +247,245 @@
   function under(c, G, V) {
     const m = G.cx, b = find(G);
     if (!m || !b) return;
-    const d = m.data, t = m.t, g = ground();
-    const bright = m.light === 'boss';
+    const d = m.d, t = m.t, g = ground(), s = m.st;
     c.save();
-    backdrop(c, G, V, m);
-    if (m.theme === 'globe') sphere(c, m);
-    if (m.state === 'netFall') safetyNet(c, m.cine.t);
-    if (m.state === 'breakGlobe') tentOff(c, G, V, m);
+    backdrop(c, V, m);
+    audience(c, V, m);
+    const act = m.act, cine = m.cine;
 
-    const endT = m.state === 'ending' ? m.cine.t : 0;
-    if (!endT || endT < 285 || endT >= 328) spotlight(c, G, m, b);
-
-    if (m.state === 'intro' && m.intro >= 38 && m.intro < 94) {
-      target(c, 224, g, 39, t);
-      dotted(c, [{ x: 224, y: 15 }, { x: 224, y: g - 45 }], '#ffeab7', 2, -t);
-    }
-
-    if (!m.cine && m.act === 0 && d.ball) {
-      const o = d.ball;
-      if (m.state === 'ballTell') {
-        const dir = Math.sign(o.vx);
-        for (let i = 1; i <= 6; i++) {
-          arrow(c, o.x + dir * (62 + 47 * i), g - 36,
-            dir > 0 ? 0 : Math.PI, '#ff7765', 8);
+    if (!cine && act === 0) {
+      spot(c, 430, g, 62, 0.34);
+      spot(c, 170, g, 40, 0.18);
+    } else if (!cine && act === 1) {
+      // 뒤에 선 추랑이 → 늘어난 꼬리 → 탁자와 통
+      const open = d.barrels[d.target];
+      const showing = m.state === 'show' || (m.state === 'reveal' && d.choice >= 0 && d.barrels[d.choice] === open);
+      if (showing) actor(c, V, m.state === 'reveal' ? 'circus-hurt' : 'circus-cheer', open.x, d.y - 1, 0.95, 0, true);
+      else if (m.state === 'reveal' && s >= 20) actor(c, V, 'circus-clap', open.x, d.y - 4, 0.95, 0, true);
+      if (d.stretch) {
+        const x0 = d.slots[d.stretch.from], x1 = lerp(x0, d.slots[d.stretch.to], d.stretch.q);
+        actor(c, V, 'circus-throw', x0 + (d.stretch.to > d.stretch.from ? -38 : 38), d.y + 6, 0.82, 0, d.stretch.to < d.stretch.from);
+        if (d.stretch.q > 0) tail(c, x0, x1, d.y + 12);
+      }
+      table(c, d.y);
+      if (d.round === 1 && (m.state === 'shuffle' || m.state === 'pick')) {
+        const o = d.barrels[d.target];   // 첫 판은 꼬리가 삐져나와 누가 봐도 뻔합니다.
+        tail(c, o.x, o.x + 40, o.y + 4);
+      }
+      const order = d.barrels.slice().sort((a, z) => a.y - z.y);
+      for (const o of order) barrel(c, o, false, 0);
+    } else if (!cine && act === 3) {
+      fireworks(c, d.fw);
+    } else if (!cine && act === 4) {
+      for (const r of d.rings) fireRing(c, r.x, r.y, t, r.used);
+      for (const f of d.fakes) board(c, f.x, f.y, 28, false, t);
+      prop(c, V, 'ccp-base', d.cannon.x - 8, g - 16, 1);
+    } else if (act === 5 || (cine && cine.name === 'netcut')) {
+      if (cine) {
+        const k = cine.t, cut = k >= 70;
+        const drop = cut ? Math.min(80, (k - 70) * 2.4) : 0;
+        c.save();
+        c.globalAlpha = cut ? Math.max(0, 1 - (k - 70) / 60) : 1;
+        for (let x = 0; x < 640; x += 16) {
+          line(c, x, 318 + drop, x + 16, 334 + drop, '#e0cbb8', 1.4);
+          line(c, x, 334 + drop, x + 16, 318 + drop, '#e0cbb8', 1.4);
         }
+        c.restore();
+      } else {
+        const sag = (x) => Math.sin(clamp((x - 40) / 560, 0, 1) * Math.PI) * (d.stomp ? 4 : 7) + (m.state ? Math.sin(x * 0.05 + t * 0.4) * 0.8 : 0);
+        for (const x of [40, 600]) { box(c, x - 6, d.y - 26, 12, 140, '#7a4330', INK, 3, 3); disc(c, x, d.y - 28, 8, GOLD, INK, 2); }
+        c.beginPath();
+        for (let x = 40; x <= 600; x += 14) c[x === 40 ? 'moveTo' : 'lineTo'](x, d.y + 2 + sag(x) - 6);
+        c.strokeStyle = INK; c.lineWidth = 6; c.stroke();
+        c.strokeStyle = '#f3dcae'; c.lineWidth = 2.5; c.stroke();
       }
-      bigBall(c, o, t, bright);
-    }
-
-    if (!m.cine && m.act === 1) {
-      juggleProps(c, G, V, b, m);
-      for (const o of m.objs) {
-        if (o.mode === 'tell') throwPath(c, o, t);
-        if (o.k === 'bomb' && o.mode !== 'blast') target(c, o.tx, g, 45, t);
+    } else if (act === 6 || (cine && cine.name === 'fall')) {
+      const ball = d.ball || { x: 320, y: 170, r: 148 }, yaw = d.yaw || 0, pitch = d.pitch || 0;
+      disc(c, ball.x, ball.y, ball.r, 'rgba(10,16,38,0.55)', '#2b2942', 11);
+      disc(c, ball.x, ball.y, ball.r, null, '#c4c3cf', 3);
+      c.save();
+      c.beginPath(); c.arc(ball.x, ball.y, ball.r, 0, TAU); c.clip();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 8 + yaw;
+        oval(c, ball.x, ball.y, Math.abs(Math.cos(a)) * ball.r, ball.r, null, 'rgba(185,215,232,0.26)', 1.4);
       }
-    }
-
-    if (!m.cine && m.act === 2 && d.cannon) {
-      if (m.state === 'cannonAim' || m.state === 'cannonFly') cannonPath(c, d, t);
-      cannon(c, d, t);
-    }
-
-    if (!m.cine && m.act === 3) {
-      road(c, m);
-      if (d.bike) bike(c, V, d.bike, false);
-      if (d.helper && d.helper.mode === 'tell') {
-        const o = d.helper;
-        dotted(c, [{ x: o.x, y: o.y }, { x: 640 - o.x, y: o.y }],
-          '#ff7676', 3, -t);
-        arrow(c, o.x + o.dir * 45, o.y, o.dir > 0 ? 0 : Math.PI, RED, 9);
+      for (let i = 0; i < 7; i++) {
+        const a = i * Math.PI / 7 + pitch, v = Math.cos(a);
+        oval(c, ball.x, ball.y + Math.sin(a) * ball.r * 0.9, ball.r * Math.max(0.25, Math.abs(v)), 6 + Math.abs(Math.sin(a)) * 24, null, 'rgba(185,215,232,0.2)', 1.4);
       }
-    }
-
-    if (m.act === 4) {
-      if (['climb', 'meet', 'star', 'meteorTell', 'meteorFall'].includes(m.state)) {
-        meteor(c, b, t, bright);
-      }
-      if (m.state === 'meteorTell' || m.state === 'meteorFall') {
-        const x = d.meteorX;
-        c.fillStyle = 'rgba(255,42,64,0.14)';
-        c.fillRect(x - 34, -camera(G), 68, 360);
-        for (const s of [-1, 1]) {
-          dotted(c, [{ x: x + s * 34, y: -camera(G) }, { x: x + s * 34, y: g }],
-            RED, 2, -t);
-        }
-        target(c, x, g, 36, t);
+      c.restore();
+    } else if (act === 7) {
+      spot(c, 110, g, 44, 0.3);
+      if (!cine && d.look > 0) for (let i = 0; i < 3; i++) fireworks(c, { x: 500 + i * 46, y: 70 + i * 34, t: 16 + ((200 - d.look + i * 17) % 48), hue: i });
+      if (!cine || m.cine.t < 350) {
+        table(c, d.y);
+        for (const o of d.barrels) barrel(c, o, o.bomb && !cine, o.drop > 0 ? Math.sin(o.drop * 2) * 3 : 0);
+        for (const o of d.barrels) if (o.lift > 20) bombIcon(c, o.x, d.y - 14, !!cine, t);
       }
     }
+    if (m.dim > 0) { c.fillStyle = 'rgba(3,3,14,' + m.dim * 0.55 + ')'; c.fillRect(0, 0, 640, 360); }
     c.restore();
   }
 
   function over(c, G, V) {
     const m = G.cx, b = find(G);
     if (!m || !b) return;
-    const d = m.data, t = m.t, p = G.player;
-    const g = ground(), bright = m.light === 'boss';
+    const d = m.d, t = m.t, p = G.player, s = m.st, g = ground(), act = m.act, cine = m.cine;
     c.save();
 
-    for (const o of m.objs) {
-      if (o.dead) continue;
-      if (o.k === 'yellow' || o.k === 'spill') {
-        yellow(c, o.x, o.y, o.r, t);
-      } else if (o.k === 'bomb') {
-        if (o.mode === 'blast') {
-          const q = clamp((o.t - o.blastAt) / 9, 0, 1);
-          disc(c, o.x, g - 12, 45, 'rgba(255,89,29,' + (1 - q) * 0.5 + ')', RED);
-          sparks(c, o.x, g - 12, t, 56, '#ffdb77', 20);
-        } else bomb(c, o, t);
-      } else if (o.k === 'assistant') {
-        spr(c, V, 'cch-toss', o.x, o.y, 1, o.turn);
-        star(c, o.x + 16, o.y - 20, 7, GOLD);
-      } else if (o.k === 'fireRing') {
-        fireRing(c, o.x, o.y, t, o.turn, o.spin, bright);
-      } else if (o.k === 'helperBike') {
-        bike(c, V, {
-          x: o.x, y: o.y + 15, dir: o.dir, rot: o.rot,
-        }, true);
-        star(c, o.x, o.y - 48, 9, GOLD, t * 0.07);
-      } else if (o.k === 'moonRing' || o.k === 'swing') {
-        moonDevice(c, o, t);
+    if (!cine && act === 0) {
+      // 채찍 대신 지팡이
+      if (!prop(c, V, 'ccp-staff', b.x - 30, b.y - 36, 1, m.st > 40 ? -1.25 : -0.2)) line(c, b.x - 24, b.y - 30, b.x - 58, b.y - 44, INK, 4);
+    } else if (!cine && act === 1) {
+      if (m.state === 'shill') actor(c, V, 'aud-tell', 320, 362 - Math.min(1, s / 10) * 30, 1.15, 0, false);
+      if (m.state === 'reveal' && d.choice >= 0) {
+        const o = d.barrels[d.choice];
+        if (d.result === 'win') {
+          const q = clamp((s - 20) / 14, 0, 1);
+          hammer(c, o.x, lerp(-30, o.y - 24, q * q), 1.5, 0);
+          if (s > 34 && s < 70) label(c, '깡!', o.x + 58, o.y - 70, 26, GOLD);
+        } else if (d.result === 'punch' && s >= 20) {
+          const q = clamp((s - 20) / 8, 0, 1);
+          glove(c, lerp(o.x, p.x, q * 0.75), lerp(o.y - 40, p.y - 30, q * 0.75) - Math.sin(q * Math.PI) * 30, 1 + q * 0.5);
+        }
       }
-      if (o.mode === 'return') sparks(c, o.x, o.y, t, 35, '#fff09a', 10);
-      if (bright && o.mode === 'fly') sparks(c, o.x, o.y, t, 30, '#ffb44b', 7);
-    }
-
-    if (m.state === 'wheelie' && d.star && d.bike) {
-      const x = d.bike.x + d.dir * 24;
-      glow(c, x, g - 55, 35, 'rgba(255,218,58,0.53)');
-      star(c, x, g - 55, 14 + Math.sin(t * 0.25) * 2, GOLD, t * 0.03);
-    }
-
-    if (m.state === 'star') {
-      const x = b.x, y = b.y - b.h - 12;
-      glow(c, x, y, 46, 'rgba(255,241,133,0.68)');
-      star(c, x, y, 17, '#fff28b', t * 0.04);
-      label(c, '↓ + Z', x, y - 28, 14, '#fff6ad');
-      arrow(c, x, y - 13, Math.PI / 2, GOLD, 6);
-    }
-
-    if (m.state === 'cannonFly' || m.state === 'wallRide' || m.state === 'wheelie') {
-      sparks(c, b.x, b.y - b.h / 2, t, bright ? 61 : 38,
-        bright ? '#ff9653' : '#ffcf92', bright ? 16 : 7);
-    }
-
-    const endT = m.state === 'ending' ? m.cine.t : 0;
-    if (m.light === 'rag' && !p.hidden && (!endT || endT < 95)) goldHammer(c, p, t);
-
-    if (endT >= 95 && endT < 178) {
-      const q = (endT - 95) / 83;
+    } else if (!cine && act === 2) {
+      if (m.state === 'start') {
+        const y = g - Math.abs(Math.sin(s * 0.35)) * 12;
+        actor(c, V, 'circus-roll', d.run, y, 1.1, 0, false);
+        barrel(c, { x: d.run, y: y - 34, lift: 0 }, false, 0);
+      }
+    } else if (!cine && act === 3) {
+      // 늘어나는 왼팔
+      const a = d.shoulder, h = d.hand;
+      if (m.state !== 'caught' || s < 26) {
+        const mx = (a.x + h.x) / 2, my = Math.max(a.y, h.y) + 16;
+        c.lineCap = 'round';
+        for (const [color, w] of [[INK, 14], ['#f7e3ea', 9]]) {
+          c.beginPath(); c.moveTo(a.x, a.y); c.quadraticCurveTo(mx, my, h.x, h.y);
+          c.strokeStyle = color; c.lineWidth = w; c.stroke();
+        }
+        disc(c, h.x, h.y, 11, '#fff', INK, 3);
+        for (let i = -1; i <= 1; i++) line(c, h.x - 9, h.y + i * 5, h.x - 15, h.y + i * 7, INK, 3);
+      }
+      if (m.state === 'grab') {
+        const r = 24 + Math.sin(s * 0.6) * 4;
+        disc(c, h.x, h.y, r, null, GOLD, 3);
+        label(c, '지금 클릭!', h.x, h.y - 40, 15, GOLD);
+      }
+      for (const e of d.embers) {
+        if (e.warn > 0) oval(c, e.x, g - 2, 13, 4, 'rgba(255,90,60,0.45)', RED, 1.5);
+        else { disc(c, e.x, e.y, 7, '#ff8a3d', '#8d2a1f', 2); disc(c, e.x, e.y - 8, 3.5, '#ffd45e'); }
+      }
+    } else if (!cine && act === 4) {
+      const k = d.cannon;
+      const angle = d.pull && d.pull.len > 6 ? Math.atan2(-d.pull.dy, d.pull.dx) : d.shot ? -0.7 : -0.6;
+      prop(c, V, 'ccp-barrel', k.x, k.y - 6, 1.05, angle);
+      prop(c, V, 'ccp-base', k.x - 4, g - 14, 1);
+      if (m.state === 'aim' || m.state === 'start') head(c, k.x + Math.cos(angle) * 30, k.y - 6 + Math.sin(angle) * 30 - 2, 1, false, 'hue-rotate(160deg)');
+      if (d.pull && d.drag) {
+        const len = Math.hypot(d.pull.dx, d.pull.dy) || 1, q = Math.min(1, d.max / len);
+        let x = k.x + 18, y = k.y - 14, vx = d.pull.dx * q * d.k, vy = d.pull.dy * q * d.k;
+        for (let i = 0; i < 30; i++) { vy += d.g; x += vx; y += vy; if (i % 3 === 2) disc(c, x, y, 2.6, 'rgba(255,241,214,' + (1 - i / 36) + ')'); }
+        line(c, d.drag.x, d.drag.y, m.mouse.x, m.mouse.y, 'rgba(255,218,82,0.85)', 3);
+        disc(c, m.mouse.x, m.mouse.y, 7, GOLD, INK, 2);
+        label(c, Math.round(d.pull.len / d.max * 100) + '%', m.mouse.x, m.mouse.y - 18, 12, GOLD);
+      }
+      // 과녁: 진짜는 밑에 짧은 발이 있습니다.
+      actor(c, V, m.state === 'hit' ? 'circus-fly' : 'circus-normal', d.target.x + (m.state === 'hit' ? 30 : 16), d.target.y + 34, 0.85, m.state === 'hit' ? s * 0.12 : 0, true);
+      if (m.state !== 'hit') board(c, d.target.x, d.target.y, 30, true, t);
+      else for (let i = 0; i < 8; i++) { const a = i * TAU / 8, r = s * 3; poly(c, [[d.target.x + Math.cos(a) * r, d.target.y + Math.sin(a) * r], [d.target.x + Math.cos(a + 0.5) * (r + 14), d.target.y + Math.sin(a + 0.5) * (r + 14)], [d.target.x + Math.cos(a) * (r + 8), d.target.y + Math.sin(a) * (r + 8) + s]], i % 2 ? CREAM : RED, INK, 1.5); }
+      if (d.flame > 0 && m.state === 'fly') for (let i = 1; i < 7; i++) disc(c, p.x - d.shot.vx * i * 1.6, p.y - 22 - d.shot.vy * i * 1.6, 9 - i, i % 2 ? '#ffd45e' : '#ff6a2a');
+      if (m.state === 'heave' && s > 0 && s < 34 && d.from) for (let i = -2; i <= 2; i++) actor(c, V, 'aud-tell', d.from.x + i * 30, 368 - Math.abs(Math.sin(s * 0.35 + i)) * 12, 0.72, 0, i > 0);
+    } else if (!cine && act === 5) {
+      const x0 = d.ragX, x1 = d.bossX, y = d.y;
+      // 라그와 균형 장대(망치)
+      const f = d.fall && d.fall.who === 'rag' ? d.fall : null;
+      const ry = f ? y + Math.min(46, f.t * 4) - (f.t > 56 ? (f.t - 56) * 2 : 0) : p.y;
+      const th = f ? f.side * 0.5 * Math.max(0, 1 - f.t / 60) : d.th;
+      rag(c, G, V, x0, ry, th, 1, d.swing > 6 ? 2 : 0);
       c.save();
-      c.globalAlpha = Math.min(1, (1 - q) * 3);
-      label(c, '9999', b.x, g - 74 - 65 * q, 34 + 10 * (1 - q), '#ffde61');
+      c.translate(x0, ry); c.rotate(th); c.translate(0, -30);
+      const half = d.charge > 0 ? 22 : 30 + d.ext * 78;
+      if (d.swing > 0) {
+        const q = 1 - d.swing / 20;
+        hammer(c, 24 + Math.sin(q * Math.PI) * 92, -18 + q * 22, 0.7 + d.power / 90, -0.9 + q * 2.4);
+      } else {
+        line(c, -half, 0, half, 0, INK, 8);
+        line(c, -half, 0, half, 0, '#c79b63', 4);
+        for (const k of [-1, 1]) box(c, k * half - 7, -10, 14, 20, '#c9ccda', INK, 2.5, 3);
+      }
       c.restore();
-    }
-
-    if (endT >= 230 && endT < 302) {
-      // circus-down.png의 점 눈 위에 엑스 두 개만 덧그립니다.
-      const s = b.scale;
-      for (const side of [-1, 1]) {
-        const x = b.x + side * 5.1 * s, y = b.y + 2 - 28 * s;
-        disc(c, x, y, 3.25 * s, '#f5d7d5');
-        line(c, x - 2.1 * s, y - 2.1 * s, x + 2.1 * s, y + 2.1 * s, INK, 1.8);
-        line(c, x - 2.1 * s, y + 2.1 * s, x + 2.1 * s, y - 2.1 * s, INK, 1.8);
+      if (d.charge > 0) { box(c, x0 - 24, y - 92, 48, 7, '#2b2238', INK, 2, 2); box(c, x0 - 23, y - 91, 46 * d.charge / 60, 5, GOLD, null, 0, 1); }
+      // 추랑이
+      const bf = d.fall && d.fall.who === 'boss' ? d.fall : null;
+      const by = bf ? y + Math.min(50, bf.t * 4) - (bf.t > 56 ? (bf.t - 56) * 2.1 : 0) : y;
+      const pose = bf ? 'circus-cling' : d.stagger > 0 ? 'circus-fall' : d.arm > 0 ? 'circus-tell' : 'circus-balance';
+      actor(c, V, pose, x1, by, b.scale || 1.15, bf ? 0 : d.bth, true);
+      if (d.arm > 0) label(c, '팔을 모았다! 지금 쿵!', x1, y - 96, 14, '#ff9aa8');
+      // 균형 눈금
+      for (const [x, v] of [[x0, d.th], [x1, d.bth]]) {
+        c.beginPath(); c.arc(x, y + 44, 22, -Math.PI * 0.85, -Math.PI * 0.15); c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 4; c.stroke();
+        const a = -Math.PI / 2 + clamp(v, -1.05, 1.05) * 1.0;
+        line(c, x, y + 44, x + Math.cos(a) * 24, y + 44 + Math.sin(a) * 24, Math.abs(v) > 0.7 ? RED : GOLD, 3.5);
+      }
+    } else if (!cine && act === 6) {
+      if (m.state === 'spin' || m.state === 'start') {
+        const list = d.bikes.filter((o) => o.alive).slice().sort((a, z) => a.z - z.z);
+        for (const o of list) {
+          const depth = (o.z + d.ball.r) / (d.ball.r * 2);
+          c.save();
+          c.globalAlpha = 0.55 + depth * 0.45;
+          bike(c, V, o.x, o.y, 0.68 + depth * 0.5, o.ang, o.real && m.t % 80 < 10, true);
+          c.restore();
+        }
+        label(c, '남은 가짜 ' + d.left, 320, 14, 13, CREAM);
+      } else if (m.state === 'drop') {
+        if (d.bikeAt) bike(c, V, d.bikeAt.x, d.bikeAt.y, 1.15, m.st < 40 ? m.st * 0.3 : 0, false, false);
+        actor(c, V, 'circus-fall', d.run ? d.run.x : d.drop.x + m.st * 2, d.run ? g : lerp(d.drop.y, g, clamp(m.st / 40, 0, 1)), 1.1, m.st < 40 ? m.st * 0.2 : 0, true);
+      } else if (d.ride) {
+        bike(c, V, p.x, g - 11, 1.25, d.ride.dir > 0 ? 0 : Math.PI, false, false);
+        rag(c, G, V, p.x - d.ride.dir * 3, p.y - 4, 0, d.ride.dir, 0);
+        actor(c, V, m.state === 'done' || d.ramCd > 40 ? 'circus-hurt' : 'circus-kick', d.run.x, g + d.run.y, 1.1, d.ramCd > 40 ? d.ramCd * 0.25 : 0, d.run.vx < 0);
+      }
+    } else if (cine && cine.name === 'ending') {
+      const k = cine.t, st = d.stage;
+      if (st.fuse && k < 350) {
+        const o = d.barrels[d.pick];
+        bombIcon(c, o.x, d.y - 24 - Math.min(20, (k - 96) * 0.8), true, t);
+      }
+      if (st.charred) {
+        const x = b.x, y = g;
+        actor(c, V, 'circus-down', x, y, 1.15, 0, true, 'brightness(0.24) saturate(0.4)');
+        for (const side of [-1, 1]) {   // 점 눈이 엑스자
+          const ex = x + side * 5.9, ey = y + 2 - 32;
+          line(c, ex - 3, ey - 3, ex + 3, ey + 3, '#fff', 2.2);
+          line(c, ex - 3, ey + 3, ex + 3, ey - 3, '#fff', 2.2);
+        }
+        if (k >= 440 && k < 560) {   // 손뼉을 치려던 두 손이 끝내 닿지 못합니다.
+          const near = Math.min(1, (k - 440) / 56), fall = k > 500 ? (k - 500) * (k - 500) * 0.012 : 0;
+          for (const side of [-1, 1]) disc(c, x + side * lerp(34, 9, near), Math.min(g - 6, y - 58 + fall), 7, '#4a3f4c', INK, 2);
+        }
+        for (let i = 0; i < 5; i++) { const q = ((k + i * 23) % 90) / 90; disc(c, x - 20 + i * 10 + Math.sin(k * 0.05 + i) * 5, y - 30 - q * 70, 5 + q * 9, 'rgba(150,145,160,' + (1 - q) * 0.4 + ')'); }
+      }
+      if (st.hatQ !== undefined) {
+        const q = st.hatQ;
+        prop(c, V, 'ccp-hat', lerp(p.x, b.x, q), lerp(p.y - 46, g - 30, q) - Math.sin(q * Math.PI) * 90, 1.25, q * TAU);
+      }
+    } else if (!cine && act === 7) {
+      for (let i = 0; i < 3; i++) if (d.barrels[i].bomb && d.barrels[i].drop > 0) bombIcon(c, d.barrels[i].x, d.y - 66 - d.barrels[i].drop * 4, false, t);
+      if (m.state === 'start') {
+        const q = d.hat;
+        prop(c, V, 'ccp-hat', lerp(b.x, p.x, q), lerp(b.y - 70, p.y - 46, q) - Math.sin(q * Math.PI) * 110, 1.25, q * TAU);
+      } else prop(c, V, 'ccp-hat', p.x, p.y - 46, 1.25, 0);
+      if (d.look === 0 && m.state === 'play') {   // 손가락 사이로 훔쳐보기
+        for (const k of [-1, 1]) disc(c, b.x + k * 9, b.y - 33, 8, '#fff', INK, 2);
+        for (const k of [-1, 1]) disc(c, b.x + k * 9 + clamp((m.mouse.x - b.x) / 200, -2, 2), b.y - 34, 2.6, INK);
       }
     }
-
-    if (endT >= 328) {
-      const q = clamp((endT - 328) / 41, 0, 1);
-      const bounce = endT > 369 && endT < 383 ?
-        Math.sin((endT - 369) / 14 * Math.PI) * 5 : 0;
-      topHat(c, p.x, lerp(40, p.y - 37, q * q) - bounce, (1 - q) * 2.1);
+    if (cine && (cine.name === 'netcut' || cine.name === 'fall') && cine.name === 'netcut' && cine.t >= 62 && cine.t < 100) {
+      line(c, b.x - 40, 322, b.x - 8, 300 + (cine.t % 6), '#fff', 3);
+      label(c, '싹둑!', b.x - 46, 292, 18, '#fff');
     }
     c.restore();
   }
@@ -748,74 +493,182 @@
   function screen(c, G, V) {
     const m = G.cx, b = find(G);
     if (!m || !b) return;
+    const d = m.d;
     c.save();
-    if (m.state === 'ending') {
-      const t = m.cine.t;
-      if (t < 39) {
-        c.fillStyle = 'rgba(9,7,23,0.28)';
-        c.fillRect(0, 0, 640, 360);
-        for (let i = 0; i < 32; i++) {
-          const a = i * TAU / 32;
-          const x = b.x, y = b.y - b.h / 2 + camera(G);
-          line(c, x + Math.cos(a) * 73, y + Math.sin(a) * 73,
-            x + Math.cos(a) * 420, y + Math.sin(a) * 420,
-            'rgba(255,239,170,0.48)', 2);
-        }
-      } else if (t < 50) {
-        c.fillStyle = 'rgba(255,246,201,' + (50 - t) / 12 + ')';
-        c.fillRect(0, 0, 640, 360);
-      }
+    if (!m.cine && m.act === 3) {
+      // 마우스 = 라그의 눈: 보는 곳만 환하게
+      const x = m.mouse.x, y = m.mouse.y;
+      const gr = c.createRadialGradient(x, y, 34, x, y, 150);
+      gr.addColorStop(0, 'rgba(0,0,12,0)'); gr.addColorStop(1, 'rgba(0,0,12,0.42)');
+      c.fillStyle = gr; c.fillRect(0, 0, 640, 360);
+      disc(c, x, y, 34, null, 'rgba(255,241,214,0.55)', 2);
+      oval(c, x, y - 44, 11, 7, '#fff', INK, 2); disc(c, x, y - 44, 3.5, INK);
     }
-    if (m.state === 'climb' && m.data.beatFlash > 0) {
-      c.strokeStyle = 'rgba(255,222,113,' + m.data.beatFlash / 13 + ')';
-      c.lineWidth = 5;
-      c.strokeRect(3, 3, 634, 354);
+    for (const o of m.marks) {   // 광대 주먹 자국
+      c.save();
+      c.globalAlpha = Math.min(0.62, o.t / 150);
+      c.translate(o.x, o.y); c.rotate(o.rot);
+      oval(c, 0, 4, 30, 26, '#e8455c');
+      for (let i = 0; i < 4; i++) oval(c, -21 + i * 14, -24, 7, 10, '#e8455c');
+      oval(c, -33, 8, 8, 12, '#e8455c');
+      for (let i = 0; i < 7; i++) disc(c, Math.cos(i * 2.4) * 46, Math.sin(i * 2.4) * 40, 3 + (i % 3), '#e8455c');
+      c.restore();
+    }
+    if (m.cine && m.cine.name === 'ending' && d.stage.boom) {
+      const k = m.cine.t - d.stage.boom;
+      if (k < 40) { c.fillStyle = 'rgba(255,246,210,' + (1 - k / 40) + ')'; c.fillRect(0, 0, 640, 360); }
+      if (k < 70) for (let i = 0; i < 18; i++) disc(c, 320 + Math.cos(i * 2.4) * k * (2 + i % 4), 250 + Math.sin(i * 2.4) * k * (1 + i % 3) * 0.8, 30 - k * 0.3 + (i % 5) * 4, i % 3 ? 'rgba(255,140,50,' + (1 - k / 70) + ')' : 'rgba(255,220,90,' + (1 - k / 70) + ')');
+      if (k >= 20 && k < 110) { c.fillStyle = 'rgba(70,66,82,' + 0.7 * (1 - (k - 20) / 90) + ')'; c.fillRect(0, 0, 640, 360); }
     }
     c.restore();
+  }
+
+  // ---------- 창밖 바탕화면 ----------
+  let shot = null;
+  function desktop(c, G, V, m) {
+    const d = m.d, z = d.z || 0;
+    if (z <= 0) return;
+    const cv = c.canvas;
+    if (!shot) shot = document.createElement('canvas');
+    if (shot.width !== cv.width || shot.height !== cv.height) { shot.width = cv.width; shot.height = cv.height; }
+    const s = shot.getContext('2d');
+    s.clearRect(0, 0, shot.width, shot.height);
+    s.drawImage(cv, 0, 0);
+
+    const pan = d.ox * 1.4;
+    const gr = c.createLinearGradient(0, 0, 0, 360);
+    gr.addColorStop(0, '#24507a'); gr.addColorStop(1, '#3d8a8a');
+    c.fillStyle = gr; c.fillRect(0, 0, 640, 360);
+    for (let i = 0; i < 9; i++) oval(c, ((i * 190 - pan * 0.35) % 900 + 900) % 900 - 100, 320 + (i % 3) * 12, 130, 44, i % 2 ? '#4f9a62' : '#418557');
+    const names = ['내 PC', '휴지통', '방송 설정', '밀린 알림 47', '새 폴더', '새 폴더 (2)', '추랑이 금지', '대검.zip'];
+    names.forEach((name, i) => {
+      const x = 46 + i * 106 - pan, y = i % 2 ? 286 : 70 + (i % 3) * 46;
+      if (x < -50 || x > 690) return;
+      box(c, x - 16, y - 14, 32, 26, i % 3 ? '#f4cf63' : '#dfe6f2', INK, 2, 3);
+      label(c, name, x, y + 24, 10, '#fff');
+    });
+    // 새 폴더 뒤로 삐져나온 엉덩이
+    const bx = d.butt.x, by = d.butt.y + (d.seen ? Math.sin(m.t * 0.25) * 2 : 0);
+    if (m.state === 'win') {
+      oval(c, bx - 6, by, 24, 21, '#f7e3ea', INK, 3);
+      oval(c, bx + 12, by, 19, 20, '#f7e3ea', INK, 3);
+      oval(c, bx + 2, by - 17, 17, 8, '#d93d52', INK, 2.5);
+      disc(c, bx + 28, by - 6, 8, '#fff', INK, 2.5);
+      for (const k of [-1, 1]) oval(c, bx + 2 + k * 11, by + 21, 9, 6, '#f7e3ea', INK, 2.5);
+      box(c, bx + 24, by - 12, 46, 40, '#f4cf63', INK, 3, 4);
+    }
+    box(c, 0, 342, 640, 18, '#15203a', null, 0, 0);
+    label(c, '▦  라그라이크.exe — 방송 중 아님', 112, 351, 10, '#cfe0ff');
+
+    // 게임 창
+    const r = d.rect, w = lerp(640, r.w, z), h = lerp(360, r.h, z), x = lerp(0, r.x, z), y = lerp(0, r.y, z);
+    box(c, x - 4, y - 24 * z - 4, w + 8, h + 24 * z + 8, '#1b1830', d.drag ? GOLD : '#8d80d0', 3, 6);
+    if (z > 0.6) {
+      label(c, '라그라이크 — 부재중 알림 47건', x + 112, y - 12, 11, '#fff');
+      label(c, '—  ☐  ✕', x + w - 34, y - 12, 11, '#cfd0e8');
+    }
+    c.drawImage(shot, 0, 0, shot.width, shot.height, x, y, w, h);
+    if (m.state === 'pull') {
+      const k = m.st;
+      if (k < 56) actor(c, V, 'circus-fly', lerp(d.butt.x, 320, clamp(k / 50, 0, 1)), lerp(d.butt.y + 14, 190, clamp(k / 50, 0, 1)) - Math.sin(clamp(k / 50, 0, 1) * Math.PI) * 120, 1.2, k * 0.25, true);
+      if (k < 30) label(c, '뽁!', d.butt.x - 30, d.butt.y - 50, 24, GOLD);
+    }
   }
 
   function top(c, G, V) {
     const m = G.cx, b = find(G);
     if (!m || !b) return;
+    const d = m.d;
     c.save();
-    const endT = m.state === 'ending' ? m.cine.t : 0;
-    if (endT && endT >= 95) {
-      c.fillStyle = '#17152d';
-      c.fillRect(156, 320, 328, 40);
-    }
+    if (!m.cine && m.act === 2) desktop(c, G, V, m);
 
-    if (m.line) {
-      const a = m.line;
-      const long = a.text.length > 30;
-      const lines = long ?
-        ['아무도 성공 못 한 마지막 곡예다.', '이거 맞고 살아남으면 인정해 줄게!'] :
-        [a.text];
-      c.font = 'bold 15px "Malgun Gothic", sans-serif';
-      const w = Math.min(608, Math.max(...lines.map((x) => c.measureText(x).width)) + 38);
-      const y = 66, h = 29 + (lines.length - 1) * 20;
-      c.fillStyle = 'rgba(21,10,31,0.88)';
-      c.fillRect(320 - w / 2, y - 15, w, h);
-      line(c, 320 - w / 2, y - 15, 320 + w / 2, y - 15, '#c89252', 1.5);
-      lines.forEach((x, i) => label(c, x, 320, y + i * 20, 15, a.color));
+    if (!m.cine && m.act === 0) {
+      // 함성 게이지와 마이크 단추
+      if (m.state === 'voice' || m.state === 'roar') {
+        box(c, 170, 98, 300, 16, '#20183a', '#fff1d6', 2, 6);
+        const w = 296 * clamp(d.meter, 0, 1);
+        if (w > 1) box(c, 172, 100, w, 12, d.meter > 0.7 ? GOLD : '#ff7aa0', null, 0, 5);
+        label(c, '객석 함성 ' + Math.round(d.meter * 100) + '%', 320, 126, 13, CREAM);
+      }
+      const st = mic.state, r = d.mic;
+      box(c, r.x, r.y, r.w, r.h, st === 'on' ? '#2f6b4f' : '#322c55', GOLD, 2, 8);
+      label(c, st === 'on' ? '🎤 마이크 켜짐' : st === 'asking' ? '허용을 눌러 주세요' : st === 'denied' ? '마이크 없음 · 스페이스!' : '🎤 마이크 켜기', r.x + r.w / 2, r.y + r.h / 2 + 1, 13, '#fff');
     }
-
-    if (m.state === 'climb' && m.data.device) {
-      const o = m.data.device;
-      const y = o.y + camera(G);
-      if (y < 43) {
-        arrow(c, o.x, 47, -Math.PI / 2, GOLD, 9);
-        star(c, o.x, 60, 6, GOLD);
+    if (!m.cine && m.act === 7 && m.state === 'play') {
+      for (const [r, text, color] of [[d.fwBtn, '🎆 불꽃놀이', d.look > 0 ? '#5a5570' : '#7a3a8c'], [d.pickBtn, '골라! ▶', '#8c3a46']]) {
+        box(c, r.x, r.y, r.w, r.h, color, GOLD, 2, 8);
+        label(c, text, r.x + r.w / 2, r.y + r.h / 2 + 1, 14, '#fff');
       }
     }
 
-    if (endT >= 285 && endT < 345) {
-      const a = endT < 302 ? (endT - 285) / 17 :
-        endT < 328 ? 1 : 1 - (endT - 328) / 17;
-      c.fillStyle = 'rgba(2,2,9,' + a + ')';
-      c.fillRect(0, 0, 640, 360);
+    const lifted = !m.cine && m.act === 2 && d.z > 0;
+    if (m.line && !(m.cine && m.cine.name === 'ending' && d.stage.stamp)) {
+      c.font = 'bold 15px "Malgun Gothic", sans-serif';
+      const w = Math.min(600, c.measureText(m.line.text).width + 40), y = lifted ? 316 : m.act === 0 ? 78 : 66;
+      if (!lifted || m.state !== 'win') {
+        box(c, 320 - w / 2, y - 15, w, 30, 'rgba(21,10,31,0.9)', '#c89252', 1.5, 8);
+        label(c, m.line.text, 320, y, 15, m.line.color);
+      }
     }
-    if (endT >= 395) stamp(c, endT);
+    for (const o of m.bubbles) {
+      c.font = 'bold 13px "Malgun Gothic", sans-serif';
+      const w = c.measureText(o.text).width + 18, x = clamp(o.x, w / 2 + 4, 636 - w / 2);
+      box(c, x - w / 2, o.y - 12, w, 24, '#fff', INK, 2, 10);
+      c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(o.text, x, o.y + 1);
+    }
+    if (m.hint && !m.cine) {
+      const y = m.act === 0 ? 146 : (m.act === 2 ? 330 : m.act === 7 ? 348 : 93);
+      c.font = 'bold 12px "Malgun Gothic", sans-serif';
+      const w = c.measureText(m.hint).width + 20;
+      box(c, 320 - w / 2, y - 10, w, 20, 'rgba(10,8,28,0.78)', null, 0, 8);
+      label(c, m.hint, 320, y, 12, '#aef7e6');
+    }
+    if (m.cine && m.cine.name === 'ending' && d.stage.stamp) {
+      const k = m.cine.t - d.stage.stamp, s = k < 8 ? 2.4 - k * 0.175 : 1;
+      c.translate(320, 150); c.rotate(-0.17); c.scale(s, s);
+      box(c, -120, -36, 240, 72, 'rgba(255,240,230,0.16)', '#ff3d52', 7, 10);
+      label(c, '공 연  종 료', 0, 2, 34, '#ff3d52');
+    }
     c.restore();
+  }
+
+  // ---------- 마이크 ----------
+  // 소리 크기만 그 자리에서 재고, 녹음하거나 어디로 보내지 않습니다.
+  const mic = { state: 'off', stream: null, ctx: null, node: null, data: null };
+
+  function micStop() {
+    if (mic.stream) for (const tr of mic.stream.getTracks()) tr.stop();
+    if (mic.ctx) mic.ctx.close().catch(() => {});
+    mic.stream = mic.ctx = mic.node = mic.data = null;
+    if (mic.state !== 'denied') mic.state = 'off';
+  }
+
+  function voice(G) {
+    const m = G.cx, wanted = !!(m && m.act === 0 && m.micWanted && G.state === 'play');
+    if (!wanted) { if (mic.stream) micStop(); return 0; }
+    if (mic.state === 'off') {
+      const md = root.navigator && root.navigator.mediaDevices;
+      if (!md || !md.getUserMedia) { mic.state = 'denied'; return 0; }
+      mic.state = 'asking';
+      md.getUserMedia({ audio: true }).then((stream) => {
+        const cur = G.cx;
+        if (!cur || cur.act !== 0) { for (const tr of stream.getTracks()) tr.stop(); mic.state = 'off'; return; }
+        const AC = root.AudioContext || root.webkitAudioContext;
+        mic.stream = stream;
+        mic.ctx = new AC();
+        mic.node = mic.ctx.createAnalyser();
+        mic.node.fftSize = 1024;
+        mic.data = new Float32Array(mic.node.fftSize);
+        mic.ctx.createMediaStreamSource(stream).connect(mic.node);
+        mic.state = 'on';
+      }).catch(() => { mic.state = 'denied'; });
+    }
+    if (mic.state !== 'on') return 0;
+    mic.node.getFloatTimeDomainData(mic.data);
+    let sum = 0;
+    for (const v of mic.data) sum += v * v;
+    return clamp((Math.sqrt(sum / mic.data.length) - 0.02) * 6, 0, 1);
   }
 
   // ---------- 효과음 ----------
@@ -842,37 +695,23 @@
   }
 
   function sound(e, G, audio, muted) {
-    if (!audio) return;
+    if (!audio || muted) return;
     setup(audio);
-    const now = audio.currentTime;
-    if (e.fx === 'silence') {
-      bus.gain.cancelScheduledValues(now);
-      bus.gain.setValueAtTime(0, now);
-      return;
-    }
-    if (muted) return;
-    bus.gain.setValueAtTime(0.65, now);
-    const t = now + 0.008, n = e.n || 0;
-    const pan = clamp(e.pan || 0, -1, 1);
-
-    function output(g, pos) {
-      if (audio.createStereoPanner && pos) {
-        const p = audio.createStereoPanner();
-        p.pan.value = pos;
-        g.connect(p);
-        p.connect(bus);
-      } else g.connect(bus);
-    }
+    const t = audio.currentTime + 0.008, n = e.n || 0, pan = clamp(e.pan || 0, -1, 1);
 
     function env(at, dur, vol, attack, pos) {
       const g = audio.createGain();
       g.gain.setValueAtTime(0.0001, at);
       g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), at + (attack || 0.004));
       g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-      output(g, pos);
+      if (audio.createStereoPanner && pos) {
+        const p = audio.createStereoPanner();
+        p.pan.value = clamp(pos, -1, 1);
+        g.connect(p);
+        p.connect(bus);
+      } else g.connect(bus);
       return g;
     }
-
     function tone(a, z, dur, vol, type, delay, pos, attack) {
       const at = t + (delay || 0), o = audio.createOscillator();
       o.type = type || 'sine';
@@ -882,7 +721,6 @@
       o.start(at);
       o.stop(at + dur + 0.01);
     }
-
     function noise(freq, dur, vol, delay, type, pos, endFreq) {
       const at = t + (delay || 0);
       const o = audio.createBufferSource(), f = audio.createBiquadFilter();
@@ -896,200 +734,78 @@
       o.start(at);
       o.stop(at + dur);
     }
-
-    function drum(freq, vol, delay) {
-      tone(freq * 2.4, freq, 0.33, vol, 'sine', delay);
-      noise(520, 0.12, vol * 0.5, delay, 'lowpass');
-    }
-
-    function metal(freq, vol, delay) {
-      for (const k of [1, 1.52, 2.74]) {
-        tone(freq * k, freq * k * 0.98, 0.36, vol / k, 'sine', delay);
-      }
-      noise(3700, 0.055, vol, delay);
-    }
-
-    function boom(vol) {
-      drum(48, vol);
-      tone(190, 28, 0.65, vol * 0.7, 'triangle');
-      noise(1700, 0.65, vol, 0, 'lowpass', 0, 170);
-      noise(4200, 0.16, vol * 0.5);
-    }
+    const drum = (freq, vol, delay, pos) => { tone(freq * 2.4, freq, 0.33, vol, 'sine', delay, pos); noise(520, 0.12, vol * 0.5, delay, 'lowpass', pos); };
+    const metal = (freq, vol, delay) => { for (const k of [1, 1.52, 2.74]) tone(freq * k, freq * k * 0.98, 0.36, vol / k, 'sine', delay); noise(3700, 0.055, vol, delay); };
+    const boom = (vol) => { drum(48, vol); tone(190, 28, 0.65, vol * 0.7, 'triangle'); noise(1700, 0.65, vol, 0, 'lowpass', 0, 170); noise(4200, 0.16, vol * 0.5); };
+    // 말소리 흉내: 음절마다 짧은 '아'
+    const voiceBlip = (list, vol, pos) => list.forEach(([f, z, at, dur]) => { tone(f, z, dur, vol, 'sawtooth', at, pos, 0.02); tone(f * 2.01, z * 2.01, dur, vol * 0.45, 'triangle', at, pos, 0.02); });
 
     switch (e.fx) {
-      case 'roll':
-        drum(112 + n * 5, 0.17);
-        noise(1750, 0.078, 0.15);
-        break;
-      case 'whistle':
-        tone(1750, 360, 0.65, 0.21, 'sine', 0, 0, 0.08);
-        tone(1850, 390, 0.64, 0.06);
-        break;
-      case 'thud':
-        drum(55, 0.52);
-        noise(850, 0.31, 0.35, 0, 'lowpass');
-        break;
-      case 'switch':
-        noise(3800, 0.055, 0.4);
-        tone(730, 350, 0.065, 0.22, 'square');
-        metal(1140, 0.13, 0.045);
-        break;
+      case 'click': noise(5100, 0.04, 0.25); tone(790, 370, 0.055, 0.14, 'triangle'); break;
+      case 'stomp': drum(58, 0.4, 0, pan); noise(300, 0.12, 0.2, 0, 'lowpass', pan); break;
+      case 'fanfare': [[523, 0, 0.11], [523, 0.13, 0.11], [523, 0.26, 0.11], [659, 0.39, 0.14], [784, 0.56, 0.55]].forEach(([f, at, dur]) => { tone(f, f, dur, 0.14, 'sawtooth', at, 0, 0.02); tone(f * 1.5, f * 1.5, dur, 0.07, 'square', at, 0, 0.02); }); noise(5000, 0.5, 0.12, 0.56, 'highpass'); break;
+      case 'what': voiceBlip([[330, 300, 0, 0.12], [300, 280, 0.14, 0.12], [280, 620, 0.28, 0.3]], 0.1); break;
       case 'cheer':
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < 6 + n * 3; i++) {
           const u = Math.sin(i * 2.4);
-          noise(780 + i * 95, 0.77, 0.09, i * 0.025, 'bandpass', u);
-          tone(340 + i * 31, 620 + i * 28, 0.48, 0.025,
-            'triangle', i * 0.021, u, 0.12);
-          noise(2400, 0.08, 0.12, 0.08 + i * 0.045, 'highpass', u);
+          noise(780 + i * 75, 0.6, 0.05 + n * 0.008, i * 0.025, 'bandpass', u);
+          tone(340 + i * 29, 600 + i * 26, 0.4, 0.02, 'triangle', i * 0.02, u, 0.1);
         }
         break;
-      case 'bounce': {
-        const f = 170 * Math.pow(2, n / 6);
-        tone(f * 1.5, f, 0.2, 0.32, 'triangle');
-        tone(f * 2, f * 2.4, 0.12, 0.12);
+      case 'roar':
+        for (let i = 0; i < 28; i++) { const u = Math.sin(i * 2.4); noise(600 + i * 110, 1.1, 0.09, i * 0.03, 'bandpass', u); noise(2500, 0.06, 0.14, 0.1 + i * 0.047, 'highpass', u); }
+        for (let i = 0; i < 6; i++) tone(420 + i * 55, 760 + i * 40, 0.7, 0.035, 'sawtooth', i * 0.04, 0, 0.14);
         break;
-      }
-      case 'crash':
-        boom(0.39);
-        for (let i = 0; i < 5; i++) noise(1000 + 450 * i, 0.14, 0.24, i * 0.037);
-        break;
-      case 'ping':
-        metal(680 * Math.pow(2, n / 8), 0.17);
-        break;
-      case 'fuse':
-      case 'longFuse':
-        for (let i = 0; i < (e.fx === 'fuse' ? 7 : 15); i++) {
-          noise(4900, 0.18, 0.13, i * 0.1, 'highpass');
-          noise(2600, 0.12, 0.08, i * 0.1 + 0.035);
-        }
-        break;
-      case 'bonk':
-        tone(330, 72, 0.17, 0.38, 'triangle');
-        noise(860, 0.16, 0.28);
-        break;
-      case 'spill':
-        for (let i = 0; i < 9; i++) {
-          tone(420 - i * 22, 125, 0.09, 0.16, 'triangle',
-            i * 0.042, Math.sin(i * 2) * 0.6);
-        }
-        break;
-      case 'yell':
-        tone(510, 930, 0.24, 0.12, 'sawtooth');
-        tone(930, 310, 0.5, 0.11, 'triangle', 0.2);
-        tone(1020, 410, 0.53, 0.055, 'sine', 0.18);
-        break;
-      case 'bomb':
-        boom(0.42);
-        break;
-      case 'ratchet':
-        for (let i = 0; i < 3; i++) {
-          noise(3200, 0.052, 0.19, i * 0.035);
-          tone(580, 240, 0.05, 0.12, 'square', i * 0.035);
-        }
-        break;
-      case 'beep':
-        tone(1350, 1350, 0.095, 0.15, 'square');
-        break;
-      case 'cannon':
-        boom(0.62);
-        noise(4500, 0.33, 0.3, 0, 'bandpass', 0, 230);
-        break;
-      case 'whoosh':
-        noise(4000, 0.31, 0.35, 0, 'bandpass', 0, 300);
-        break;
-      case 'splinter':
-        for (let i = 0; i < 9; i++) {
-          noise(800 + i * 340, 0.16, 0.28, i * 0.032);
-          tone(220 + i * 25, 80, 0.13, 0.085, 'sawtooth', i * 0.032);
-        }
-        drum(64, 0.38, 0.11);
-        break;
-      case 'rip':
-        for (let i = 0; i < 14; i++) {
-          noise(4500 - i * 200, 0.12, 0.19, i * 0.025);
-        }
-        tone(470, 95, 0.37, 0.11, 'sawtooth');
-        break;
-      case 'heart':
-        drum(51, 0.47);
-        drum(63, 0.25, 0.13);
-        break;
-      case 'rev':
-        tone(48, 165, 0.92, 0.22, 'sawtooth', 0, 0, 0.11);
-        tone(96, 330, 0.88, 0.12, 'triangle');
-        noise(260, 0.92, 0.32, 0, 'lowpass', 0, 1100);
-        break;
-      case 'engine':
-        tone(75 + n * 35, 105 + n * 50, 0.24, 0.12, 'sawtooth', 0, pan);
-        tone(155, 195, 0.2, 0.08, 'triangle', 0, pan);
-        noise(470, 0.23, 0.17, 0, 'lowpass', pan);
-        break;
-      case 'skid':
-        noise(4400, 0.5, 0.25, 0, 'bandpass', 0, 950);
-        tone(1400, 450, 0.42, 0.08, 'sawtooth');
-        break;
-      case 'ding':
-        metal(1320, 0.21);
-        break;
-      case 'clang':
-        metal(485, 0.31);
-        metal(720, 0.15, 0.035);
-        drum(100, 0.24);
-        break;
-      case 'horn':
-        for (const dt of [0, 0.17]) {
-          tone(370, 365, 0.14, 0.105, 'square', dt);
-          tone(465, 460, 0.14, 0.095, 'square', dt);
-        }
-        break;
-      case 'crack':
-        for (let i = 0; i < 6; i++) noise(3500 + i * 450, 0.13, 0.23, i * 0.029);
-        metal(780, 0.15);
-        break;
-      case 'shatter':
-        boom(0.52);
-        for (let i = 0; i < 16; i++) {
-          metal(450 + (i * 331 % 1700), 0.065, i * 0.025);
-        }
-        break;
-      case 'drum':
-        drum(62 + n * 7, 0.44);
-        break;
-      case 'chime':
-        metal([660, 880, 1175][n] || 1175, 0.26);
-        break;
-      case 'finalBoom':
-        boom(0.75);
-        drum(39, 0.52, 0.12);
-        noise(2400, 1.4, 0.45, 0.02, 'lowpass', 0, 110);
-        break;
-      case 'breath':
-        noise(1200, 0.85, 0.15, 0, 'bandpass', 0, 260);
-        tone(185, 74, 0.6, 0.045, 'sine');
-        break;
-      case 'cricket':
-        for (let i = 0; i < 3; i++) {
-          for (let j = 0; j < 4; j++) {
-            tone(3950, 4350, 0.045, 0.047, 'sine', i * 0.32 + j * 0.055, 0.42);
-          }
-        }
-        break;
-      case 'click':
-        noise(5100, 0.04, 0.25);
-        tone(790, 370, 0.055, 0.12, 'triangle');
-        break;
-      case 'hat':
-        tone(320, 115, 0.12, 0.2, 'triangle');
-        noise(850, 0.12, 0.12);
-        break;
-      case 'stamp':
-        drum(73, 0.55);
-        noise(1300, 0.24, 0.33, 0, 'lowpass');
-        break;
+      case 'murmur': for (let i = 0; i < 16; i++) voiceBlip([[120 + (i * 37) % 90, 110 + (i * 23) % 80, i * 0.06, 0.13]], 0.03, Math.sin(i * 2)); break;
+      case 'drag': noise(420, 0.2, 0.28, 0, 'bandpass', pan, 900); noise(1500, 0.05, 0.1, 0.06, 'bandpass', pan); break;
+      case 'shill': voiceBlip([[520, 640, 0, 0.11], [600, 520, 0.13, 0.11], [760, 700, 0.27, 0.12], [520, 640, 0.52, 0.11], [600, 520, 0.65, 0.11], [760, 620, 0.79, 0.2]], 0.1); break;
+      case 'squish': tone(180, 620, 0.3, 0.2, 'sine', 0, 0, 0.05); tone(620, 300, 0.22, 0.14, 'sine', 0.28); noise(900, 0.3, 0.07, 0.02, 'bandpass', 0, 2400); break;
+      case 'bang': metal(330, 0.4); metal(495, 0.2, 0.02); drum(60, 0.55); break;
+      case 'punch': drum(90, 0.42); noise(1200, 0.14, 0.34); break;
+      case 'giggle': voiceBlip([[780, 700, 0.12, 0.08], [720, 640, 0.23, 0.08], [660, 580, 0.34, 0.08], [600, 520, 0.45, 0.14]], 0.08); break;
+      case 'boom': boom(0.45); break;
+      case 'patter': noise(1900, 0.04, 0.2, 0, 'bandpass', pan); tone(210, 130, 0.05, 0.14, 'triangle', 0, pan); break;
+      case 'clunk': drum(84, 0.3); noise(1400, 0.08, 0.2); break;
+      case 'wiggle': tone(360, 560, 0.1, 0.14, 'triangle'); tone(560, 340, 0.14, 0.12, 'triangle', 0.1); break;
+      case 'pop': tone(220, 1400, 0.09, 0.34, 'sine'); noise(2600, 0.06, 0.26); break;
+      case 'wail': voiceBlip([[880, 240, 0, 0.8]], 0.13); break;
+      case 'firework': tone(500, 1900, 0.28, 0.08, 'sine', 0, pan, 0.05); for (let i = 0; i < 9; i++) noise(1500 + i * 520, 0.16, 0.2, 0.28 + i * 0.035, 'bandpass', pan); drum(70, 0.22, 0.28, pan); break;
+      case 'sneak': tone(240, 330, 0.17, 0.035, 'triangle', 0, pan, 0.06); noise(2400, 0.12, 0.03, 0, 'bandpass', pan, 900); break;
+      case 'grab': noise(3200, 0.05, 0.4); metal(900, 0.18); break;
+      case 'splat': drum(52, 0.5); noise(700, 0.3, 0.4, 0, 'lowpass'); noise(2200, 0.1, 0.18, 0.03); break;
+      case 'creak': tone(140 + n * 45, 170 + n * 55, 0.13, 0.09, 'sawtooth'); noise(2100 + n * 200, 0.09, 0.07); break;
+      case 'cannon': boom(0.62); noise(4500, 0.33, 0.3, 0, 'bandpass', 0, 230); break;
+      case 'ring': noise(700, 0.34 + n * 0.08, 0.32, 0, 'bandpass', 0, 3600); tone(300 + n * 120, 900 + n * 240, 0.3, 0.1, 'triangle'); break;
+      case 'heave': voiceBlip([[260, 300, 0, 0.14], [330, 420, 0.18, 0.2]], 0.11); voiceBlip([[310, 360, 0.01, 0.13], [392, 500, 0.19, 0.19]], 0.07); break;
+      case 'crack': for (let i = 0; i < 5; i++) noise(3200 + i * 500, 0.11, 0.3, i * 0.02); metal(620, 0.24); drum(66, 0.4); break;
+      case 'splinter': for (let i = 0; i < 8; i++) { noise(800 + i * 340, 0.14, 0.24, i * 0.03); tone(220 + i * 25, 80, 0.12, 0.07, 'sawtooth', i * 0.03); } break;
+      case 'thud': drum(52, 0.5); noise(850, 0.3, 0.3, 0, 'lowpass'); break;
+      case 'netcut': noise(6200, 0.09, 0.4); metal(1500, 0.2, 0.02); for (let i = 0; i < 8; i++) noise(3200 - i * 260, 0.1, 0.16, 0.1 + i * 0.04); break;
+      case 'snap': noise(5200, 0.08, 0.42); tone(900, 70, 0.45, 0.2, 'sawtooth'); break;
+      case 'twang': tone(196, 190, 0.7, 0.2, 'triangle'); tone(392, 370, 0.5, 0.09, 'sawtooth'); tone(203, 196, 0.6, 0.1, 'sine', 0.02); break;
+      case 'wobble': for (let i = 0; i < 7; i++) tone(i % 2 ? 440 : 370, i % 2 ? 370 : 440, 0.13, 0.12, 'sawtooth', i * 0.1, 0, 0.04); break;
+      case 'gather': tone(160, 420, 0.5, 0.09, 'sawtooth', 0, 0, 0.2); break;
+      case 'swish': noise(3600, 0.2, 0.28, 0, 'bandpass', 0, 500); break;
+      case 'bonk': tone(330, 72, 0.17, 0.34, 'triangle'); noise(860, 0.16, 0.24); break;
+      case 'hop': tone(260, 520, 0.12, 0.14, 'sine'); break;
+      case 'thump': drum(46, 0.58); noise(240, 0.2, 0.3, 0, 'lowpass'); break;
+      case 'fall': voiceBlip([[760, 300, 0, 0.55]], 0.12); tone(600, 120, 0.7, 0.07, 'sine'); break;
+      case 'turn': noise(260, 0.3, 0.2, 0, 'lowpass', 0, 700); tone(520, 500, 0.14, 0.05, 'square', 0.05); break;
+      case 'screech': noise(4400, 0.45, 0.26, 0, 'bandpass', 0, 950); tone(1500, 520, 0.4, 0.09, 'sawtooth'); break;
+      case 'crash': boom(0.4); for (let i = 0; i < 5; i++) noise(1000 + 450 * i, 0.14, 0.22, i * 0.035); metal(300, 0.18, 0.05); break;
+      case 'engine': for (let i = 0; i < clamp(n, 1, 6); i++) { const f = 62 + i * 17; tone(f, f * (1.25 + (i % 2) * 0.2), 0.27, 0.16 / Math.sqrt(clamp(n, 1, 6)) / 1.6, 'sawtooth', i * 0.02, pan || (i - 2.5) / 3, 0.03); } break;
+      case 'horn': for (const dt of [0, 0.17]) { tone(370, 365, 0.14, 0.11, 'square', dt); tone(465, 460, 0.14, 0.1, 'square', dt); } break;
+      case 'hat': tone(320, 115, 0.12, 0.2, 'triangle'); noise(850, 0.12, 0.12); break;
+      case 'fuse': for (let i = 0; i < 12; i++) { noise(4900, 0.18, 0.11, i * 0.11, 'highpass'); noise(2600, 0.1, 0.06, i * 0.11 + 0.04); } break;
+      case 'finalBoom': boom(0.8); drum(39, 0.55, 0.12); noise(2400, 1.6, 0.5, 0.02, 'lowpass', 0, 110); break;
+      case 'breath': noise(1200, 0.85, 0.15, 0, 'bandpass', 0, 260); tone(185, 74, 0.6, 0.05, 'sine'); break;
+      case 'cricket': for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) tone(3950, 4350, 0.045, 0.05, 'sine', i * 0.34 + j * 0.055, 0.6); break;
+      case 'stamp': drum(73, 0.55); noise(1300, 0.24, 0.33, 0, 'lowpass'); break;
+      case 'whoosh': noise(400, 0.4, 0.3, 0, 'bandpass', 0, 3200); break;
     }
   }
 
-  const view = { camera, under, over, screen, top, sound };
+  const view = { camera, under, over, screen, top, sound, voice };
   if (typeof module !== 'undefined') module.exports = view;
   else root.CIRCUS_VIEW = view;
 })(this);

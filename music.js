@@ -310,6 +310,22 @@
     },
   });
   const battle = war(false), siege = war(true);
+  // 서커스 행진: 큰북-작은북의 '쿵짝', 뿔나팔과 겹리드. 재난 행진곡은 하이햇과 큰북이 몰아칩니다.
+  const parade = (panic) => ({
+    sing: (b, t, m, d) => {
+      b.reed(t, m, d, 0.05, 0.1); b.horn(t, m - 12, d, 0.06, -0.15);
+      if (panic) b.fiddle(t, m, d, 0.05, 0.3);
+    },
+    backing(b, t, c, i, spb, at) {
+      if (i % 8 === 0) { b.kick(t, 0.5); b.bass(t, c.r + 12, spb * 3, 0.16); }
+      if (i % 8 === 4) { b.snare(t, 0.12); b.bass(t, c.r + 19, spb * 2, 0.1); strum(b, t, c, 0.09); }
+      if (i === 14 || i === 15) b.snare(t, 0.06);
+      if (i === 0 && at.n % 8 === 0) b.crash(t, panic ? 0.09 : 0.06);
+      if (at.fill && i % 2 === 0) b.snare(t, 0.04 + (i - 8) * 0.012);
+      if (panic) { b.hat(t, i % 4 === 2 ? 0.05 : 0.025); if (i % 8 === 0) b.timp(t, c.r + 12, 0.22); }
+    },
+  });
+  const march = parade(false), panic = parade(true);
   const cookfire = {   // 화톳불 앞 콧노래
     sing: (b, t, m, d) => b.flute(t, m, d, 0.18, 0.1),
     backing(b, t, c, i) {
@@ -408,11 +424,18 @@
     'D6:4 Bb5:2 F6:6', 'F6:2 C6:2 A5:2 C6:6', 'E6:4 C6:2 G5:6', 'A5:2 D6:2 F6:2 D6:6',
     'Bb5:2 D6:2 F6:2 D6:4 Bb5:2', 'C6:2 E6:2 G6:2 E6:4 C6:2', 'C#6:2 A5:2 C#6:2 E6:6', 'C#6:2 A5:2 E5:2 C#5:6',
   ]);
-  const circusTune = tune(12, 'Am E Am E Am Dm E Am C G F E Am Dm E Am', [
-    'A5:2 B5:2 C6:2 E6:4 C6:2', 'B5:2 G#5:2 E5:2 B5:6', 'C6:2 B5:2 A5:2 C6:4 E6:2', 'D6:2 C6:2 B5:2 G#5:6',
-    'A5:2 C6:2 E6:2 A5:4 C6:2', 'F6:2 E6:2 D6:2 A5:6', 'G#5:2 B5:2 E6:2 D6:4 B5:2', 'A5:6 -:2 E5:2 E5:2',
-    'E6:4 E6:2 G6:4 E6:2', 'D6:4 B5:2 G5:6', 'C6:4 C6:2 F6:4 C6:2', 'B5:2 C6:2 B5:2 G#5:6',
-    'E6:2 C6:2 A5:2 E6:4 C6:2', 'F6:4 D6:2 A5:6', 'G#5:2 B5:2 D6:2 E6:4 G#5:2', 'A5:6 A5:6',
+  // 서커스 원안3: 광대 행진곡과 재난 행진곡(둘 다 새로 지은 선율)
+  const marchTune = tune(16, 'C C G G C C G C F F C C G G C C', [
+    'G5:2 G5:1 G5:1 C6:4 E6:2 D6:2 C6:4', 'E6:2 E6:1 E6:1 G6:4 E6:2 C6:2 G5:4', 'D6:2 D6:1 D6:1 B5:4 D6:2 F6:2 D6:4', 'B5:4 G5:2 A5:2 B5:4 D6:4',
+    'G5:2 G5:1 G5:1 C6:4 E6:2 F6:2 G6:4', 'A6:4 G6:4 E6:4 C6:4', 'D6:2 E6:2 F6:2 D6:2 B5:2 C6:2 D6:2 B5:2', 'C6:8 -:4 G5:4',
+    'A5:4 C6:4 F6:6 E6:2', 'D6:2 C6:2 D6:2 F6:2 A6:8', 'G6:4 E6:4 C6:6 D6:2', 'E6:12 C6:4',
+    'B5:2 C6:2 D6:4 G6:4 F6:4', 'E6:2 D6:2 B5:4 G5:4 B5:4', 'C6:2 E6:2 G6:4 E6:2 C6:2 G5:4', 'C6:4 G5:4 C6:4 -:4',
+  ]);
+  const disasterTune = tune(16, 'Am Am E E Am Am E Am Dm Dm Am Am E E Am E', [
+    'A5:2 C6:2 E6:2 A6:2 G#6:2 A6:2 E6:4', 'F6:2 E6:2 D#6:2 E6:2 C6:2 E6:2 A5:4', 'B5:2 D6:2 G#5:2 B5:2 E6:4 F6:4', 'E6:2 D#6:2 E6:2 D#6:2 E6:2 D6:2 C6:2 B5:2',
+    'A5:1 B5:1 C6:1 D6:1 E6:4 A6:4 E6:4', 'F6:2 F6:2 E6:2 E6:2 D6:2 D6:2 C6:2 C6:2', 'B5:2 E6:2 G#6:2 B6:2 A6:2 G#6:2 F6:2 D6:2', 'A6:6 G#6:2 A6:4 -:4',
+    'D6:2 F6:2 A6:4 F6:2 D6:2 A5:4', 'D6:2 C#6:2 D6:2 F6:2 E6:2 D6:2 C#6:2 D6:2', 'C6:2 E6:2 A6:4 E6:2 C6:2 A5:4', 'C6:2 B5:2 C6:2 E6:2 D6:2 C6:2 B5:2 A5:2',
+    'G#5:2 B5:2 E6:2 G#6:2 F6:4 D6:4', 'E6:1 F6:1 E6:1 F6:1 E6:1 F6:1 E6:1 F6:1 G#6:4 B6:4', 'A6:2 E6:2 C6:2 A5:2 E5:2 A5:2 C6:2 E6:2', 'G#6:4 E6:4 B5:4 G#5:4',
   ]);
   const gamblerTune = tune(16, 'Dm A Dm A Gm Dm A Dm F C Gm Dm Bb Gm A A', [
     'D5:3 F5:3 A5:2 D6:4 C#6:4', 'C#6:3 A5:3 E5:2 A5:8', 'F5:3 A5:3 D6:2 F6:4 E6:4', 'E6:3 C#6:3 A5:2 C#6:8',
@@ -471,8 +494,8 @@
     empty: make('텅 빈 방', '큰손이 나타나기 전', 72, aloneTune, alone),
     boss: make('결투', '따로 곡이 없는 보스', 190, sponsorTune, battle),
     sponsor: make('큰손의 결투', '큰손 후원 추랑이', 190, sponsorTune, battle),
-    circus: make('광대의 춤', '서커스 1페이즈', 200, circusTune, battle),
-    circus2: make('광대의 춤 · 밤', '서커스 2페이즈', 214, circusTune, siege),
+    circus: make('광대 행진곡', '서커스 1페이즈', 122, marchTune, march),
+    circus2: make('재난 행진곡', '서커스 2페이즈', 156, disasterTune, panic),
     gambler: make('주사위 결투', '겜블러', 134, gamblerTune, battle),
     gamer: make('기사의 도전', '게이머', 142, gamerTune, battle),
     sns1: make('광장의 소문', 'SNS 1페이즈', 184, snsTune, battle),
@@ -483,8 +506,8 @@
     bbq: make('화톳불 콧노래', '와일즈 고기 굽기', 120, cookTune, cookfire),
   };
   // 곡마다 들리는 크기 맞춤
-  const LEVEL = { tavern: 1.55, river: 1.55, hall: 1.9, dawn: 1.6, battle: 1.35, siege: 1.2, cookfire: 1.5, alone: 1.3 };
-  const BANDS = { tavern, river, hall, dawn, battle, siege, cookfire, alone };
+  const LEVEL = { tavern: 1.55, river: 1.55, hall: 1.9, dawn: 1.6, battle: 1.35, siege: 1.2, cookfire: 1.5, alone: 1.3, march: 1.25, panic: 1.1 };
+  const BANDS = { tavern, river, hall, dawn, battle, siege, cookfire, alone, march, panic };
   for (const track of Object.values(TRACKS)) track.level = LEVEL[Object.keys(BANDS).find((k) => BANDS[k] === track.band)];
 
 

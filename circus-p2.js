@@ -1,585 +1,537 @@
-/* 서커스 추랑이 — 죽음의 구체와 달빛 아래 마지막 곡예. */
+/* 서커스 추랑이 2페이즈: 외줄 결투, 죽음의 구체, 마지막 '네가 단장'.
+   규칙만 담당합니다. 그림은 circus-view.js가 m.d를 읽어 그립니다. */
 (function (root) {
   'use strict';
 
   const TAU = Math.PI * 2;
-  const CX = 320, CY = 172, RX = 254, RY = 132;
+  const ROPE_Y = 252, RAG_X = 252, BOSS_X = 392;
+  const GLOBE = { x: 320, y: 170, r: 148 };
+  const SLOT = [230, 320, 410], BARREL_Y = 286, BW = 58, BH = 66;
+  const FW_BTN = { x: 36, y: 318, w: 132, h: 30 };
+  const PICK_BTN = { x: 472, y: 318, w: 132, h: 30 };
 
-  // 바닥과 천장이 조금 평평한 철망 구체.
-  function rail(a) {
-    const shape = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.72);
-    return { x: CX + RX * shape(Math.cos(a)), y: CY + RY * shape(Math.sin(a)) };
-  }
-
-  function make(ctx) {
+  function acts(ctx) {
     const {
-      G, GROUND, clamp, lerp, box,
-      sfx, quake, stop, burst, say, go, elapsed, progress,
-      add, light, struck, danger, dangerCircle, smack,
-      cine, finishBoss, resetPlayer, floorHp,
+      G, rng, GROUND, clamp, lerp, dist, sfx, quake, stop, burst, say, bubble, hint,
+      hurt, smack, floorHp, setState, advance, transition, finishBoss,
     } = ctx;
+    const M = () => G.cx;
+    const inRect = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    const edgeOf = (input, d, key, taps) => {
+      const now = !!input[key], edge = (now && !d[taps]) || !!(input.taps && input.taps.has(key));
+      d[taps] = now;
+      return edge;
+    };
 
-    // ---------- 죽음의 구체 ----------
-    function bikePose(b, d, a) {
-      const v = rail(a);
-      const angle = Math.atan2(CX - v.x, -(CY - v.y));
-      d.bike = { x: v.x, y: v.y, rot: angle, dir: d.dir, lift: 0 };
-      // 회전한 그림의 중심과 실제 직사각형 판정의 중심을 맞춥니다.
-      const h = b.h * 0.5 + 8;
-      b.x = v.x + Math.sin(angle) * h;
-      b.y = v.y - Math.cos(angle) * h + b.h / 2;
-      b.rot = angle;
-      b.dir = d.dir;
-      b.forcePose = 'balance';
-    }
-
-    function road(b, d) {
-      const p = G.player;
-      d.dir = p.x < 320 ? -1 : 1;
-      if (d.round % 2) d.dir *= -1;
-      d.startX = d.dir > 0 ? 78 : 562;
-      d.endX = d.dir > 0 ? 562 : 78;
-      d.open = false;
-      d.hit = false;
-      d.flipped = false;
-      d.star = false;
-      d.path = [];
-      d.helper = null;
-      d.wheelHit = false;
-
-      const a0 = d.dir > 0 ? Math.PI / 2 : Math.PI / 2;
-      // 먼저 천장과 벽을 한 바퀴 돌아온 뒤 바닥을 가로지릅니다.
-      for (let i = 0; i <= 48; i++) {
-        d.path.push(rail(a0 + i / 48 * TAU * d.dir));
-      }
-      d.path.push({ x: d.startX, y: GROUND - 10 });
-      d.path.push({ x: d.endX, y: GROUND - 10 });
-      bikePose(b, d, a0);
-      go('roadTell', 62);
-      sfx('rev');
-      if (d.round % 2 === 0) say('야!! 내 거야! 내놔!', 86);
-      else say('앙코르! 앙코르!', 86, '#ffd77d');
-    }
-
-    function summon(d) {
-      if (G.cx.light !== 'boss' || d.helper) return;
-      d.helper = add({
-        k: 'helperBike', x: d.endX, y: GROUND - 19,
-        dir: -d.dir, mode: 'tell', hit: false, age: 0,
-        rot: 0, sx: d.endX, sy: GROUND - 19,
-      }, 218);
-      sfx('horn');
-    }
-
-    function overturn(b, d, helper) {
-      if (d.flipped) return;
-      d.flipped = true;
-      d.star = false;
-      d.open = true;
-      d.round++;
-      d.cracks = Math.min(5, d.cracks + 1);
-      d.fallX = clamp(b.x, 55, 585);
-      d.fallY = b.y;
-      if (d.helper) d.helper.dead = true;
-      d.helper = null;
-      d.path = [];
-      d.bike = null;
-      b.forcePose = 'fall';
-      sfx('clang');
-      sfx('crack');
-      smack(helper ? 0.21 : 0.25);
-      go('bikeFlip', 38);
-    }
-
-    function helperStep(b, d) {
-      const o = d.helper;
-      if (!o || o.dead) return;
-      o.age++;
-      if (o.mode === 'tell') {
-        o.rot = Math.sin(o.age * 0.3) * 0.06;
-        if (o.age >= 52) {
-          o.mode = 'drive';
-          o.age = 0;
-          sfx('horn');
-        }
-        return;
-      }
-      if (o.mode === 'drive') {
-        o.x += o.dir * 4.5;
-        o.rot = 0;
-        if (struck(o, box(o.x, o.y - 8, 63, 49))) {
-          o.mode = 'return';
-          o.age = 0;
-          o.sx = o.x;
-          o.sy = o.y;
-          o.life = o.t + 50;
-          sfx('clang');
-          stop(4);
+    // ---------- 외줄 결투 ----------
+    const rope = {
+      enter(b, d) {
+        const m = M(), p = G.player;
+        m.hidden = true;
+        m.rope = true;
+        m.netCut = true;
+        p.hidden = true;
+        p.x = RAG_X;
+        Object.assign(d, {
+          y: ROPE_Y, ragX: RAG_X, bossX: BOSS_X, th: 0.06, w: 0, bth: -0.04, bw: 0, ext: 0,
+          charge: 0, swing: 0, power: 0, stomp: 0, prevJump: true, arm: 0, next: 170,
+          stagger: 0, wind: 0, fall: null,  // 2026-12-14 사용자 "너무 어려워"로 완화
+        });
+        say('줄 위에선 먼저 떨어지는 쪽이 광대야!', 110);
+      },
+      step(b, d, input) {
+        const m = M(), p = G.player, mouse = m.mouse;
+        p.x = RAG_X;
+        p.y = ROPE_Y;
+        p.vx = p.vy = 0;
+        p.facing = 1;
+        p.hidden = true;
+        b.x = BOSS_X;
+        b.y = ROPE_Y;
+        const jump = edgeOf(input, d, 'jump', 'prevJump');
+        if (d.fall) {
+          d.fall.t++;
+          if (d.fall.t >= 80) {
+            if (d.fall.who === 'rag') { d.th = 0; d.w = 0; } else { d.bth = 0; d.bw = 0; d.stagger = 0; d.arm = 0; d.next = 130; }
+            d.fall = null;
+          }
+          if (b.hp <= floorHp(b) && !d.fall) advance();
           return;
         }
-        danger(o, box(o.x, o.y - 5, 54, 36), 12, o.x);
-        if (o.x < 30 || o.x > 610 || o.hit) o.dead = true;
-        return;
-      }
-      if (o.mode === 'return') {
-        const q = clamp(o.age / 27, 0, 1);
-        o.x = lerp(o.sx, b.x, q);
-        o.y = lerp(o.sy, b.y - b.h / 2, q) - Math.sin(q * Math.PI) * 65;
-        o.rot += 0.36;
-        if (q >= 1) overturn(b, d, true);
-      }
+        hint('마우스를 멀리 = 장대를 뻗어 안정 · 눌렀다 놓으면 휘두르기 · 스페이스: 줄 쿵 밟기');
+        const gathering = (mouse.down || !!input.attack) && d.stomp === 0 && d.swing === 0;
+        const reach = gathering ? 0 : clamp(Math.abs(mouse.x - RAG_X) / 150, 0, 1);
+        d.ext += (reach - d.ext) * 0.16;
+        if (m.t % 50 === 0) d.wind = (rng() - 0.5) * 0.0008;
+        const keys = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        const lean = (gathering ? 0 : clamp((mouse.x - RAG_X) / 160, -1, 1) * 0.0006 * d.ext) + keys * 0.0012;
+        // 장대를 뻗으면 저절로 바로 섭니다.
+        let accel = Math.sin(d.th) * 0.0009 * (1.5 - d.ext) - d.th * 0.0022 * d.ext + d.wind * (1.5 - d.ext) + lean;
+        if (gathering) {
+          accel = d.wind - d.th * 0.0004 + Math.sin(m.t * 0.23) * 0.0007;   // 모으는 중엔 흔들리되 넘어지진 않게
+          if (d.charge === 0) sfx('creak', 1);
+          d.charge = Math.min(60, d.charge + 1);
+        }
+        d.w = (d.w + accel) * (0.984 - d.ext * 0.032);
+        d.th += d.w;
+
+        if (!gathering) {
+          if (d.charge >= 10 && d.swing === 0 && d.stomp === 0) { d.swing = 20; d.power = d.charge; sfx('swish'); }
+          d.charge = 0;
+        }
+        if (d.swing > 0) {
+          d.swing--;
+          if (d.swing === 10) {
+            if (d.stagger > 0) {
+              sfx('crack');
+              burst(BOSS_X, ROPE_Y - 34, 86);
+              quake(14);
+              stop(7);
+              smack(0.1 + d.power * 0.001);
+              d.stagger = Math.max(1, d.stagger - 30);
+              bubble(BOSS_X, ROPE_Y - 96, '아야야!', 50);
+            } else {
+              sfx('bonk');
+              burst(BOSS_X - 30, ROPE_Y - 34, 40);
+              smack(d.arm > 0 ? 0.075 : 0.05);
+              d.bw += d.arm > 0 ? 0.022 : 0.01;
+            }
+            d.w += 0.004;
+          }
+        }
+
+        // 쿵 밟기: 착지하는 순간 줄이 출렁입니다.
+        if (jump && d.stomp === 0 && !gathering && d.swing === 0) { d.stomp = 26; sfx('hop'); }
+        if (d.stomp > 0) {
+          d.stomp--;
+          p.y = ROPE_Y - Math.sin((26 - d.stomp) / 26 * Math.PI) * 30;
+          if (d.stomp === 0) {
+            sfx('thump');
+            sfx('twang');
+            quake(9);
+            if (d.arm > 0 && d.stagger === 0) {
+              d.arm = 0;
+              d.stagger = 150;
+              d.bw += (d.bth < 0 ? -1 : 1) * 0.04;
+              sfx('wobble');
+              say('흔들지 마! 흔들지 말랬지!', 90);
+            } else {
+              d.w += (rng() - 0.5) * 0.018;
+              d.bw += (rng() - 0.5) * 0.02;
+            }
+          }
+        }
+
+        // 추랑이의 균형과 공격
+        if (d.stagger > 0) {
+          d.stagger--;
+          d.bw = (d.bw + Math.sin(d.bth) * 0.0012 - d.bth * 0.0012) * 0.962;
+        } else {
+          d.bw = (d.bw - d.bth * 0.0065 + (rng() - 0.5) * 0.0022) * 0.93;
+          if (d.arm === 0) {
+            if (--d.next <= 0) {
+              d.arm = 80;
+              bubble(BOSS_X, ROPE_Y - 96, '받아라~!', 60);
+              sfx('gather');
+            }
+          } else {
+            d.arm--;
+            d.bw += Math.sin(m.t * 0.3) * 0.0022;
+            if (d.arm === 0) {
+              sfx('swish');
+              if (d.ext > 0.6 && !gathering) {
+                d.w += (rng() < 0.5 ? -1 : 1) * 0.008;
+                bubble(RAG_X, ROPE_Y - 90, '버텼다!', 40, '#aef7e6');
+              } else {
+                d.w += (rng() < 0.5 ? -1 : 1) * 0.026;
+                sfx('punch');
+                hurt(7, BOSS_X);
+              }
+              d.next = 180 + Math.floor(rng() * 70);
+            }
+          }
+        }
+        d.bth += d.bw;
+
+        if (Math.abs(d.th) > 1.05) {
+          d.fall = { who: 'rag', t: 0, side: Math.sign(d.th) };
+          d.charge = d.swing = d.stomp = 0;
+          sfx('fall');
+          hurt(10, BOSS_X);
+          say('하하! 광대가 매달렸네~', 80);
+        } else if (Math.abs(d.bth) > 1.05) {
+          d.fall = { who: 'boss', t: 0, side: Math.sign(d.bth) };
+          sfx('fall');
+          quake(14);
+          smack(0.12);
+          say('어어어?!', 80);
+        }
+        if (!d.fall && b.hp <= floorHp(b)) advance();
+      },
+    };
+
+    // ---------- 죽음의 구체 ----------
+    // 궤도는 구의 큰 원입니다. 앞의 셋은 가로, 뒤의 셋은 세로로 돕니다.
+    const ORBITS = [-0.55, 0.05, 0.62].map((a) => ({ u: [1, 0, 0], v: [0, Math.sin(a), Math.cos(a)] }))
+      .concat([0.25, 1.3, 2.35].map((f) => ({ u: [0, 1, 0], v: [Math.cos(f), 0, Math.sin(f)] })));
+
+    function orbitPoint(o, th) {
+      const c = Math.cos(th), s = Math.sin(th);
+      return [0, 1, 2].map((i) => GLOBE.r * (o.u[i] * c + o.v[i] * s));
     }
 
-    function groundBike(b, d, x, lift) {
-      d.bike = { x, y: GROUND - 5, rot: 0, dir: d.dir, lift };
-      b.x = x;
-      b.y = GROUND - 20 - lift * 8;
-      b.rot = -d.dir * lift * 0.22;
-      b.dir = d.dir;
-      b.forcePose = 'balance';
+    // 사람이 돌린 만큼 진짜가 타는 철망이 돌아갑니다.
+    function turned(q, yaw, pitch) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const x = q[0] * cy + q[2] * sy, z = -q[0] * sy + q[2] * cy;
+      return [x, q[1] * cp + z * sp, -q[1] * sp + z * cp];
+    }
+
+    function bikePos(d, bike) {
+      let q = orbitPoint(ORBITS[bike.orbit], bike.th);
+      if (bike.real) q = turned(q, d.yaw, d.pitch);
+      return q;
     }
 
     const globe = {
       enter(b, d) {
-        Object.assign(d, { round: 0, cracks: 0, open: false });
-        road(b, d);
+        const m = M(), p = G.player;
+        m.hidden = true;
+        m.globe = true;
+        p.x = 244;
+        const real = Math.floor(rng() * 6);
+        Object.assign(d, {
+          ball: GLOBE, yaw: 0, pitch: 0, turnT: 0, last: null, crashCd: 60, left: 5, ride: null, run: null, rams: 0, ramCd: 0, prevJump: true,
+          bikes: ORBITS.map((o, i) => ({ orbit: i, th: i * TAU / 6 + 0.4, speed: (i % 2 ? -1 : 1) * (0.017 + i * 0.0012), real: i === real, alive: true, x: 0, y: 0, z: 0, ang: 0 })),
+        });
+        say('여섯 대 중에 진짜를 찾아보시지!', 110);
       },
-
-      hit(b, d) {
-        // 먼저 sim.js에서 본체가 맞아도 같은 휘두르기의 앞바퀴 판정을 남깁니다.
-        if (G.cx.state === 'wheelie' && d.star) {
-          const p = G.player, a = p.attack;
-          if (a && a.hit && a.hit.has(b) &&
-              a.t >= a.def.wind && a.t < a.def.wind + a.def.active) {
-            d.wheelHit = true;
+      step(b, d, input) {
+        const m = M(), p = G.player, mouse = m.mouse;
+        b.x = 320;
+        b.y = GROUND;
+        if (m.state === 'start') setState('spin');
+        if (m.state === 'spin') {
+          p.x = clamp(p.x, 214, 426);
+          if (mouse.down) {
+            if (d.last) {
+              const dx = mouse.x - d.last.x, dy = mouse.y - d.last.y;
+              d.yaw += dx * 0.012;
+              d.pitch += dy * 0.012;
+              if (Math.abs(dx) + Math.abs(dy) > 1.5) {
+                if (d.turnT === 0) sfx('turn');
+                d.turnT = 34;
+              }
+            }
+            d.last = { x: mouse.x, y: mouse.y };
+          } else d.last = null;
+          if (d.turnT > 0) d.turnT--;
+          if (d.crashCd > 0) d.crashCd--;
+          let real = null;
+          for (const bike of d.bikes) {
+            if (!bike.alive) continue;
+            bike.th += bike.speed;
+            const q = bikePos(d, bike), prev = { x: bike.x, y: bike.y };
+            bike.x = GLOBE.x + q[0];
+            bike.y = GLOBE.y + q[1];
+            bike.z = q[2];
+            bike.ang = Math.atan2(bike.y - prev.y, bike.x - prev.x);
+            bike.q = q;
+            if (bike.real) real = bike;
           }
-        }
-        return true;
-      },
-
-      ready(b, d) {
-        return d.round >= 3 &&
-          (G.cx.state === 'bikeDown' || G.cx.state === 'bikeRest') &&
-          elapsed() >= 25;
-      },
-
-      step(b, d) {
-        const m = G.cx, t = elapsed(), q = progress();
-        if (d.helper) helperStep(b, d);
-        if (G.state !== 'play') return;
-        if (d.flipped && m.state !== 'bikeFlip' && m.state !== 'bikeDown') return;
-
-        if (m.state === 'roadTell') {
-          bikePose(b, d, Math.PI / 2);
-          if (t === 22) summon(d);
-          if (!m.st) go('wallRide', 112);
-          return;
-        }
-
-        if (m.state === 'wallRide') {
-          const a = Math.PI / 2 + q * TAU * d.dir;
-          bikePose(b, d, a);
-          if (t % 12 === 0) sfx('engine', t / 112, (b.x - 320) / 270);
-          if (t > 8 && t < 104) {
-            dangerCircle(d, b.x, b.y - b.h / 2, 26, 12);
+          // 앞쪽을 지나는 오토바이는 라그를 칩니다.
+          for (const bike of d.bikes) {
+            if (bike.alive && bike.z > -40 && Math.abs(bike.x - p.x) < 18 && Math.abs(bike.y - (p.y - 20)) < 24) {
+              if (hurt(9, bike.x)) sfx('horn');
+            }
           }
-          if (!m.st) {
-            d.fromX = b.x;
-            d.fromY = b.y;
-            go('bikeApproach', 43);
-            sfx('skid');
+          if (real && d.turnT > 0 && d.crashCd === 0) {
+            const hit = d.bikes.find((o) => o.alive && !o.real && Math.hypot(o.q[0] - real.q[0], o.q[1] - real.q[1], o.q[2] - real.q[2]) < 30);
+            if (hit) {
+              hit.alive = false;
+              d.left--;
+              d.crashCd = 46;
+              sfx('screech');
+              sfx('crash');
+              burst(hit.x, hit.y, 74, '#ff8a3d');
+              quake(13);
+              stop(7);
+              smack(0.066);
+              bubble(hit.x, hit.y - 24, '콰광!', 40, '#ffd45e');
+            }
           }
-          return;
-        }
-
-        if (m.state === 'bikeApproach') {
-          groundBike(b, d, lerp(d.fromX, d.startX, q), q);
-          if (t === 8 && !d.helper) summon(d);
-          if (!m.st) {
-            d.hit = false;
-            d.star = true;
-            sfx('ding');
-            go('wheelie', 74);
+          if (m.t % 16 === 0) sfx('engine', d.left + 1, real ? (real.x - 320) / 200 : 0);
+          hint(m.st > 420 && d.left === 5 ? '진짜는 눈을 깜빡이는 한 대! 구체를 끌어 가짜에 부딪치게 해' : '구체를 마우스로 끌어 진짜의 길을 가짜 앞으로!');
+          if (d.left <= 0) {
+            d.drop = real ? { x: real.x, y: real.y } : { x: 320, y: 170 };
+            m.hint = null;
+            sfx('screech');
+            setState('drop');
           }
-          return;
-        }
-
-        if (m.state === 'wheelie') {
-          const x = lerp(d.startX, d.endX, q);
-          groundBike(b, d, x, 1);
-          if (t % 13 === 0) sfx('engine', 1, (x - 320) / 270);
-          const wheel = box(x + d.dir * 22, GROUND - 40, 55, 57);
-          if (d.wheelHit || struck(d.bikeKey || (d.bikeKey = {}), wheel)) {
-            overturn(b, d, false);
-            return;
+        } else if (m.state === 'drop') {
+          const t = m.st, q = clamp(t / 40, 0, 1);
+          p.x = clamp(p.x, 214, 426);
+          d.bikeAt = { x: lerp(d.drop.x, 300, q), y: lerp(d.drop.y, GROUND - 14, q * q) };
+          if (t === 40) {
+            sfx('crash');
+            quake(15);
+            d.run = { x: 390, y: 0, vy: 0, vx: 1.6 };
+            say('내 오토바이! 그거 할부 안 끝났어!', 100);
           }
-          if (t >= 6) danger(d, box(x, GROUND - 28, 56, 48), 16, x);
-          if (!m.st) {
-            d.star = false;
-            d.round++;
-            d.open = true;
-            d.path = [];
-            d.bike = null;
-            b.rot = 0;
-            b.y = GROUND;
-            b.forcePose = 'bow';
-            sfx('skid');
-            go('bikeRest', 52);
+          if (t >= 70) {
+            d.ride = { x: 250, vx: 0, dir: 1 };
+            sfx('horn');
+            setState('ride');
           }
-          return;
-        }
-
-        if (m.state === 'bikeFlip') {
-          b.x = d.fallX;
-          b.y = lerp(d.fallY, GROUND, q) - Math.sin(q * Math.PI) * 60;
-          b.rot = q * TAU;
-          b.forcePose = 'fall';
-          if (!m.st) {
-            b.rot = 0;
-            b.y = GROUND;
-            b.forcePose = 'down';
-            quake(9);
-            sfx('thud');
-            go('bikeDown', 118);
+        } else if (m.state === 'ride') {
+          const ride = d.ride, run = d.run;
+          hint('A · D (← →)로 오토바이를 몰아 힘껏 들이받아!');
+          ride.vx = clamp((ride.vx + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * 0.27) * 0.975, -6.5, 6.5);
+          ride.x += ride.vx;
+          if (ride.x < 204 || ride.x > 436) {
+            ride.x = clamp(ride.x, 204, 436);
+            if (Math.abs(ride.vx) > 2) { sfx('bonk'); quake(6); }
+            ride.vx *= -0.55;
           }
-          return;
-        }
-
-        if (m.state === 'bikeDown' || m.state === 'bikeRest') {
-          b.y = GROUND;
-          b.rot = 0;
-          b.forcePose = m.st > 28 ? 'down' : 'hurt';
-          if (!m.st && (b.hp > floorHp(b) || d.round < 3)) {
-            if (d.helper) d.helper.dead = true;
-            d.bikeKey = {};
-            road(b, d);
+          if (Math.abs(ride.vx) > 0.3) ride.dir = Math.sign(ride.vx);
+          if (m.t % 12 === 0 && Math.abs(ride.vx) > 1) sfx('engine', 1, (ride.x - 320) / 200);
+          // 도망치는 추랑이: 벽에 몰리면 뛰어넘습니다.
+          if (d.ramCd > 0) d.ramCd--;
+          const gap = run.x - ride.x;
+          if (run.y === 0 && d.ramCd === 0) {
+            if (Math.abs(gap) < 96) run.vx = Math.sign(gap || 1) * 1.9;
+            if ((run.x < 222 && run.vx < 0) || (run.x > 418 && run.vx > 0)) {
+              run.vx = -run.vx;
+              if (Math.abs(gap) < 120) { run.vy = -7.2; sfx('hop'); }
+            }
           }
+          run.x = clamp(run.x + run.vx, 214, 426);
+          run.vy += 0.34;
+          run.y = Math.min(0, run.y + run.vy);
+          if (run.y === 0) run.vy = 0;
+          if (d.ramCd === 0 && Math.abs(ride.x - run.x) < 32 && Math.abs(ride.vx) > 2.8 && run.y > -26) {
+            d.rams++;
+            d.ramCd = 70;
+            run.vx = Math.sign(ride.vx) * 3.4;
+            run.vy = -6;
+            run.y = -1;
+            sfx('crash');
+            sfx('horn');
+            burst(run.x, GROUND - 26, 90);
+            quake(16);
+            stop(9);
+            smack(0.06);
+            say('으아아! 빵빵 하지 마!', 70);
+            if (d.rams >= 2) setState('done');
+          }
+          p.x = ride.x;
+          p.y = GROUND - 16;
+          p.vx = p.vy = 0;
+          p.facing = ride.dir;
+        } else if (m.state === 'done') {
+          p.x = d.ride.x;
+          p.y = GROUND - 16;
+          p.vx = p.vy = 0;
+          d.run.x = clamp(d.run.x + d.run.vx * 0.5, 214, 426);
+          d.run.vy += 0.34;
+          d.run.y = Math.min(0, d.run.y + d.run.vy);
+          if (m.st >= 50) advance();
         }
       },
     };
 
-    // ---------- 마지막 곡예 ----------
-    // 세 번의 반동. 다음 물건은 현재 라그 위치를 기준으로 한 번만 정합니다.
-    const ORDER = ['moonRing', 'swing', 'moonRing'];
+    // ---------- 마지막: 네가 단장 ----------
+    const bySlot = (d, slot) => d.barrels.find((o) => o.slot === slot);
+    const rect = (o) => ({ x: o.x - BW / 2, y: o.y - BH, w: BW, h: BH });
+    const loaded = (d) => d.barrels.filter((o) => o.bomb).length;
 
-    function nextDevice(d) {
-      const p = G.player;
-      const first = d.index === 0;
-      const dir = p.x < 320 ? 1 : -1;
-      const x = clamp(p.x + dir * (first ? 35 : 27), 75, 565);
-      const y = first ? GROUND - 92 : p.y - 159;
-      d.device = add({
-        k: ORDER[d.index], x, y, startY: y,
-        r: 24, beat: first ? 44 : 30,
-        index: d.index, dir,
-      }, first ? 92 : 77);
-      d.beat = d.device.beat;
-      d.beatFlash = 0;
-      go('climb', first ? 92 : 77);
+    function fresh(d) {
+      d.barrels = [0, 1, 2].map((slot) => ({ slot, x: SLOT[slot], y: BARREL_Y, lift: 0, bomb: false }));
+      d.drag = null;
+      d.swaps = 0;
+      d.look = 0;
+      d.uses = 0;
+      d.full = 0;
     }
 
-    function startClimb(b, d) {
-      const m = G.cx;
-      m.objs = [];
-      m.hush = true;
-      d.index = 0;
-      d.device = null;
-      d.perfect = 0;
-      d.plungeHit = false;
-      d.hit = false;
-      d.open = false;
-      d.star = false;
-      d.meteorX = clamp(G.player.x, 90, 550);
-      d.meteorY = 40;   // 유성은 처음부터 화면 위쪽에 보입니다.
-      b.x = d.meteorX;
-      b.y = d.meteorY;
-      b.forcePose = 'roll';
-      b.rot = 0;
-      m.hidden = false;
-      nextDevice(d);
-    }
-
-    function rebound(b, d, o) {
-      const p = G.player;
-      const perfect = Math.abs(o.t - o.beat) <= 6;
-      o.dead = true;
-      d.device = null;
-      d.index++;
-      if (perfect) d.perfect++;
-      p.attack = null;
-      p.attackBuf = 0;
-      p.plunge = false;
-      p.onGround = false;
-      p.vy = perfect ? -11.2 : -9.7;
-      p.vx *= 0.3;
-      p.padT = 36;
-      p.jumps = 0;
-      p.dashCd = 0;
-      p.invuln = Math.max(p.invuln, 12);
-      sfx('chime', d.index - 1);
-      burst(o.x, o.y, perfect ? 66 : 42, perfect ? '#fff9ce' : '#ffe083');
-      stop(3);
-      if (d.index < ORDER.length) {
-        nextDevice(d);
-        return;
+    function choose(b, d) {
+      const m = M(), empty = d.barrels.filter((o) => !o.bomb);
+      m.hint = null;
+      d.look = 0;
+      d.drag = null;
+      for (const o of d.barrels) o.x = SLOT[o.slot];
+      if (empty.length) {
+        d.pick = d.barrels.indexOf(empty[Math.floor(rng() * empty.length)]);
+        setState('caught');
+      } else {
+        d.pick = Math.floor(rng() * 3);
+        transition('ending');
       }
-
-      d.launchY = p.y;
-      d.meteorX = clamp(p.x, 50, 590);
-      d.meteorY = p.y - 245;
-      b.x = d.meteorX;
-      b.y = d.meteorY;
-      d.star = false;
-      go('meet', 22);
-    }
-
-    function miss(b, d) {
-      const m = G.cx, p = G.player;
-      if (d.device) d.device.dead = true;
-      d.device = null;
-      d.star = false;
-      d.hit = false;
-      d.open = false;
-      d.meteorX = clamp(p.x, 44, 596);
-      d.meteorY = Math.min(p.y - 155, -m.camY + 25);
-      b.x = d.meteorX;
-      b.y = d.meteorY;
-      b.forcePose = 'roll';
-      b.rot = 0;
-      go('meteorTell', 55);
-    }
-
-    function ending(b, d, fromSky) {
-      const m = G.cx, p = G.player;
-      const bx = b.x, by = b.y, px = p.x, py = p.y, cam = m.camY;
-      const landX = clamp(bx, 195, 445);
-      const ragX = landX < 320 ? landX + 105 : landX - 105;
-      d.star = false;
-      d.device = null;
-      d.fromSky = fromSky;
-      d.landX = landX;
-      d.ragX = ragX;
-      m.hush = true;
-      m.hidden = false;
-      light('rag', true);
-      p.vx = p.vy = 0;
-      b.rot = 0;
-      b.forcePose = 'hurt';
-      G.fx = [];
-      sfx('silence');
-      cine('ending', 464, (f, t) => {
-        if (t <= 38) {
-          // 완전히 멈춘 한 컷.
-          p.x = px;
-          p.y = py;
-          f.x = bx;
-          f.y = by;
-          m.camY = cam;
-          return;
-        }
-
-        if (t === 39) {
-          sfx('finalBoom');
-          quake(23);
-          burst(bx, by - 25, 150, '#fff2b2');
-        }
-        if (t <= 95) {
-          const q = (t - 38) / 57;
-          f.x = lerp(bx, landX, q);
-          f.y = lerp(by, GROUND, q * q);
-          f.rot = q * TAU * 2;
-          f.forcePose = 'fall';
-          p.x = lerp(px, ragX, q);
-          p.y = lerp(py, GROUND, q * q) - Math.sin(q * Math.PI) * 35;
-          m.camY = cam * (1 - q * q);
-          if (t === 46) say('어… 조명… 어디 갔어…', 97);
-        }
-        if (t === 95) {
-          f.y = GROUND;
-          f.x = landX;
-          f.rot = 0;
-          f.dir = 1;
-          f.forcePose = 'down';
-          resetPlayer(p, ragX);
-          p.facing = Math.sign(landX - ragX);
-          m.camY = 0;
-          quake(20);
-          sfx('thud');
-          burst(landX, GROUND - 10, 110, '#ffcb80');
-        }
-        if (t === 155) say('박수… 더… 쳐 줘…', 104);
-        if (t === 218) sfx('breath');
-        if (t === 249) sfx('cricket');
-        if (t === 285) sfx('click');
-        if (t === 302) {
-          m.hidden = true;
-          resetPlayer(p, 320);
-        }
-        if (t === 328) sfx('click');
-        if (t === 369) sfx('hat');
-        if (t === 395) {
-          sfx('stamp');
-          quake(11);
-        }
-      }, finishBoss);
     }
 
     const final = {
       enter(b, d) {
-        const m = G.cx;
-        Object.assign(d, {
-          index: 0, perfect: 0, attempts: 0,
-          finishHits: 0, lastPogo: -100, lastSkill: -100,
-          star: false, open: false, plungeHit: false,
-        });
-        m.hush = true;
-        light('boss', true);
-        b.x = 430;
-        b.y = GROUND;
-        b.forcePose = 'cheer';
-        say('아무도 성공 못 한 마지막 곡예다. 이거 맞고 살아남으면 인정해 줄게!', 176);
-        go('moonShow', 180);
+        const m = M(), p = G.player;
+        p.x = 110;
+        p.facing = 1;
+        b.x = 520;
+        b.forcePose = 'clap';
+        fresh(d);
+        Object.assign(d, { slots: SLOT, y: BARREL_Y, w: BW, h: BH, fwBtn: FW_BTN, pickBtn: PICK_BTN, hat: 0, pick: -1, stage: {} });
+        sfx('whoosh');
       },
-
-      hit(b, d) {
-        const s = G.cx.state;
-        return s === 'star' || s === 'meteorRest';
-      },
-
       step(b, d) {
-        const m = G.cx, p = G.player, t = elapsed(), q = progress();
-        const target = Math.max(0, 212 - p.y);
-        m.camY += (target - m.camY) * 0.18;
-        if (d.beatFlash > 0) d.beatFlash--;
-
-        if (m.state === 'moonShow') {
-          if (t > 100) {
-            const k = (t - 100) / 80;
-            b.y = GROUND - 440 * k * k;
-            b.rot = k * TAU;
-            b.forcePose = 'roll';
-          }
-          if (!m.st) startClimb(b, d);
+        const m = M(), p = G.player, mouse = m.mouse, t = m.st;
+        p.x = 110;
+        p.y = GROUND;
+        p.vx = p.vy = 0;
+        b.x = 520;
+        b.y = GROUND;
+        if (m.state === 'start') {
+          d.hat = clamp(t / 46, 0, 1);
+          if (t === 46) { sfx('hat'); sfx('cheer', 3); }
+          if (t === 56) say('그, 그래! 마지막 승부다. 네가 섞어.', 80);
+          if (t === 140) say('내가 빈 통을 고르면 내가 사는 거야!', 100);
+          if (t >= 150) setState('play');
           return;
         }
-
-        if (m.state === 'climb') {
-          const o = d.device;
-          if (!o || o.dead || !m.st) {
-            miss(b, d);
-            return;
+        d.hat = 1;
+        if (m.state === 'caught') {
+          const o = d.barrels[d.pick];
+          if (t === 1) { say('내가 다 봤지롱! 여기가 빈 통!', 90); b.forcePose = 'cheer'; }
+          if (t > 40) o.lift = Math.min(58, (t - 40) * 5);
+          if (t === 70) {
+            sfx('punch');
+            sfx('giggle');
+            hurt(22, b.x);
+            m.marks.push({ x: 140 + rng() * 360, y: 100 + rng() * 130, t: 600, rot: rng() - 0.5 });
+            quake(10);
           }
-          o.y = o.startY + o.t * (o.index === 0 ? 0.92 : 1.05);
-          if (o.t === o.beat) {
-            sfx('drum', d.index);
-            d.beatFlash = 10;
-          }
-          d.beat = o.beat - o.t;
-          b.x = d.meteorX;
-          b.y = Math.min(p.y - 125, b.y + 1.2);
-          b.rot += 0.12;
-          d.meteorY = b.y;
-          const rect = box(o.x, o.y, o.k === 'swing' ? 78 : 58, 56);
-          if (struck(o, rect)) {
-            if (o.t < o.beat - 6) sfx('drum', d.index);
-            rebound(b, d, o);
+          if (t >= 140) {
+            fresh(d);
+            b.forcePose = 'clap';
+            say('처음부터 다시! 이번에도 볼 거야~', 90);
+            setState('play');
           }
           return;
         }
 
-        if (m.state === 'meet') {
-          b.x = d.meteorX;
-          b.y = lerp(d.launchY - 245, d.launchY + 4, q);
-          b.rot += 0.24;
-          d.meteorY = b.y;
-          if (!m.st) {
-            d.star = true;
-            d.plungeHit = false;
-            sfx('ding');
-            go('star', 43);
-          }
-          return;
+        const count = loaded(d);
+        if (d.look > 0) {
+          d.look--;
+          b.forcePose = 'tell';
+          b.dir = 1;   // 불꽃 쪽(오른쪽 끝)을 봅니다.
+          if (d.look === 0) { b.forcePose = 'clap'; b.dir = -1; bubble(b.x, b.y - 92, '…방금 뭐 했어?', 60); }
+        } else {
+          b.forcePose = 'clap';
+          b.dir = -1;
         }
 
-        if (m.state === 'star') {
-          b.x = d.meteorX;
-          b.y = d.launchY + 4 + t * 0.5;
-          b.rot += 0.05;
-          d.meteorY = b.y;
-          // 엔진이 먼저 밟기를 처리한 경우와 별의 윗부분을 찍은 경우.
-          const dx = Math.abs(p.x - b.x);
-          const top = b.y - b.h;
-          const direct = p.plunge && !p.onGround && p.vy > 0 &&
-            dx <= b.w / 2 + 13 && p.y >= top - 25 && p.y <= top + 16;
-          if (d.plungeHit || direct) {
-            ending(b, d, true);
-            return;
-          }
-          if (!m.st) miss(b, d);
-          return;
+        if (mouse.click && inRect(mouse, FW_BTN) && d.look === 0) {
+          d.uses++;
+          d.look = Math.max(110, 200 - d.uses * 24);
+          sfx('click');
+          sfx('firework', 0, 0.8);
+          bubble(p.x, p.y - 76, '저기 봐!', 60, '#aef7e6');
+          say('어? 어디, 어디?', 60);
+        } else if (mouse.click && inRect(mouse, PICK_BTN)) {
+          if (!count) bubble(b.x, b.y - 92, '아직 아무것도 안 넣었잖아!', 70);
+          else { sfx('click'); choose(b, d); return; }
+        } else if (mouse.click && !d.drag) {
+          const o = d.barrels.find((x) => inRect(mouse, rect(x)));
+          if (o) d.drag = { i: d.barrels.indexOf(o), x0: mouse.x, moved: false };
         }
 
-        if (m.state === 'meteorTell') {
-          b.x = d.meteorX;
-          b.y = d.meteorY;
-          b.rot += 0.12;
-          if (t === 10 || t === 30) sfx('drum', 0);
-          if (!m.st) {
-            d.dropY = b.y;
-            go('meteorFall', Math.max(34, Math.ceil((GROUND - b.y) / 10)));
+        if (d.drag) {
+          const o = d.barrels[d.drag.i];
+          if (mouse.down) {
+            if (Math.abs(mouse.x - d.drag.x0) > 16) d.drag.moved = true;
+            if (d.drag.moved) {
+              o.x = clamp(mouse.x, SLOT[0], SLOT[2]);
+              // 다른 자리에 닿으면 그 통과 자리를 맞바꿉니다.
+              const near = SLOT.findIndex((x) => Math.abs(o.x - x) < 24);
+              if (near >= 0 && near !== o.slot) {
+                const other = bySlot(d, near);
+                other.slot = o.slot;
+                o.slot = near;
+                d.swaps++;
+                sfx('drag', 0, (SLOT[near] - 320) / 320);
+              }
+            }
+          } else {
+            if (!d.drag.moved && !o.bomb) {
+              if (count === 0 || d.look > 0) {
+                o.bomb = true;
+                o.drop = 14;
+                sfx('click');
+                sfx('clunk');
+              } else {
+                bubble(b.x, b.y - 92, '다 보고 있거든?!', 60);
+                sfx('what');
+              }
+            }
+            o.x = SLOT[o.slot];
+            d.drag = null;
           }
-          return;
+        }
+        for (const o of d.barrels) {
+          if (d.drag && d.barrels[d.drag.i] === o && d.drag.moved) continue;
+          o.x += (SLOT[o.slot] - o.x) * 0.35;
+          if (o.drop > 0) o.drop--;
         }
 
-        if (m.state === 'meteorFall') {
-          b.y = lerp(d.dropY, GROUND, q * q);
-          b.x = d.meteorX;
-          b.rot += 0.33;
-          dangerCircle(d, b.x, b.y - 30, 33, 18);
-          if (!m.st) {
-            b.y = GROUND;
-            b.rot = 0;
-            b.forcePose = 'down';
-            d.open = true;
-            d.attempts++;
-            d.finishHits = 0;   // 이번에 떨어진 유성을 친 것만 셉니다
-            sfx('crash');
-            burst(b.x, GROUND - 8, 85, '#ff9354');
-            quake(11);
-            go('meteorRest', 155);
-          }
-          return;
-        }
+        const n = loaded(d);
+        if (n === 3 && d.look === 0 && !d.drag) {
+          if (++d.full >= 110) { choose(b, d); return; }
+        } else d.full = 0;
+        hint(n === 0 ? '통 하나를 클릭해 폭탄 넣기' :
+          n === 3 ? '다 넣었다! [골라!] 단추를 눌러' :
+            d.look > 0 ? '지금! 남은 통을 클릭해 폭탄 넣기' : '통을 끌어 섞고, [불꽃놀이] 단추로 시선을 돌려');
+      },
 
-        if (m.state === 'meteorRest') {
-          b.y = GROUND;
-          b.rot = 0;
+      // 끝 장면: 추랑이가 고른 통에서 도화선이 올라옵니다.
+      ending(b, d, t) {
+        const m = M(), p = G.player;
+        p.x = 110;
+        p.y = GROUND;
+        p.vx = p.vy = 0;
+        const stage = d.stage, chosen = d.barrels[d.pick];
+        if (t < 330) { b.x = lerp(b.x, 490, 0.1); b.y = GROUND; }
+        if (t === 1) { b.forcePose = 'cheer'; b.dir = -1; say('내가 다 봤지롱! 여기가 빈 통!', 95); sfx('fanfare'); }
+        if (t >= 80 && t < 330) chosen.lift = Math.min(58, (t - 80) * 5);
+        if (t === 96) { stage.fuse = true; sfx('fuse'); }
+        if (t === 130) { b.forcePose = 'hurt'; bubble(b.x, b.y - 92, '?!', 40); }
+        const others = d.barrels.filter((o) => o !== chosen);
+        others.forEach((o, i) => {
+          if (t >= 150 + i * 28 && t < 330) o.lift = Math.min(58, (t - 150 - i * 28) * 6);
+          if (t === 150 + i * 28) { sfx('pop'); sfx('fuse'); }
+        });
+        if (t === 205) { say('전부…? 이건 사기잖아…!', 80); b.forcePose = 'fall'; }
+        if (t === 290) { say('관객 여러분, 이건 연출이 아니—', 60); sfx('murmur'); }
+        if (t === 312) m.hush = true;
+        if (t === 350) {
+          m.line = null;
+          stage.boom = t;
+          sfx('finalBoom');
+          quake(34);
           b.forcePose = 'down';
-          // 링과 별을 건너뛰지 못하게, 세 번 떨어진 뒤부터 평타로 끝낼 수 있습니다.
-          if (d.finishHits >= 4 && d.attempts >= 3) {
-            ending(b, d, false);
-            return;
-          }
-          if (!m.st) {
-            d.open = false;
-            b.forcePose = 'cheer';
-            go('moonRetry', 70);
-          }
-          return;
+          burst(320, 250, 260, '#ffb14a');
         }
-
-        if (m.state === 'moonRetry') {
-          b.y = GROUND - 440 * q * q;
-          b.rot = q * TAU;
-          if (!m.st) startClimb(b, d);
-        }
+        if (t === 352) { stage.charred = true; m.hidden = true; b.x = 420; b.y = GROUND; b.rot = 0; }
+        if (t === 452) sfx('breath');
+        if (t === 480) say('박수… 더…', 80);
+        if (t === 566) sfx('roar');
+        if (t === 600) { sfx('cricket'); }
+        if (t >= 640) stage.hatQ = clamp((t - 640) / 34, 0, 1);
+        if (t === 674) { sfx('thud'); sfx('hat'); }
+        if (t === 720) { stage.stamp = t; sfx('stamp'); quake(12); }
+        if (t >= 830) { m.cine = null; finishBoss(b); }
       },
     };
 
-    return { globe, final };
+    return { rope, globe, final };
   }
 
-  Object.assign(make, { rail, CX, CY, RX, RY });
-  if (typeof module !== 'undefined') module.exports = make;
-  else root.CIRCUS_P2 = make;
+  if (typeof module !== 'undefined') module.exports = acts;
+  else root.CIRCUS_P2 = acts;
 })(this);
