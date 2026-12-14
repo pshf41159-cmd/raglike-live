@@ -5,6 +5,7 @@ const D = typeof module !== 'undefined' ? require('./data.js') : root.DATA;
 const GAMBLER = typeof module !== 'undefined' ? require('./gambler.js') : root.GAMBLER;
 const GAMER = typeof module !== 'undefined' ? require('./gamer.js') : root.GAMER;
 const CIRCUS = typeof module !== 'undefined' ? require('./circus.js') : root.CIRCUS;
+const SPONSOR_BOSS = typeof module !== 'undefined' ? require('./sponsor.js') : root.SPONSOR_BOSS;
 const SKILLS = typeof module !== 'undefined' ? require('./skills.js') : root.SKILLS;
 // 막이 있는 보스: 2페이즈 전환을 자기 규칙 안에서 처리합니다.
 const MAGICIAN = typeof module !== 'undefined' ? require('./magician.js') : root.MAGICIAN;
@@ -29,7 +30,7 @@ const ROOM_MODS = [
   { id: 'cheer', name: '응원 폭주', desc: '생명 +20, 시청자 +60', color: '#8be8a8' },
   { id: 'trolls', name: '악플 소나기', desc: '클리어 시청자 +40', color: '#ff8b9f' },
 ];
-const NO_INPUT = { left: false, right: false, down: false, jump: false, attack: false, skill: false, skill2: false, swap: false, dash: false };
+const NO_INPUT = { left: false, right: false, down: false, jump: false, attack: false, skill: false, skill2: false, swap: false, dash: false, keyf: false };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -174,10 +175,9 @@ function createGame(rng = Math.random) {
   }
 
   function enterRoom() {
-    if (G.mg) G.mg.cleanup();
     const p = G.player;
     G.layout = isBossRoom() ? BOSS_LAYOUT : pick(LAYOUTS);
-    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, bd: null });
+    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, sp: null, mg: null, sx: null, wx: null, bd: null });
     Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 40, combo: 0 });
     p.shieldUp = has('shield');
     G.state = 'play';
@@ -299,16 +299,18 @@ function createGame(rng = Math.random) {
     G.fx.push({ type: 'banner', text: '방송 사고: ' + m.name + '! ' + m.desc, t: 120, life: 120, color: m.color });
   }
 
+  // BOSSES.sponsor.show: 방송 화면 조작형 새 후원 보스. 끄면 예전 규칙(시험에서 사용).
+  const showKind = (kind) => kind === 'sponsor' && !!BOSSES.sponsor.show;
   function summonBoss(key) {
-    if (key === 'sponsor') startSponsorScene();
+    if (showKind(key)) spawnBoss(key, G.layout.width - 150);   // 새 후원 보스는 개막 장면에서 대사를 합니다
+    else if (key === 'sponsor') startSponsorScene();
     else { spawnBoss(key, G.layout.width - 150); say(TALK[key]); }
   }
   // 한 조의 다음 보스: 보상 화면 없이 같은 방을 비우고 바로 이어 싸웁니다.
   function handOff(gone) {
-    if (G.mg) G.mg.cleanup();
     const p = G.player, key = G.bossQueue.shift();
     G.layout = BOSS_LAYOUT;
-    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, gm: null, gx: null, cx: null, mg: null, sx: null, wx: null, bd: null, wet: 0, voted: false });
+    Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, gm: null, gx: null, cx: null, sp: null, mg: null, sx: null, wx: null, bd: null, wet: 0, voted: false });
     Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 90, combo: 0, hidden: false });
     p.hp = Math.min(p.max, p.hp + 40);
     skills.clear();
@@ -436,14 +438,15 @@ function createGame(rng = Math.random) {
       G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 14, text: '막힘', t: 26, color: '#b8c4ff' });
       kb = 0;
     }
-    // 겜블러는 막마다 피해가 다르게 먹힙니다(회피·칩 적립·법칙 도박).
+    // 겜블러: 도박에서 이긴 만큼, 그리고 빈틈에만 들어갑니다.
     if (f.kind === 'gambler') { dmg = gambler.takeHit(f, dmg); if (dmg <= 0) return dmg === 0; }
     if (f.kind === 'circus') { dmg = circus.takeHit(f, dmg); if (dmg <= 0) return true; }   // 서커스: 전환·마지막 공연
+    if (showKind(f.kind)) { dmg = sponsor.takeHit(f, dmg); if (dmg <= 0) return true; }   // 후원: 방송 화면 장치
     if (f.kind === 'magician') { dmg = magician.takeHit(f, dmg); if (dmg <= 0) return true; }   // 마술사: 공연 칸·타격 도둑
     if (f.kind === 'wilds') { dmg = wilds.takeHit(f, dmg); if (dmg <= 0) return true; }   // 와일즈: 상쇄·날씨 전환·마지막 장면
     if (f.kind === 'bard') { dmg = bard.takeHit(f, dmg); if (dmg <= 0) return true; }   // 음유시인: 박자·곡 전환·마지막 마침표
     if (f.kind === 'sns') { dmg = sns.takeHit(f, dmg); if (dmg <= 0) return true; }   // SNS: 붙잡힘·생방송·마지막 장면
-    if (f.kind === 'gamer') { dmg = gamer.takeHit(f, dmg); if (dmg <= 0) return true; }   // 게이머: 일시정지·늘린 체력바·종료 버튼
+    if (f.kind === 'gamer') { dmg = gamer.takeHit(f, dmg); if (dmg <= 0) return true; }   // 게이머: 설정창·카트리지 장치
     f.hp -= dmg;
     f.flash = 8;
     G.fx.push({ type: 'num', x: f.x + (rng() - 0.5) * 16, y: f.y - f.h - 4, text: String(dmg), t: 34, color: '#fff' });
@@ -462,7 +465,7 @@ function createGame(rng = Math.random) {
     if (has('fanclub') && G.hits % 10 === 0) G.player.hp = Math.min(G.player.max, G.player.hp + 4);
     if (f.hp <= 0) {
       // 보스는 체력바가 둘: 첫 번째가 다 닳으면 가득 채우고 2페이즈 (겜블러·게이머는 자기 막 구성 안에서 처리)
-      if (f.boss && !f.p2 && !OWN_PHASES.includes(f.kind)) phase2(f); else killFoe(f);
+      if (f.boss && !f.p2 && !OWN_PHASES.includes(f.kind) && !showKind(f.kind)) phase2(f); else killFoe(f);
     }
     return true;
   }
@@ -591,7 +594,7 @@ function createGame(rng = Math.random) {
       emit('encore');
       return true;
     }
-    if (p.hp <= 0) { p.hp = 0; G.state = 'dead'; if (G.mg) G.mg.cleanup(); emit('dead'); }
+    if (p.hp <= 0) { p.hp = 0; G.state = 'dead'; emit('dead'); }
     return true;
   }
 
@@ -732,10 +735,9 @@ function createGame(rng = Math.random) {
 
   // ---------- 물리 ----------
   function physics(e, drop) {
-    const m = G.gm;   // 겜블러 법칙 도박: 중력·경계·바닥이 사라질 수 있음
-    const floaty = (m && m.lowG) || (G.mg && G.mg.float && e === G.player);   // 마술사: 물속·망토 안
+    const floaty = false;
     e.vy = Math.min(e.vy + GRAVITY * (floaty ? 0.45 : 1), MAX_FALL);
-    e.x = m && m.wrap ? (e.x + e.vx + G.layout.width) % G.layout.width : clamp(e.x + e.vx, e.w / 2, G.layout.width - e.w / 2);
+    e.x = clamp(e.x + e.vx, e.w / 2, G.layout.width - e.w / 2);
     const prevY = e.y;
     e.y += e.vy;
     e.onGround = false;
@@ -744,9 +746,8 @@ function createGame(rng = Math.random) {
         if (prevY <= py + 0.01 && e.y >= py && e.x + e.w / 2 > px && e.x - e.w / 2 < px + pw) { e.y = py; e.vy = 0; e.onGround = true; break; }
       }
     }
-    const hole = m && m.gaps && e === G.player && m.gaps.some(([a, c]) => e.x > a && e.x < c);
-    const erased = e === G.player && ((G.gx && G.gx.noFloor) || (G.mg && magician.noFloor(e.x)));   // 게이머 5막·마술사: 바닥이 지워짐
-    if (e.y >= GROUND && !hole && !erased) { e.y = GROUND; e.vy = 0; e.onGround = true; }
+    const erased = false;
+    if (e.y >= GROUND && !erased) { e.y = GROUND; e.vy = 0; e.onGround = true; }
   }
 
   // ---------- 플레이어 ----------
@@ -760,9 +761,9 @@ function createGame(rng = Math.random) {
     emit('swing', { heavy: p.attack.finished });
   }
   // 마술사의 '반으로 자르기' 동안에는 망치가 떨어져 있는 상반신에서 나갑니다.
-  const striker = () => (G.mg && G.mg.upper) || G.player;
+  const striker = () => G.player;
   function strikeBox(p, def, pad) {
-    const reach = def.reach + pad, at = (G.mg && G.mg.upper) ? Object.assign({ h: p.h }, G.mg.upper) : p;
+    const reach = def.reach + pad, at = p;
     p = at;
     return { x: p.facing > 0 ? p.x - 6 - pad : p.x + 6 + pad - reach, y: p.y - p.h - def.up - pad, w: reach, h: p.h + def.up + pad * 2 };
   }
@@ -1064,7 +1065,7 @@ function createGame(rng = Math.random) {
     const dir = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (p.dFlip > 0 ? -1 : 1);
     const spd = hammer().speed * (p.bHaste > 0 ? 1.3 : 1) * (p.dSlow > 0 ? 0.7 : 1);
     if (press.jump) p.jumpBuf = 8;
-    if (G.mg) G.mg.controls(press); if (press.attack) p.attackBuf = 14;
+    if (press.attack) p.attackBuf = 14;
 
     if (press.dash && p.dashCd === 0) {
       if (dir) p.facing = dir;
@@ -1098,7 +1099,7 @@ function createGame(rng = Math.random) {
       if (p.dash === 0) p.vx = p.facing * hammer().speed;
     } else {
       const busy = p.attack || p.cast;
-      const slip = G.wet > 0 || !!(G.gm && G.gm.ice) || !!(G.mg && G.mg.slip);
+      const slip = G.wet > 0;
       if (dir && !busy) { p.facing = dir; p.vx += clamp(dir * spd - p.vx, -(slip && p.onGround ? 0.22 : 0.7), slip && p.onGround ? 0.22 : 0.7); }
       else if (dir && busy && !p.onGround) p.vx += clamp(dir * spd - p.vx, -0.3, 0.3);
       else p.vx *= p.onGround ? (slip ? 0.97 : 0.7) : 0.92;
@@ -1113,7 +1114,7 @@ function createGame(rng = Math.random) {
       // 버튼을 일찍 떼면 낮게 뜁니다.
       if (!input.jump && p.vy < -3 && !p.plunge && p.hurtPose === 0 && !(p.padT > 0)) p.vy = -3;
       // 공중에서 ↓+공격: 망치를 아래로 내리꽂으며 떨어집니다.
-      if (p.attackBuf > 0 && input.down && !p.onGround && !p.attack && !p.cast && !p.plunge && !(G.mg && G.mg.upper)) {
+      if (p.attackBuf > 0 && input.down && !p.onGround && !p.attack && !p.cast && !p.plunge) {
         p.plunge = true; p.vy = MAX_FALL; p.attackBuf = 0;
         emit('swing', { heavy: true });
       }
@@ -1124,7 +1125,7 @@ function createGame(rng = Math.random) {
     }
 
     if (p.plunge && p.vy > -1) p.vy = MAX_FALL;
-    physics(p, p.drop > 0); if (G.mg) G.mg.sampleDive();
+    physics(p, p.drop > 0);
     // 밟아 튀기: 내리꽂다 적 머리에 닿으면 치고 다시 튀어 오릅니다(2단 점프와 대시가 돌아옴).
     if (p.plunge && !p.onGround && p.vy > 0) {
       const feet = { x: p.x - 12, y: p.y - 14, w: 24, h: 18 };
@@ -1460,6 +1461,7 @@ function createGame(rng = Math.random) {
     if (b.kind === 'gambler') { gambler.update(b); return; }
     if (b.kind === 'gamer') { gamer.update(b); return; }
     if (b.kind === 'circus') { circus.update(b); return; }
+    if (showKind(b.kind)) { sponsor.update(b); return; }
     if (b.kind === 'sns') { sns.update(b); return; }
     if (b.kind === 'wilds') { wilds.update(b); return; }
     if (b.kind === 'bard') { bard.update(b); return; }
@@ -2025,11 +2027,12 @@ function createGame(rng = Math.random) {
     // 게이머의 등장·일시정지·카트리지 교체·마무리 동안은 평소 진행을 멈춥니다.
     if (G.gx && gamer.locked()) { if (G.hitstop > 0) G.hitstop--; else gamer.lockedStep(input || NO_INPUT); return; }
     if (G.cx && circus.locked()) { if (G.hitstop > 0) G.hitstop--; else circus.lockedStep(input || NO_INPUT); return; }
-    if (G.mg && magician.locked()) { if (G.hitstop > 0) G.hitstop--; else magician.lockedStep(); return; }
-    if (G.sx && sns.locked()) { if (G.hitstop > 0) G.hitstop--; else sns.lockedStep(); return; }
-    if (G.bd) bard.pulse(input || NO_INPUT);   // 곡은 타격 정지 중에도 흘러갑니다.
-    if (G.bd && bard.locked()) { if (G.hitstop > 0) G.hitstop--; else bard.lockedStep(); return; }
-    if (G.wx && wilds.locked()) { if (G.hitstop > 0) G.hitstop--; else wilds.lockedStep(); return; }
+    if (G.gm && gambler.locked()) { if (G.hitstop > 0) G.hitstop--; else gambler.lockedStep(input || NO_INPUT); return; }
+    if (G.sp && sponsor.locked()) { if (G.hitstop > 0) G.hitstop--; else sponsor.lockedStep(input || NO_INPUT); return; }
+    if (G.mg && magician.locked()) { if (G.hitstop > 0) G.hitstop--; else magician.lockedStep(input || NO_INPUT); return; }
+    if (G.sx && sns.locked()) { if (G.hitstop > 0) G.hitstop--; else sns.lockedStep(input || NO_INPUT); return; }
+    if (G.bd && bard.locked()) { if (G.hitstop > 0) G.hitstop--; else bard.lockedStep(input || NO_INPUT); return; }
+    if (G.wx && wilds.locked()) { if (G.hitstop > 0) G.hitstop--; else wilds.lockedStep(input || NO_INPUT); return; }
     if (G.hitT > 0 && --G.hitT === 0) G.hits = 0;
     if (G.hits >= 20) clip('combo', G.hits + ' HIT 연타');
     if (--G.donateT <= 0) { G.donateT = ((has('magnet') ? 900 : 1500) + Math.floor(rng() * (has('magnet') ? 700 : 1200))) * (conceptIs('donor') ? 0.5 : 1); donate(); }
@@ -2060,12 +2063,12 @@ function createGame(rng = Math.random) {
     skills.step();
     if (G.state !== 'play') return;
     if (G.gm) gambler.tick(input || NO_INPUT);
-    if (G.gx) gamer.tick();
+    if (G.gx) gamer.tick(input || NO_INPUT);
     if (G.cx) circus.tick(input || NO_INPUT);
+    if (G.sp) sponsor.tick(input || NO_INPUT);
     if (G.mg) magician.tick(input || NO_INPUT);
     if (G.sx) sns.tick(input || NO_INPUT);
     if (G.wx) wilds.tick(input || NO_INPUT);
-    if (G.bd) bard.tick();
     if (G.state !== 'play') return;
     for (const f of G.foes.slice()) {
       const n0 = G.shots.length;
@@ -2088,9 +2091,10 @@ function createGame(rng = Math.random) {
     if (G.state === 'play') checkClear();
   }
 
-  const gambler = GAMBLER({ G, rng, shoot, wave, spawnFoe, hurtPlayer, damageFoe, emit, physics, GROUND, DASH_TIME });
-  const gamer = GAMER({ G, rng, shoot, wave, spawnFoe, hurtPlayer, damageFoe, emit, physics, updatePlayer, NO_INPUT, GROUND });
+  const gambler = GAMBLER({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
+  const gamer = GAMER({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
   const circus = CIRCUS({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
+  const sponsor = SPONSOR_BOSS({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND, talk: say });
   const magician = MAGICIAN({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
   const sns = SNS({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
   const wilds = WILDS({ G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND });
@@ -2113,7 +2117,7 @@ function createGame(rng = Math.random) {
   });
 
   Object.assign(G, {
-    skills, gambler, gamer, circus, magician, sns, wilds, bard, openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
+    skills, sponsor, gambler, gamer, circus, magician, sns, wilds, bard, openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
     debug: { bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect },
   });
   return G;

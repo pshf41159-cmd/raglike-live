@@ -56,6 +56,7 @@ function tone(freq, dur, type, vol, slide, delay) {
 // 장마다 방 세 곳이 서로 다른 곡입니다.
 const BGM_FOR_CHAPTER = [['gate', 'gate2', 'gate3'], ['locks', 'locks2', 'locks3'], ['studio', 'studio2', 'studio3'], ['roof', 'roof2', 'roof3']];
 const BOSS_SONG = { sponsor: 'sponsor', circus: 'circus', gambler: 'gambler', gamer: 'gamer', sns: 'sns1', magician: 'magician', wilds: 'hunt' };
+// 후원 추랑이: 화면 조작형 새 판의 개막 '준비 중'과 잔액 정산 때는 곡이 멎습니다.
 let bgmGain = null, bgmSong = null, bgmPlayer = null;
 function updateBgm() {
   if (G.bgmOff) return;   // 생방송 이벤트가 따로 곡을 트는 동안
@@ -68,6 +69,7 @@ function updateBgm() {
   if (G.scene) want = G.scene.step === 'look' ? 'empty' : G.scene.step === 'fly' ? (G.scene.t < 66 ? null : 'sponsor') : 'sponsor';   // 후원이 날아오는 동안은 침묵
   if (G.cx && G.cx.song && want) want = G.cx.song;   // 서커스: 2페이즈 곡
   if (G.cx && G.cx.hush) want = null;   // 서커스: 박수와 북이 멎는 순간
+  if (G.sp && G.sp.hush) want = null;
   if (G.sx && G.sx.song && want) want = G.sx.song;   // SNS: 생방송 곡
   if (G.sx && (G.sx.hush || G.sx.paused)) want = null;
   if (G.wx && G.wx.song && want) want = G.wx.song;   // 와일즈: 고기 굽기 곡·폭풍 곡
@@ -85,6 +87,11 @@ function updateBgm() {
 }
 
 const SOUNDS = {
+  gamer: (e) => { if (window.GAMER_VIEW) window.GAMER_VIEW.sound(e, G, audio, muted); },
+  gambler: (e) => { if (window.GAMBLER_VIEW) window.GAMBLER_VIEW.sound(e, G, audio, muted); },
+  sponsor: (e) => { if (window.SPONSOR_VIEW) window.SPONSOR_VIEW.sound(e, G, audio, muted); },
+  sns: (e) => { if (window.SNS_VIEW) window.SNS_VIEW.sound(e, G, audio, muted); },
+  wilds: (e) => { if (window.WILDS_VIEW) window.WILDS_VIEW.sound(e, G, audio, muted); },
   circus: (e) => { if (window.CIRCUS_VIEW && window.CIRCUS_VIEW.sound) window.CIRCUS_VIEW.sound(e, G, audio, muted); },
   magician: (e) => { if (window.MAGICIAN_VIEW) window.MAGICIAN_VIEW.sound(e, G, audio, muted); },
   bard: (e) => { if (window.BARD_VIEW) window.BARD_VIEW.sound(e, G, audio, muted); },
@@ -168,7 +175,7 @@ const SOUNDS = {
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down',
   Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'attack', KeyJ: 'attack', KeyX: 'skill', KeyC: 'skill2',
-  KeyV: 'swap', ControlLeft: 'dash', ControlRight: 'dash',
+  KeyV: 'swap', ControlLeft: 'dash', ControlRight: 'dash', KeyF: 'keyf',
 };
 const held = new Set();     // 지금 누르고 있는 키
 const tapped = new Set();   // 마지막 프레임 뒤에 한 번이라도 눌린 동작
@@ -176,7 +183,7 @@ const blocked = new Set();  // 메뉴에서 눌러, 뗄 때까지 전투에 쓰�
 const MOVES = ['left', 'right', 'down'];
 let paused = false;
 // ---------- 마우스·터치(화면 안 좌표 640×360) ----------
-const mouse = { x: 320, y: 180, down: false };
+const mouse = { x: 320, y: 180, down: false, wheel: 0 };
 function mouseAt(e) {
   const r = cv.getBoundingClientRect();
   mouse.x = (e.clientX - r.left) / r.width * W;
@@ -184,6 +191,7 @@ function mouseAt(e) {
 }
 cv.style.touchAction = 'none';
 cv.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) { mouseAt(e); mouse.right = true; return; }   // 와일즈: 누르는 동안 집중 모드
   if (e.button > 0) return;
   mouseAt(e);
   mouse.down = true;
@@ -191,15 +199,29 @@ cv.addEventListener('pointerdown', (e) => {
   if (G.state === 'play' && !paused) tapped.add('click');
 });
 cv.addEventListener('pointermove', mouseAt);
-const mouseUp = () => { mouse.down = false; };
+cv.addEventListener('wheel', (e) => {
+  if (G.state !== 'play' || !G.sp) return;
+  e.preventDefault();
+  mouse.wheel += Math.sign(e.deltaY);
+}, { passive: false });
+const mouseUp = (e) => { if (e && e.button === 2) mouse.right = false; else { mouse.down = false; if (!e || e.type !== 'pointerup') mouse.right = false; } };
+cv.addEventListener('contextmenu', (e) => { if (G.wx) e.preventDefault(); });
+// 왼쪽을 누른 채 오른쪽을 눌러도 알아채도록 단추 상태를 함께 봅니다.
+cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') mouse.right = !!(e.buttons & 2); });
+cv.addEventListener('mousedown', (e) => { if (e.button === 2) mouse.right = true; });
+cv.addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; });
 cv.addEventListener('pointerup', mouseUp);
 cv.addEventListener('pointercancel', mouseUp);
 window.addEventListener('blur', mouseUp);
 function readInput() {
   const input = Object.assign({}, window.SIM.NO_INPUT);
-  input.mouse = { x: mouse.x, y: mouse.y, down: mouse.down, click: tapped.has('click') };
+  input.mouse = { x: mouse.x, y: mouse.y, down: mouse.down, click: tapped.has('click'), wheel: mouse.wheel, right: !!mouse.right };
+  mouse.wheel = 0;
+  if (window.SPONSOR_VIEW) input.typing = window.SPONSOR_VIEW.chatBox(G, cv);
+  if (window.SNS_VIEW) input.typing = window.SNS_VIEW.chatBox(G, cv) || input.typing;
   if (window.CIRCUS_VIEW && window.CIRCUS_VIEW.voice) input.voice = window.CIRCUS_VIEW.voice(G);
   for (const code of held) if (KEYMAP[code] && !blocked.has(code)) input[KEYMAP[code]] = true;
+  input.space = held.has('Space') && !blocked.has('Space');   // 겜블러: 걸린 판돈 챙기기
   for (const action of tapped) input[action] = true;
   input.taps = new Set(tapped);
   return input;
@@ -225,7 +247,10 @@ window.addEventListener('keydown', (e) => {
   press(e.code);
   if (e.code === 'KeyM') { muted = !muted; try { localStorage.setItem('rag-remix-muted', muted ? '1' : '0'); } catch (err) { /* 무시 */ } }
   const stoppable = G.state === 'play' || G.state === 'scene' || G.state === 'talk';
-  if ((e.code === 'Escape' || e.code === 'KeyP') && stoppable) paused = !paused;
+  // 게이머 보스전에서 Esc는 보스의 설정창(게임 일시정지는 P), F5·F9는 저장·불러오기입니다.
+  const inGamer = G.gx && G.state === 'play' && !paused;
+  if (inGamer && (e.code === 'Escape' || e.code === 'F5' || e.code === 'F9')) { e.preventDefault(); tapped.add({ Escape: 'menu', F5: 'save', F9: 'load' }[e.code]); }
+  else if ((e.code === 'Escape' || e.code === 'KeyP') && stoppable) paused = !paused;
   if (e.code === 'Tab' && (G.state === 'scene' || G.state === 'talk')) e.preventDefault();
   menuKey(e.code);
 });
@@ -477,7 +502,7 @@ let hitsSeen = 0, hitPop = 0; // 연타 수 튀어 오름
 function drawRag() {
   const p = G.player;
   if (p.hidden) return;   // 마술사의 상자 안
-  const upper = G.mg && G.mg.upper, at = upper || p;   // 반으로 잘리면 망치는 상반신에
+  const at = p;
   const id = p.hammers[p.active];
   const skin = window.SKINS.pick(id);
   const sheet = skin ? skin.image : img('rag/' + id);
@@ -581,11 +606,7 @@ function drawRag() {
       ctx.filter = useMoves ? 'none' : filt; blit(frame, useMoves); ctx.filter = 'none';
       ctx.restore();
     };
-    if (upper) {
-      body(p.x, p.y, p.facing, p.y - 18, 40);
-      body(upper.x, upper.y, upper.facing, upper.y - 100, 82);
-      for (const [x, y] of [[p.x, p.y - 18], [upper.x, upper.y - 18]]) { ctx.fillStyle = '#ffd45e'; ctx.fillRect(x - 11, y - 1, 22, 3); }
-    } else body(p.x, p.y, p.facing);
+    body(p.x, p.y, p.facing);
   } else { ctx.fillStyle = '#8be8c8'; ctx.fillRect(p.x - 9, p.y - 38, 18, 38); }
 
   if (p.guardAura > 0) {
@@ -642,7 +663,7 @@ function drawEcho(e) {
   ctx.restore();
 }
 // 보스 전용 그림(gambler-view.js)에 넘기는 도구
-const bossArt = (part) => { for (const a of [window.GAMBLER_VIEW, window.GAMER_VIEW, window.CIRCUS_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW, window.BARD_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, echo: drawEcho }); };
+const bossArt = (part) => { for (const a of [window.SPONSOR_VIEW, window.GAMBLER_VIEW, window.GAMER_VIEW, window.CIRCUS_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW, window.BARD_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, echo: drawEcho }); };
 
 function drawFoe(f) {
   if (f.forceHide) return;   // 게이머 5막: 화면 밖에서 조작 중
@@ -653,8 +674,8 @@ function drawFoe(f) {
   // 보스는 세게 맞은 직후와 휘청(기절) 동안만 피격 그림을 씁니다.
   const showHurt = f.boss ? !down && (f.stun > 0 || f.hurt > 9) : hurt;
   if (showHurt && HAS_HURT.includes(f.art) && ready(img('foes/' + f.art + '-hurt'))) pose = 'hurt';
-  if (f.kind === 'gamer' && !down && pose !== 'hurt') pose = f.forcePose || (G.gx && G.gx.pressT > 0 ? 'tell' : 'normal');
-  if ((f.kind === 'circus' || f.kind === 'magician' || f.kind === 'sns' || f.kind === 'wilds' || f.kind === 'bard') && !down && f.forcePose) pose = f.forcePose;
+  if (f.kind === 'gamer' && !down && pose !== 'hurt') pose = f.forcePose || 'normal';
+  if ((f.kind === 'sponsor' || f.kind === 'circus' || f.kind === 'magician' || f.kind === 'sns' || f.kind === 'wilds' || f.kind === 'bard') && !down && f.forcePose) pose = f.forcePose;
   const sprite = img('foes/' + f.art + '-' + pose);
   ctx.save();
   ctx.translate(Math.round(f.x), Math.round(f.y));
@@ -1734,9 +1755,6 @@ function drawHUD() {
     text(cd > 0 ? 'X ' + Math.ceil(cd / 60) + '초' : 'X ' + h.skill.name, x + 22, y + 21, 8, cd > 0 ? '#9a95b5' : '#fff', 'center');
     const cd2 = p.skillCd[id + '2'] || 0;
     text(cd2 > 0 ? 'C ' + Math.ceil(cd2 / 60) + '초' : 'C ' + h.skill2.name, x + 66, y + 21, 8, cd2 > 0 ? '#9a95b5' : '#ffe9a8', 'center');
-    if (G.mg) for (let j = 0; j < 2; j++) if (G.mg.stolen[id + (j ? '2' : '')]) {   // 마술사의 망토에 빨려 간 스킬
-      ctx.fillStyle = '#080412'; ctx.fillRect(x + (j ? 48 : 1), y + 13, j ? 47 : 46, 10); if (!j) ctx.fillRect(x + 74, y + 2, 20, 20);
-    }
     if (active && G.gx && G.gx.stolen) {   // 뜯겨 나간 스킬 자리
       const sx = G.gx.stolen === 'skill' ? x + 2 : x + 48;
       ctx.fillStyle = '#05030c'; ctx.fillRect(sx, y + 13, 46, 10);
@@ -1776,22 +1794,15 @@ function drawHUD() {
   if (hitPop > 0) hitPop--;
 
   const boss = G.foes.find((f) => f.boss && f.hp > 0);
-  const lostAll = boss && boss.kind === 'gambler' && G.gm;   // 겜블러 5막: 체력바와 이름이 사라짐
   const gx = boss && boss.kind === 'gamer' && G.gx;
-  if (gx && gx.extra > 0 && gx.act === 3) {   // 손으로 잡아 늘린 체력바
-    const w = 140 * gx.extra / gx.extraMax * (1 - gx.stretchT / 70);
-    ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(480, 336, w + 4, 10);
-    ctx.fillStyle = '#c9a0ff'; ctx.fillRect(480, 338, w, 6);
-    ctx.fillStyle = '#f3e9ff'; ctx.beginPath(); ctx.arc(486 + w, 341, 8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#24123c'; ctx.lineWidth = 2; ctx.stroke();
-  }
-  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.cine && G.mg.data.end > 0) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && boss.kind === 'wilds' && G.wx && G.wx.barGone) || (boss && boss.kind === 'bard');   // 마지막 장면: 체력바 없음
-  if (boss && !gone && !(gx && (gx.act === 4 || gx.intro < 90))) {
-    if (!(lostAll && G.gm.noBar)) {
+  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.barGone) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && boss.kind === 'wilds' && G.wx && G.wx.barGone) || (boss && boss.kind === 'bard');   // 마지막 장면: 체력바 없음
+  if (boss && !gone && !(gx && (gx.act === 0 || (gx.cine && gx.cine.name === 'ending')))) {
+    {
       ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(160, 336, 320, 10);
       ctx.fillStyle = boss.p2 ? '#ff2f52' : '#ff6b8a'; ctx.fillRect(162, 338, 316 * boss.hp / boss.max, 6);
     }
-    if (!(lostAll && G.gm.noName)) text(BOSSES[boss.kind].name + (boss.p2 ? ' · 2페이즈' : ''), W / 2, 332, 11, boss.p2 ? '#ff9db5' : '#fff', 'center');
-    for (let i = 0; i < 6 && !lostAll && !gx && boss.kind !== 'magician' && boss.kind !== 'circus' && boss.kind !== 'sns' && boss.kind !== 'wilds'; i++) { ctx.fillStyle = i < boss.poise || boss.stun > 0 ? '#ffe45c' : '#4a4366'; ctx.fillRect(285 + i * 12, 350, 9, 4); }
+    text(BOSSES[boss.kind].name + (boss.p2 ? ' · 2페이즈' : ''), W / 2, 332, 11, boss.p2 ? '#ff9db5' : '#fff', 'center');
+    for (let i = 0; i < 6 && !G.gm && !gx && boss.kind !== 'magician' && boss.kind !== 'circus' && !G.sp && boss.kind !== 'sns' && boss.kind !== 'wilds'; i++) { ctx.fillStyle = i < boss.poise || boss.stun > 0 ? '#ffe45c' : '#4a4366'; ctx.fillRect(285 + i * 12, 350, 9, 4); }
   }
   if (G.chapter === 0 && G.room === 0 && G.state === 'play') {
     text('←→ 이동 · Space 점프 · Z 공격 · X 스킬 · C 보조스킬 · V 교체 · Ctrl 대시 → Z 돌진 · 공중 ↓+Z 밟기', W / 2, 90, 10, '#fff', 'center');
@@ -1917,6 +1928,6 @@ function frame(now) {
 requestAnimationFrame(frame);
 Object.defineProperty(G, 'paused', { get: () => paused, configurable: true }); // 생방송 개입(live.js)이 읽습니다
 Object.defineProperty(G, 'camX', { get: () => camX, configurable: true });
-G.liveChat = (who, text) => { chatLog.push({ who, text, churang: false, t: 0 }); if (chatLog.length > 4) chatLog.shift(); };
+G.liveChat = (who, text) => { chatLog.push({ who, text, churang: false, t: 0 }); if (chatLog.length > 4) chatLog.shift(); if (G.sp) G.sponsor.chat(text, who); if (G.sx) G.sns.chat(text, who); };   // 후원 추랑이 투표
 window.RAG = G; // 점검용
 })();

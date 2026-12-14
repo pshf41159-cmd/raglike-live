@@ -1,470 +1,171 @@
-/* 마술사 추랑이 — 진짜 마술, 마지막 망토와 공연 종료 */
+/* 마술사 추랑이 — 2페이즈(진짜 마술)와 마지막(망토). */
 (function (root) {
   'use strict';
 
-  function factory(C) {
-    const { G, M, P, GROUND: g, rng, say, sound, quake, stop, burst,
-      clamp, lerp, box, overlap, hurt, struck, add, go, age, k,
-      hat, signal, send, smack, cine, setAct, settle, clearPlayer,
-      cleanup, damageFoe } = C;
+  const BRIM = { r: 24 };
+  const ENTRY = 150;                                  // 마지막: 망토 안으로 가는 모자
+  const HOLD = [{ x: 210, y: 236 }, { x: 430, y: 236 }, { x: 250, y: 298 }, { x: 390, y: 298 }];   // 두 손 두 발
+  const EXITS = [130, 320, 510];
 
-    // ---------- 진짜 마술 ----------
-    function magicHats(d) {
-      const m = M();
-      m.hats = [
-        hat(105, g, 'up', 0), hat(535, g, 'up', 0),
-        hat(240, g, 'up', 1), hat(400, g, 'up', 1),
-        hat(320, g, 'up', 2),
-        hat(d.side > 0 ? 22 : 618, g - 37, d.side > 0 ? 'right' : 'left', 2),
-      ];
-    }
+  function acts(ctx) {
+    const { G, rng, W, GROUND, clamp, sfx, quake, stop, burst, say, bubble, hint, hurt, smack, struck, touching, inside, lit,
+      setState, finishBoss, resetPlayer, transition } = ctx;
+    const m = () => G.mg;
+    const bodyBox = (b) => ({ x: b.x - 34, y: b.y - 74, w: 68, h: 74 });
+    const brim = (b) => ({ x: b.x, y: b.y - 92 });
 
-    function eraseStart(b) {
-      const m = M(), d = m.data;
-      d.side = d.side ? -d.side : rng() < 0.5 ? 1 : -1;
-      d.round++;
-      magicHats(d);
-      b.x = d.side > 0 ? 535 : 105;
-      b.y = g; b.dir = -d.side; b.forcePose = 'tell';
-      d.bank = null; d.star = null; d.flip = 0;
-      d.rect = {
-        x: clamp(P().x - 80, 22, 458),
-        y: d.round % 2 ? 175 : 95,
-        w: 160, h: d.round % 2 ? 137 : 145,
-        open: false,
-      };
-      m.holes = [];
-      go('draw', 90);
-    }
-
-    function erase(b) {
-      const m = M(), d = m.data, r = d.rect;
-      b.forcePose = 'snap';
-      sound('snap'); quake(6);
-      r.open = true;
-      if (r.y + r.h >= g) m.holes = [{ x: r.x, w: r.w, open: true }];
-      // 지워지는 순간에 한 번만 판정합니다.
-      hurt(r, 13, r.x + r.w / 2);
-      if (!M() || G.state !== 'play') return;
-      for (let i = 0; i < 13; i++) {
-        const x = r.x + rng() * r.w, y = r.y + rng() * r.h;
-        add({ k: 'scrap', x, y, sx: x, sy: y, life: 42, update(o) {
-          const q = o.t / 42;
-          o.x = lerp(o.sx, b.x, q * q);
-          o.y = lerp(o.sy, b.y - 70, q) - Math.sin(q * Math.PI) * 32;
-        } });
-      }
-      go('erased', 104);
-    }
-
-    function stealStart(b) {
-      const m = M(), d = m.data;
-      m.holes = []; d.rect = null;
-      b.x = d.round % 2 ? 390 : 250;
-      b.dir = Math.sign(P().x - b.x) || -1;
-      b.forcePose = 'show';
-      d.bank = { n: 0, sum: 0 };
-      d.star = null;
-      say('더 때려 봐! 전부 내가 가질게!', 148);
-      go('steal', 190);
-    }
-
-    function store(b, dmg) {
-      const d = M().data, s = d.bank;
-      if (!s) return;
-      s.n++;
-      s.sum = Math.min(b.max, s.sum + Math.max(1, dmg));
-      sound('miss');
-      sound('rise', Math.min(16, s.n));
-      add({ k: 'stolenStar', x: b.x, y: b.y - 24, life: 26, update(o) {
-        o.y -= 2.5;
-        o.x = b.x + Math.sin(o.t / 5) * 16;
-      } });
-    }
-
-    function turnHat(b) {
-      const m = M(), d = m.data;
-      if (m.state !== 'aim' || !d.star) return false;
-      const saved = d.bank;
-      d.bank = null; d.star = null;
-      d.flip = 1;
-      d.back = { total: saved.sum, n: saved.n, paid: false };
-      m.objs = m.objs.filter((o) => o.k !== 'magicStar' && o.kind !== 'magicStar');
-      sound('ratchet'); quake(8); stop(5);
-      b.forcePose = 'hurt';
-      go('pour', 84);
-      return true;
-    }
-
-    function starHit(b, bx) {
-      const m = M(), d = m.data;
-      return m.state === 'aim' && !!d.star &&
-        overlap(bx, box(d.star.x, d.star.y, 43, 43)) && turnHat(b);
-    }
-
-    function spillAttack(b) {
-      const m = M(), d = m.data, s = d.bank;
-      // 못 뒤집어도 훔친 타격이 조금 새고, 뒤에 때릴 틈이 생깁니다.
-      d.bank = null; d.star = null;
-      if (s && s.sum) smack(b, Math.min(0.11, s.sum * 0.35 / b.max));
-      const h = m.hats[4];
-      b.forcePose = 'throw';
-      send(h, 'magicStar', 48, (exit, v) => {
-        sound('whoosh');
-        for (let i = 0; i < 3; i++) {
-          add({ k: 'magicStar', x: exit.x + v.x * 24, y: exit.y,
-            dir: v.x, wait: i * 18, life: 165, hit: false, update(o) {
-              if (o.t <= o.wait) return;
-              o.x += o.dir * 6.8;
-              if (!o.hit && hurt(box(o.x, o.y, 32, 32), 8, o.x)) o.hit = true;
-              return o.x > -30 && o.x < 670;
-            } });
-        }
-      });
-      go('leak', 205);
-    }
-
+    // ---------- 2페이즈 · 진짜 마술 ----------
     const magic = {
-      transition(b) {
-        const m = M(), p = P();
-        m.data = { collapse: 0 };
-        m.hush = true; m.hatOn = true;
-        m.state = 'collapse';
-        b.x = 420; b.y = g; b.forcePose = 'bow';
-        p.x = 138; p.y = g;
-        cine(244, (f, t) => {
-          m.data.collapse = t;
-          if (t === 1) { sound('collapse'); quake(16); }
-          if (t === 76) f.forcePose = 'snap';
-          if (t === 92) sound('drySnap');
-          if (t === 128) {
-            sound('hum'); quake(12); f.forcePose = 'show';
-            m.data.halfGone = true;
+      enter(b, d) {
+        Object.assign(d, { rect: null, next: 90, stars: 0, heavy: 0, open: 0, shots: [], fire: 70 });
+        b.x = 440;
+        resetPlayer(G.player, 160);
+        m().dark = 0.14;
+        say('더 때려 봐! 전부 내가 가질게!', 130, '#ff9db5');
+        hint('흰 사각형 밖으로 · 때린 별은 모자에 쌓임 → 모자가 무거워지면 챙을 마우스로 클릭해 뒤집기');
+      },
+      step(b, d) {
+        const s = m().st, p = G.player, mouse = m().mouse;
+        if (d.open > 0) { d.open--; m().open = true; m().factor = 0.5; b.forcePose = 'flat'; if (d.open === 0) { m().open = false; b.forcePose = null; } return; }
+        m().open = false;
+        if (d.rect) {
+          const r = d.rect;
+          if (--r.t === 0) {
+            sfx('vanish'); quake(14); r.gone = 26;
+            if (inside({ x: p.x, y: p.y - 22 }, r)) { p.invuln = 0; hurt(14, r.x + r.w / 2); }
+            d.shots = d.shots.filter((q) => !inside(q, r));
           }
-          if (t === 156) say('…어? 됐네?', 86);
-          if (t === 186) sound('laugh');
-        }, (f) => {
-          f.p2 = true; f.hp = f.max;
-          setAct(3);
-        });
-      },
-
-      enter(b) {
-        const m = M();
-        m.data = { round: 0, side: 0, bank: null, star: null, flip: 0 };
-        m.hush = false;
-        eraseStart(b);
-      },
-
-      store,
-      starHit,
-
-      hit(b, dmg) {
-        const m = M(), d = m.data;
-        if (d.bank && (m.state === 'steal' || m.state === 'aim')) {
-          store(b, Math.max(1, Math.round(dmg / 6)));
-          return 0;
+          if (r.t < 0 && --r.gone <= 0) d.rect = null;
         }
-        return dmg;
-      },
-
-      step(b) {
-        const m = M(), d = m.data;
-        switch (m.state) {
-          case 'draw':
-            if (age() === 48) b.forcePose = 'snap';
-            if (m.st <= 0) erase(b);
-            break;
-
-          case 'erased':
-            if (m.st <= 0) {
-              m.holes = []; d.rect = null;
-              if (P().y > g) { P().y = g; P().vy = 0; }
-              stealStart(b);
-            }
-            break;
-
-          case 'steal':
-            if (m.st <= 0 || d.bank.n >= 7 && age() > 65) {
-              // 겨누기 시작하면 방향을 고정합니다.
-              b.dir = Math.sign(P().x - b.x) || -1;
-              b.forcePose = 'throw';
-              d.star = { x: b.x - b.dir * 53, y: b.y - 66 };
-              sound('ding'); go('aim', 138);
-            }
-            break;
-
-          case 'aim':
-            if (d.star && struck('backStar', box(d.star.x, d.star.y, 43, 43)) &&
-                (P().x - b.x) * b.dir < 0) {
-              turnHat(b); return;
-            }
-            if (m.st <= 0) spillAttack(b);
-            break;
-
-          case 'pour':
-            d.flip = Math.min(1, age() / 20);
-            if (!d.back.paid && age() >= 22) {
-              d.back.paid = true;
-              sound('barrage', d.back.n);
-              smack(b, Math.min(0.55, 0.13 + d.back.total / b.max));
-            }
-            if (m.st <= 0) {
-              d.flip = 0; b.forcePose = 'down';
-              go('exposed', 132);
-            }
-            break;
-
-          case 'leak':
-          case 'exposed':
-            if (m.st <= 0) eraseStart(b);
-            break;
+        if (d.heavy > 0) {   // 모자가 무거워 낑낑
+          d.heavy--; b.forcePose = 'tell';
+          b.x += Math.sin(s * 0.4) * 0.6;
+          if (mouse.click && lit(brim(b), BRIM.r + 10)) {
+            sfx('rain'); quake(22); stop(8); burst(b.x, b.y - 50, 120, '#ffe45c');
+            smack(Math.min(0.17, 0.022 * d.stars)); d.stars = 0; d.heavy = 0; d.open = 70;
+            say('뒤집지는 말고!', 100, '#ff9db5');
+          } else if (d.heavy === 0) {
+            sfx('boom'); p.invuln = 0; hurt(18, b.x); d.stars = 0; say('모은 걸 전부 돌려줄게!', 90, '#ff9db5');
+          }
+          return;
         }
+        b.x += clamp(360 + Math.sin(s * 0.02) * 200 - b.x, -2, 2);
+        b.dir = Math.sign(p.x - b.x) || 1;
+        b.forcePose = d.next < 26 ? 'snap' : null;
+        if (struck(bodyBox(b))) {
+          d.stars++; sfx('steal', d.stars); bubble(b.x, b.y - 100, '★' + d.stars, 40);
+          if (d.stars >= 6) { d.heavy = 220; d.rect = null; sfx('creak'); say('(모자가 너무 무겁다)', 90, '#cfd6ff'); return; }
+        }
+        if (!d.rect && --d.next <= 0) {
+          const x = clamp(p.x - 110, 0, W - 220);
+          d.rect = { x, y: p.y - 130, w: 220, h: 150, t: 62, gone: 0 };
+          d.next = 84; sfx('draw');
+        }
+        if (--d.fire <= 0) {
+          const a = Math.atan2(p.y - 24 - (b.y - 40), p.x - b.x);
+          d.shots.push({ x: b.x, y: b.y - 40, vx: Math.cos(a) * 3.4, vy: Math.sin(a) * 3.4, r: 9 });
+          d.fire = 74; sfx('flick');
+        }
+        for (const q of d.shots) {
+          q.x += q.vx; q.y += q.vy;
+          if (struck(q)) { q.dead = true; sfx('clink'); }
+          else if (touching(q.x, q.y, 6)) { q.dead = true; hurt(9, q.x); }
+        }
+        d.shots = d.shots.filter((q) => !q.dead && q.x > -20 && q.x < W + 20 && q.y > -20 && q.y < GROUND + 20);
       },
     };
 
-    // ---------- 망토 ----------
-    function stealSkills() {
-      const m = M(), d = m.data, p = P();
-      d.icons = [];
-      p.hammers.forEach((id, i) => {
-        for (let j = 0; j < 2; j++) {
-          const key = id + (j ? '2' : '');
-          m.stolen[key] = true;
-          d.icons.push({ id, key, slot: i, keyName: j ? 'C' : 'X',
-            x: 116 + i * 305 + j * 99, y: 220 - j * 45, got: false });
-        }
-      });
-      p.cast = null;
-      G.fields = [];
+    // ---------- 마지막 · 망토 ----------
+    function placeExit(d) {
+      d.pair = Math.floor(rng() * 3); d.exitT = 560; d.lit = [false, false, false]; d.boxes = [];
+      setState('exit');
     }
-
-    function entrance(b) {
-      const m = M(), d = m.data;
-      m.hidden = true;
-      d.capeY = 300;
-      m.hats = [hat(170, g, 'up', 0), hat(470, 82, 'down', 0)];
-      m.hats[0].glow = 60;
-      // 바닥 모자는 망토 안쪽 모자와 한 쌍입니다.
-      b.forceHide = true;
-      go('entrance', 600);
-    }
-
-    function inside(b) {
-      const m = M(), d = m.data, p = P();
-      m.inside = true; m.hidden = false;
-      m.hats = []; m.objs = [];
-      b.forceHide = false; b.forcePose = 'cling';
-      b.x = 320; b.y = 214; b.dir = -1;
-      p.x = 470; p.y = 146; p.vy = 2; p.vx = 0;
-      p.onGround = false; p.invuln = 50;
-      d.hands = [
-        { x: 234, y: 242, loose: false },
-        { x: 406, y: 242, loose: false },
-      ];
-      d.which = p.x > 320 ? 1 : 0;
-      d.handT = 0; d.finger = 0;
-      d.rain = null;
-      say('보지 마! 무대 뒤는 보는 거 아니야!', 175);
-      go('inside', 720);
-    }
-
-    function release(b, index) {
-      const m = M(), d = m.data, h = d.hands[index];
-      if (h.loose) return;
-      h.loose = true;
-      d.which = 1 - index;
-      d.handT = 0;
-      sound('clang'); quake(11); stop(7);
-      burst(h.x, h.y, '#ffdf66', 65);
-      if (d.hands.every((a) => a.loose)) swallow(b);
-    }
-
-    function swallow(b) {
-      const m = M(), d = m.data, p = P();
-      m.state = 'swallow';
-      d.rain = null;
-      cine(152, (f, t) => {
-        if (t === 1) {
-          sound('suck');
-          say('괜찮아, 들어간 건 반드시 나오니까.', 144);
-          f.forcePose = 'show';
-        }
-        if (t <= 76) {
-          f.x = 320 + Math.sin(t / 4) * 9;
-          f.y = lerp(214, 279, t / 76);
-          f.sq = Math.min(0.85, t / 90);
-        }
-        if (t === 76) {
-          m.hidden = true; m.inside = false;
-          p.x = 270; p.y = g; p.facing = 1; p.onGround = true;
-          d.ox = 328;
-          m.hats = [hat(500, 80, 'down', 0), hat(d.ox, g, 'up', 0)];
-          signal(m.hats[0], 76);
-        }
-        if (t === 92 || t === 123) sound('bulge');
-        if (t === 134) m.hush = true;
-      }, (f) => {
-        f.sq = 0; f.x = d.ox; f.y = g;
-        m.hidden = true; m.hush = true; m.hatOn = false;
-        m.hats[1].glow = 90;
-        d.exitHits = 0;
-        go('exit', 360);
-        say('어… 아니… 거긴 내 출구…', 155);
-      });
-      m.inside = true;
-      m.hush = true;
-    }
-
-    function ending(b) {
-      const m = M(), d = m.data, p = P();
-      const x = d.ox;
-      m.state = 'ending';
-      m.hush = true; m.missing = 8;
-      d.end = 1;
-      d.crumple = x;
-      cine(315, (f, t) => {
-        d.end = t;
-        if (t === 1) {
-          sound('crack'); quake(18);
-          m.hidden = false; m.hatOn = false;
-          f.forcePose = 'hurt'; f.x = x; f.y = g; f.sq = 0;
-          p.x = x - 76; p.y = g; p.facing = 1;
-        }
-        if (t <= 52) {
-          const q = t / 52;
-          f.x = x + 102 * q;
-          f.y = g - Math.sin(q * Math.PI) * 143;
-          f.rot = q * Math.PI * 2;
-        }
-        if (t === 52) {
-          f.rot = 0; f.y = g; f.forcePose = 'down';
-          sound('barrage', 12); quake(16);
-          burst(f.x, f.y - 26, '#ffe351', 110);
-        }
-        if (t === 83) say('박수… 아직… 안 끝났는데…', 121);
-        if (t === 128) sound('breath');
-        if (t === 163) { sound('drop'); d.eyes = true; }
-        if (t === 254) { sound('stamp'); quake(12); d.stamp = true; }
-      }, (f) => {
-        m.done = true;
-        clearPlayer();
-        f.forcePose = 'down'; f.forceHide = false; f.sq = f.rot = 0;
-        const old = G.hitSrc, n = G.fx.length;
-        G.hitSrc = 'ghost';
-        damageFoe(f, 1e9, 1, 0);
-        G.hitSrc = old;
-        G.fx = G.fx.filter((e, i) => i < n || e.type !== 'num');   // 9999는 이미 끝 장면에서 그렸습니다
-        cleanup();
-      });
-      m.hush = true; m.missing = 8;
-    }
-
     const cape = {
-      enter(b) {
-        const m = M();
-        m.data = { capeY: 0, icons: [], hands: [], end: 0, ox: 328 };
-        b.x = 320; b.y = g; b.forcePose = 'show';
-        sound('suck');
-        go('cloak', 240);
+      enter(b, d) {
+        Object.assign(d, { fall: 0, holds: HOLD.map((h) => ({ x: h.x, y: h.y, r: 16, done: false, seen: 0 })), pour: 0, next: 80, drops: [], freed: 0 });
+        b.x = 320; b.forceHide = true;
+        resetPlayer(G.player, 520);
+        m().dark = 0.3;
+        setState('fall');
+        say('마지막 마술이야.', 100, '#ffffff');
+        hint('망토가 내려오면 남은 모자 위에서 ↓ 로 뛰어들기');
       },
-
-      inside,
-
-      step(b) {
-        const m = M(), d = m.data, p = P();
-        switch (m.state) {
-          case 'cloak':
-            d.capeY = 300 * k();
-            m.missing = Math.min(8, Math.floor(age() / 28));
-            if (age() === 158) stealSkills();
-            if (age() >= 224) m.hush = true;
-            if (m.st <= 0) entrance(b);
-            break;
-
-          case 'entrance':
-            if (age() % 90 === 1) m.hats[0].glow = 45;
-            // 오래 망설이면 바닥 입구가 라그 쪽으로 미끄러집니다.
-            if (age() > 240) {
-              const h = m.hats[0];
-              h.x += clamp(p.x - h.x, -1.3, 1.3);
-            }
-            if (m.st <= 0) {
-              const h = m.hats[0];
-              h.x = p.x;
-              signal(h, 36);
-              go('drawIn', 36);
-            }
-            break;
-
-          case 'drawIn':
-            if (m.st <= 0) inside(b);
-            break;
-
-          case 'inside': {
-            d.handT++;
-            for (const icon of d.icons) {
-              if (icon.got) continue;
-              const y = icon.y + Math.sin((m.t + icon.x) / 20) * 11;
-              if (struck('icon' + icon.key, box(icon.x, y, 42, 42))) {
-                icon.got = true;
-                delete m.stolen[icon.key];
-                sound('ding'); burst(icon.x, y, '#9affd5', 42);
-              }
-            }
-            const h = d.hands[d.which];
-            const bx = box(h.x, h.y, 62, 57);
-            if (d.handT > 30 && struck('hand' + d.which, bx)) {
-              const dive = m.dive || p.plunge;
-              const above = p.y < h.y + 22 && Math.abs(p.x - h.x) < 55;
-              // 일찍 공략하려면 위에서 내리치기. 오래 붙잡으면 손이 내려옵니다.
-              if (dive || above || d.handT >= 240) {
-                release(b, d.which);
-                if (m.cine) return;
-              }
-            }
-            if (d.handT > 180) h.y = Math.min(g - 24, h.y + 0.6);
-            if (d.handT >= 480) {
-              release(b, d.which);
-              if (m.cine) return;
-            }
-            const n = age() % 165;
-            if (n === 25) d.rain = { x: clamp(p.x, 45, 595), warn: 54 };
-            if (d.rain && --d.rain.warn <= 0) {
-              const x = d.rain.x;
-              d.rain = null;
-              add({ k: 'scrapFall', x, y: 40, life: 80, hit: false, update(o) {
-                o.y += 5.4;
-                if (!o.hit && hurt(box(o.x, o.y, 39, 39), 8, o.x)) o.hit = true;
-                return o.y < 365;
-              } });
-            }
-            if (m.st <= 0) go('inside', 720);
-            break;
+      step(b, d) {
+        const s = m().st, p = G.player, state = m().state;
+        if (state === 'fall') {
+          d.fall = Math.min(1, s / 150);
+          m().dark = 0.3 + 0.65 * d.fall;
+          m().missing = Math.floor(d.fall * 7);
+          if (s === 90) { m().barGone = true; sfx('inhale'); }
+          if (s > 150 && Math.abs(p.x - ENTRY) < 26 && m().pressed.down) {
+            setState('inside'); sfx('stretch'); b.forceHide = false; b.y = 270; b.x = 320; p.x = 100;
+            say('보지 마! 무대 뒤는 보는 거 아니야!', 140, '#ff9db5');
+            hint('손전등으로 붙잡고 있는 손발을 비춘 뒤 하나씩 내려치기');
+            G.layout.plats = [[150, 270, 76], [414, 270, 76]];
           }
-
-          case 'exit': {
-            const h = m.hats[1];
-            if (age() % 66 === 1) { h.bulge = 24; h.glow = 40; }
-            if (struck('lastHat', box(d.ox, g - 14, 62, 42))) {
-              ending(b);
-              return;
-            }
-            if (m.st <= 0) {
-              // 출구가 멀어졌으면 다시 라그 앞에서 기다립니다.
-              d.ox = clamp(p.x + (p.x > 540 ? -1 : 1) * 42, 48, 592);
-              h.x = d.ox; h.glow = 65;
-              go('exit', 240);
-            }
-            break;
-          }
+          return;
         }
+        if (state === 'inside') {
+          m().dark = 0.82;
+          b.forcePose = 'cling'; b.y = 270 + Math.sin(s * 0.05) * 3; b.x = 320;
+          for (const h of d.holds) {
+            if (h.done) continue;
+            if (lit(h, 44)) h.seen = 90; else if (h.seen > 0) h.seen--;
+            if (h.seen > 0 && struck(h)) {
+              h.done = true; d.freed++; d.pour = 40; sfx('rain'); quake(16); burst(b.x, b.y - 40, 90, '#ffe45c');
+              m().missing = Math.max(0, m().missing - 2);
+              smack(0.075);
+              bubble(b.x, b.y - 90, ['손! 손!', '발이 미끄러져!', '안 돼, 객석이!', '내 체력바!'][d.freed - 1], 60);
+            }
+          }
+          if (d.pour > 0) d.pour--;
+          if (--d.next <= 0) { d.drops.push({ x: clamp(p.x + (rng() - 0.5) * 70, 20, W - 20), y: -16, r: 10 }); d.next = 62; }
+          for (const o of d.drops) { o.y += 3; if (struck(o)) o.dead = true; else if (touching(o.x, o.y, 7)) { o.dead = true; hurt(8, o.x); } if (o.y > GROUND) o.dead = true; }
+          d.drops = d.drops.filter((o) => !o.dead);
+          if (d.freed === 4 && d.pour === 0) {
+            d.drops = []; G.layout.plats = []; b.forceHide = true; m().barGone = true;
+            placeExit(d);
+            say('내가 사라지면… 다시 나타나겠지…?', 160, '#ffffff');
+            hint('손전등으로 같은 리본(★)의 짝 모자를 찾아 망치로 눌러 버리기');
+            sfx('inhale');
+          }
+          return;
+        }
+        // 출구 찾기
+        m().dark = 0.9;
+        d.exitT--;
+        EXITS.forEach((x, i) => {
+          if (lit({ x, y: GROUND - 16 }, 44)) d.lit[i] = true;
+          const h = d.boxes[i] || (d.boxes[i] = { x: x - 26, y: GROUND - 34, w: 52, h: 34 });
+          if (m().cine || !struck(h)) return;
+          if (i === d.pair) {
+            sfx('crush'); quake(30); stop(14); burst(x, GROUND - 16, 120, '#fff');
+            transition('ending');
+            d.stage = { x, stamp: 0 };
+          } else { sfx('clink'); bubble(x, GROUND - 60, '빈 모자', 50); }
+        });
+        if (!m().cine && d.exitT <= 0) {
+          sfx('boom'); p.invuln = 0; hurt(18, p.x + 1); say('짠! 다시 나타났습니다!', 90, '#ff9db5'); placeExit(d);
+        }
+      },
+      ending(b, d, t) {
+        const st = d.stage;
+        b.x = st.x; b.y = GROUND;
+        if (t === 1) { b.forceHide = true; m().hush = true; m().dark = 0.9; }
+        if (t === 50) { say('어… 내 출구…', 110, '#cfd6ff'); sfx('creak'); }
+        if (t === 130) { m().dark = 0.1; m().barGone = true; b.forceHide = false; b.forcePose = 'down'; b.x = st.x < 500 ? st.x + 70 : st.x - 70; sfx('rain'); }
+        if (t > 130) { b.x = st.x < 500 ? st.x + 70 : st.x - 70; }
+        if (t === 210) say('박수… 아직…', 110, '#cfd6ff');
+        if (t === 300) sfx('thud');
+        if (t === 420) { st.stamp = t; sfx('stamp'); quake(20); }
+        if (t >= 530) finishBoss(b);
       },
     };
 
     return { magic, cape };
   }
 
-  if (typeof module !== 'undefined') module.exports = factory;
-  else root.MAGICIAN_P2 = factory;
+  Object.assign(acts, { BRIM, ENTRY, HOLD, EXITS });
+  if (typeof module !== 'undefined') module.exports = acts;
+  else root.MAGICIAN_P2 = acts;
 })(this);

@@ -1,455 +1,309 @@
-/* 겜블러 추랑이: 다섯 막짜리 보스. 규칙만 담당하고 그림은 gambler-view.js가 그립니다.
-   sim.js가 create(api)로 만들고, 보스 갱신(update)·피격(takeHit)·매 프레임(tick)에서 부릅니다. */
+/* 겜블러 추랑이 — 체력은 칩. 상대 칩을 전부 털면 끝.
+   지시서/아이디어-2026-12-14/겜블러추랑이.md 기준.
+   여기는 공통 판정과 막 전환. 개막~3막은 gambler-acts.js, 2페이즈와 마지막은 gambler-p2.js. */
 (function (root) {
   'use strict';
-  // from: 그 막이 시작되는 체력 비율 (1·2막과 3~5막은 서로 다른 체력바)
+
+  const node = typeof module !== 'undefined' && typeof require === 'function';
+  const actsA = () => node ? require('./gambler-acts.js') : root.GAMBLER_ACTS;
+  const actsB = () => node ? require('./gambler-p2.js') : root.GAMBLER_P2;
+
+  const W = 640;
+  // hp: 그 막이 시작될 때 남은 칩 비율, floor: 그 막에서 털 수 있는 바닥. manual: 막이 스스로 끝냄.
   const ACTS = [
-    { name: '1막 · 베팅과 행운 빚', from: 1 },
-    { name: '2막 · 칩 정산', from: 0.5 },
-    { name: '3막 · 법칙 도박', from: 1 },   // 여기부터 2페이즈(체력 가득)
-    { name: '4막 · 되감기', from: 0.62 },
-    { name: '5막 · 그림자', from: 0.22 },
+    { id: 'coin', name: '개막 · 동전', hp: 1, floor: 1, locked: true, manual: true },
+    { id: 'cards', name: '1막 · 버릇 읽기', hp: 1, floor: 0.66 },
+    { id: 'dice', name: '2막 · 주사위 거짓말', hp: 0.66, floor: 0.33 },
+    { id: 'slot', name: '3막 · 슬롯머신 배', hp: 0.33, floor: 0 },
+    { id: 'double', name: '2페이즈 · 더블 오어 낫싱', hp: 1, floor: 0.66, p2: true },
+    { id: 'habit', name: '2페이즈 · 손버릇 예측', hp: 0.66, floor: 0.33, p2: true },
+    { id: 'last', name: '마지막 · 마지막 룰렛', hp: 0.33, floor: 0, p2: true, manual: true },
   ];
-  const LABEL = { dashR: '오른쪽 대시', dashL: '왼쪽 대시', jump: '점프', attack: '공격', skill: '스킬' };
-  const LAWS = ['floor', 'gravity', 'time', 'friction', 'edge'];
-  const LAW_NAME = { floor: '바닥', gravity: '중력', time: '시간', friction: '마찰력', edge: '공간의 경계' };
-  const GAPS = [[190, 300], [690, 800]];
-  const DEBT_MAX = 4, LOOP = 360, LAW_HITS = 2, DEVICE_X = 500;
-  const TELL = { cards: 40, dice: 46, call: 50, trap: 40, smash: 80, eat: 90, claw: 34 };
-  const quick = (move) => Math.max(18, Math.round(TELL[move] * 0.55));   // 2페이즈 예비 동작
-  // 4막에서 되풀이되는 6초 동안의 공격 순서(외울 수 있어야 하므로 고정)
-  const LOOP_MOVES = { 45: 'dice', 90: 'cards', 140: 'cards', 190: 'dice', 240: 'cards', 290: 'dice', 335: 'cards' };
-  const CARDS = ['♠', '♥', '♦', '♣'];
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, q) => a + (b - a) * q;
+  const NO_MOUSE = { x: 320, y: 180, down: false, click: false, wheel: 0 };
 
   function create(api) {
-    const { G, rng, shoot, wave, spawnFoe, hurtPlayer, damageFoe, emit, physics, GROUND, DASH_TIME } = api;
-    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    const fx = (o) => G.fx.push(o);
-    const num = (x, y, text, color, t) => fx({ type: 'num', x, y, text, t: t || 50, color: color || '#fff' });
-    const say = (b, text, color, t) => { if (!G.gm.mute) num(b.x, b.y - b.h * b.scale - 30, text, color || '#ffe9a8', t || 90); };
-    const banner = (text, color) => fx({ type: 'banner', text, t: 90, life: 90, color: color || '#ffd45e' });
+    const { G, rng, emit, hurtPlayer, damageFoe, updatePlayer, NO_INPUT, GROUND } = api;
     const boss = () => G.foes.find((f) => f.kind === 'gambler' && f.hp > 0);
-    const floorHp = (b, act) => (act === 1 ? 1 : act < 4 ? Math.round(b.max * ACTS[act + 1].from) : 0);
+    const sfx = (fx, n) => emit('gambler', { fx, n: n || 0 });
+    const quake = (n) => { G.quake = Math.max(G.quake || 0, n); };
+    const stop = (n) => { G.hitstop = Math.max(G.hitstop || 0, n); };
 
-    function init(b) {
-      G.gm = {
-        act: 0, t: 0, baseScale: b.scale, prev: {}, hist: [],
-        bet: null, betCd: 200, debt: 0, dodgeCd: 0, invert: 0, pit: null, unlucky: false,
-        pot: 0, stack: 0, mult: 1, broken: 0, eat: 0, interrupt: 0, smashCd: 300,
-        law: null, lawT: 90, lawHits: 0, lawCd: 0, lawIdx: 0, gaps: null, lowG: false, ice: false, wrap: false, warp: false, warpNow: 1,
-        k: 0, cycle: 0, rec: [], echoes: [], echoNow: [], ceil: 0, snap: null, hitAt: {}, syncCd: 0,
-        intro: 0, mute: false, noBar: false, noName: false, dark: false,
-      };
-      G.voted = true;   // 중간 시청자 투표는 이 보스전의 규칙과 겹쳐 끕니다.
-    }
+    function burst(x, y, r, color) { G.fx.push({ type: 'burst', x, y, r, color: color || '#ffdf70', life: 18, t: 18, spokes: 14 }); }
+    function say(text, t, color) { G.gm.line = { text, t: t || 120, color: color || '#fff1b5' }; }
+    function bubble(x, y, text, t) { G.gm.bubbles.push({ x, y, text, t: t || 70 }); }
+    function hint(text) { G.gm.hint = text; }
 
-    function clearLaws() {
+    // 맞은 쪽에서 칩이 우수수 날아갑니다.
+    function spill(x, y, n) {
       const m = G.gm;
-      m.law = null; m.gaps = null; m.lowG = m.ice = m.wrap = m.warp = false; m.warpNow = 1;
+      for (let i = 0; i < n && m.spill.length < 80; i++) m.spill.push({ x, y, vx: (rng() - 0.5) * 7, vy: -3 - rng() * 5, c: Math.floor(rng() * 3), t: 0 });
     }
 
-    function setAct(b, i, jump) {
-      const m = G.gm;
-      m.act = i; clearLaws();
-      if (jump) { b.hp = Math.round(b.max * ACTS[i].from); b.p2 = i >= 2; }
-      else if (i === 2) {
-        b.hp = b.max; b.p2 = true;
-        fx({ type: 'flash', t: 24, life: 24, color: '#ff3d5e' }); G.quake = Math.max(G.quake, 26); emit('rage', { kind: b.kind });
-      }
-      b.scale = m.baseScale; b.stun = 0; b.state = 'rest'; b.t = 90; b.move = null; b.y = GROUND; b.vy = 0;
-      Object.assign(m, { bet: null, betCd: 200, debt: 0, invert: 0, pit: null, pot: 0, stack: 0, mult: 1, broken: 0, eat: 0, smashCd: 300, lawT: 90, lawIdx: 0 });
-      for (const s of G.shots) if (!s.friendly) s.life = 0;
-      G.fields = [];
-      banner(ACTS[i].name);
-      G.quake = Math.max(G.quake, 14);
-      if (i === 1) say(b, '맞힌 만큼 칩으로 쌓아 주지. 정산은 가운데 기계에서!', '#ffe27a', 160);
-      if (i === 2) say(b, '이번 판돈은 돈이 아니야. 세상의 법칙이지.', '#c9b8ff', 160);
-      if (i === 3) { m.k = 0; m.cycle = 0; m.rec = []; m.echoes = []; m.echoNow = []; m.ceil = b.hp; m.hitAt = {}; m.snap = { x: G.player.x, y: G.player.y }; say(b, '지는 미래는 지우면 그만이야.', '#9ff3ff', 160); }
-      if (i === 4) { m.intro = 0; say(b, '…전부 잃었어. 그럼, 나를 걸지.', '#ff9db5', 140); }
+    function clearStage() {
+      G.shots = []; G.waves = []; G.zones = []; G.fields = [];
+      G.layout = { width: W, plats: [], pads: [] };
     }
 
-    // ---------- 공통 공격 ----------
-    function run(move, b) {
-      const p = G.player, m = G.gm, boost = m.eat > 0 ? 1.5 : 1;
-      if (move === 'cards') {
-        const ox = b.x, oy = b.y - b.h * b.scale * 0.6, a = Math.atan2(p.y - 20 - oy, p.x - ox);
-        for (let i = -2; i <= 2; i++) shoot(ox, oy, Math.cos(a + i * 0.17) * 3.2, Math.sin(a + i * 0.17) * 3.2, { dmg: 9 * boost, text: CARDS[(i + 2) % 4], r: 8 });
-        emit('shoot');
-      } else if (move === 'dice') {
-        for (let i = -1; i <= 1; i++) shoot(b.x, b.y - b.h, clamp((p.x + i * 90 - b.x) / 60, -5, 5), -6, { grav: 0.2, bomb: true, dmg: 13 * boost, text: '⚄', r: 10 });
-        emit('shoot');
-      } else if (move === 'trap') {   // 1막의 '적중!' 함정을 그대로 연타
-        springTrap(b, ['dashR', 'dashL', 'jump'][Math.floor(rng() * 3)], '어디 피해 봐!');
-      } else if (move === 'call') {
-        for (let i = G.foes.filter((f) => !f.boss && f.hp > 0).length; i < 2; i++) {
-          const f = spawnFoe('runner', clamp(b.x + (i ? 60 : -60), 30, G.layout.width - 30), GROUND);
-          f.hp = f.max = Math.max(8, Math.round(f.hp * 0.5)); f.t = 40;
-        }
-        say(b, '내 패를 받아라!', '#ffe9a8', 50);
-      }
-      if (boost > 1) { wave(b.x + b.w / 2, 1, 3.4, 14, false); wave(b.x - b.w / 2, -1, 3.4, 14, false); }
-    }
-    function attack(b, moves, restT) {
-      const p = G.player, dx = p.x - b.x, toward = Math.sign(dx) || 1;
-      b.dir = toward;
-      if (b.state === 'rest') {
-        b.t--;
-        b.vx = Math.abs(dx) > 220 ? toward * 1.2 : Math.abs(dx) < 90 ? -toward : 0;
-        if (b.t <= 0) {
-          const opts = moves.filter((x) => x !== b.move || moves.length === 1);
-          b.move = opts[Math.floor(rng() * opts.length)]; b.state = 'tell'; b.t = b.p2 ? quick(b.move) : TELL[b.move]; b.vx = 0; emit('tell');
-        }
-      } else if (b.state === 'tell') {
-        b.t--; b.vx = 0;
-        if (b.t <= 0) { run(b.move, b); b.state = 'rest'; b.t = b.p2 ? 10 : restT; }
-      }
-      physics(b);
-    }
-
-    // ---------- 1막: 예측 베팅 + 행운 빚 ----------
-    function placeBet(b) {
-      const m = G.gm, combo = b.hp < b.max * 0.75;
-      const count = {};
-      for (let i = 0; i < m.hist.length - (combo ? 1 : 0); i++) {
-        const key = combo ? m.hist[i] + '>' + m.hist[i + 1] : m.hist[i];
-        count[key] = (count[key] || 0) + 1;
-      }
-      const top = Object.keys(count).sort((a, c) => count[c] - count[a]);
-      const key = top.length ? top[rng() < 0.3 && top.length > 1 ? 1 : 0] : combo ? 'jump>attack' : 'attack';
-      const seq = key.split('>');
-      m.bet = { seq, i: 0, grace: 45, t: combo ? 260 : 190 };
-      say(b, "이번엔 '" + seq.map((s) => LABEL[s]).join(' → ') + "'에 건다!", '#ffe45c', 110);
-      emit('tell');
-    }
-    function springTrap(b, action, line) {
-      const p = G.player, ahead = action === 'dashR' ? 100 : action === 'dashL' ? -100 : 0;
-      G.zones.push({ x: clamp(p.x + ahead, 40, G.layout.width - 40), y: GROUND, w: 110, h: 240, t: 28, t0: 28, dmg: 18 });
-      if (action === 'jump') for (let i = -1; i <= 1; i++) shoot(clamp(p.x + i * 46, 20, G.layout.width - 20), 40, 0, 3.6, { dmg: 10, text: CARDS[i + 1] });
-      say(b, line || '적중! 네 버릇은 다 적어 뒀거든.', '#ff6b8a');
-    }
-    function resolveBet(action) {
-      const m = G.gm, b = boss(), bet = m.bet;
-      if (!b || !bet || bet.grace > 0) return;
-      if (action === bet.seq[bet.i]) {
-        if (++bet.i < bet.seq.length) return;
-        m.bet = null; m.betCd = 340; springTrap(b, action);
-      } else {
-        m.bet = null; m.betCd = 420;
-        b.stun = 150; b.state = 'rest'; b.t = 30;
-        banner('베팅 실패! 지금이다!', '#8be8a8'); say(b, '어라? 그걸 할 줄은…', '#cfd6ff');
-        emit('stagger');
-      }
-    }
-    function reversal(b) {
-      const m = G.gm;
-      m.debt = 0; m.invert = 260; m.bet = null; m.betCd = 420;
-      b.stun = 220; b.state = 'rest'; b.t = 30;
-      m.pit = { x: b.x, t: 220 };
-      banner('확률 역전! 행운 빚을 갚을 시간', '#ff6b8a');
-      say(b, '내 주사위가 왜 이쪽으로 와?!', '#ff9db5', 140);
-      for (const s of G.shots) if (!s.friendly && s.life > 0) {
-        const a = Math.atan2(b.y - 30 - s.y, b.x - s.x);
-        Object.assign(s, { friendly: true, grav: 0, bomb: false, vx: Math.cos(a) * 7, vy: Math.sin(a) * 7, dmg: 30, life: 160 });
-      }
-      for (const f of G.foes) if (!f.boss && f.hp > 0) {
-        fx({ type: 'ring', x: b.x, y: b.y - 24, r: 40, t: 14, color: '#ff9db5' });
-        damageFoe(f, 9999, 1, 4);
-        b.hp = Math.max(floorHp(b, 0), b.hp - Math.round(b.max * 0.012));
-      }
-      G.quake = Math.max(G.quake, 24);
-      emit('boom');
-    }
-    function act1(b) {
-      const m = G.gm, p = G.player;
-      if (!m.unlucky && b.hp < b.max * 0.75) {
-        m.unlucky = true;
-        banner('행운 고갈! 세상의 운까지 빼앗는다', '#ff9db5');
-        say(b, '내 운이 모자라면 남의 걸 쓰면 되지!', '#ff9db5', 130);
-      }
-      if (m.unlucky) {
-        if (m.t % 95 === 0) G.zones.push({ x: clamp(p.x + (rng() - 0.5) * 260, 40, G.layout.width - 40), y: GROUND, w: 64, h: 200, t: 56, t0: 56, dmg: 13 });   // 건물 잔해
-        if (m.t % 260 === 130) { fx({ type: 'flash', t: 18, life: 18, color: '#fff6c8' }); G.quake = Math.max(G.quake, 16); num(p.x, p.y - 80, '조명 파열!', '#fff6c8'); emit('boom'); }
-      }
-      if (m.pit && --m.pit.t <= 0) m.pit = null;
-      if (!m.bet && --m.betCd <= 0 && m.invert <= 0) placeBet(b);
-      if (m.bet) {
-        if (m.bet.grace > 0) m.bet.grace--;
-        if (--m.bet.t <= 0) { m.bet = null; m.betCd = 260; say(b, '쳇, 무효 판이네.', '#cfd6ff', 60); }
-      }
-      attack(b, ['cards', 'dice', 'call'], 80);
-    }
-
-    // ---------- 2막: 칩 정산 ----------
-    function settle(b) {
-      const m = G.gm;
-      const total = Math.round(m.pot * m.mult);
-      if (!total) return;
-      b.hp = Math.max(1, b.hp - total);
-      banner('정산! ' + total + ' 피해', '#8be8a8');
-      fx({ type: 'burst', x: DEVICE_X, y: GROUND - 40, r: 130, t: 24, life: 24, color: '#ffe45c', spokes: 18 });
-      m.pot = 0; m.stack = 0; m.mult = 1;
-      b.stun = 70; b.state = 'rest'; b.t = 30; b.flash = 8; b.hurt = 14;
-      G.quake = Math.max(G.quake, 18);
-      emit('boom');
-    }
-    function act2(b) {
-      const m = G.gm, p = G.player;
-      if (m.broken > 0 && --m.broken === 0) num(DEVICE_X, GROUND - 60, '정산기 복구', '#8be8a8');
-      if (m.eat > 0 && --m.eat === 0) { b.scale = m.baseScale; say(b, '꺼억… 소화 다 됐다.', '#cfd6ff'); }
-      if (m.smashCd > 0) m.smashCd--;
-      const worth = m.pot * m.mult;
-      // 욕심 벌: 너무 많이 쌓으면 보스가 칩을 먹으러 옵니다. 그 전에 정산해야 합니다.
-      if (b.state === 'rest' && !m.eat && !m.broken && worth > b.max * 0.14) {
-        b.move = 'eat'; b.state = 'tell'; b.t = TELL.eat; say(b, '그 칩, 내가 먹어 주지!', '#ff6b8a', 90); emit('tell');
-      } else if (b.state === 'rest' && m.smashCd <= 0 && m.pot > 0 && !m.broken) {
-        b.move = 'smash'; b.state = 'tell'; b.t = TELL.smash; m.interrupt = 0; say(b, '정산기부터 부순다! (두 번 때리면 저지)', '#ff6b8a', 80); emit('tell');
-      }
-      if (b.state === 'tell' && (b.move === 'eat' || b.move === 'smash')) {
-        b.t--; b.dir = Math.sign(DEVICE_X - b.x) || 1; b.vx = clamp((DEVICE_X - b.x) / 24, -5, 5);
-        if (b.t <= 0) {
-          if (Math.abs(b.x - DEVICE_X) < 90) {
-            if (b.move === 'eat') {
-              const grow = Math.min(0.8, (m.pot * m.mult) / b.max * 3);
-              b.scale = m.baseScale * (1 + grow); m.eat = 600;
-              banner('칩을 삼켰다! 쌓은 피해가 사라짐', '#ff6b8a');
-            } else { m.broken = 420; banner('정산기 파괴! 칩이 날아갔다', '#ff6b8a'); }
-            m.pot = 0; m.stack = 0; m.mult = 1;
-            fx({ type: 'burst', x: DEVICE_X, y: GROUND - 30, r: 120, t: 22, life: 22, color: '#ff6b8a', spokes: 14 });
-            G.quake = Math.max(G.quake, 20); emit('boom');
-          }
-          b.state = 'rest'; b.t = 90; m.smashCd = 420;
-        }
-        physics(b);
-        return;
-      }
-      attack(b, ['cards', 'dice'], m.eat ? 60 : 90);
-    }
-
-    // ---------- 3막: 법칙 도박 ----------
-    function loseLaw(b) {
-      const m = G.gm, law = m.law;
-      if (law === 'floor') m.gaps = GAPS;
-      if (law === 'gravity') m.lowG = true;
-      if (law === 'time') m.warp = true;
-      if (law === 'friction') m.ice = true;
-      if (law === 'edge') m.wrap = true;
-      m.law = null; m.lawT = 170; m.lawIdx++;
-      const step = (b.max * (ACTS[2].from - ACTS[3].from)) / LAWS.length;
-      b.hp = m.lawIdx >= LAWS.length ? floorHp(b, 2) : Math.round(b.max * ACTS[2].from - step * m.lawIdx);
-      b.stun = 90; b.state = 'rest'; b.t = 30; b.flash = 8; b.hurt = 14;
-      banner('네가 이겼다! ' + LAW_NAME[law] + ' 법칙 붕괴', '#8be8a8');
-      G.quake = Math.max(G.quake, 20); emit('stagger');
-    }
-    function act3(b) {
-      const m = G.gm, p = G.player;
-      if (m.lawCd > 0) m.lawCd--;
-      const over = --m.lawT <= 0;   // 판이 열려 있을 때는 제한 시간, 아닐 때는 다음 판까지의 시간
-      if (!m.law && over) {
-        m.law = LAWS[m.lawIdx % LAWS.length]; m.lawT = 600; m.lawHits = 0;
-        banner('판돈: ' + LAW_NAME[m.law] + '! ' + LAW_HITS + '번 맞히면 네 승리', '#c9b8ff');
-        emit('tell');
-      } else if (m.law && over) {
-        say(b, '이번 판은 내가 먹었어!', '#ff6b8a');
-        for (let i = -1; i <= 1; i++) G.zones.push({ x: clamp(p.x + i * 90, 40, G.layout.width - 40), y: GROUND, w: 66, h: 220, t: 44, t0: 44, dmg: 15 });
-        m.law = null; m.lawT = 130;
-      }
-      if (m.warp) m.warpNow = Math.floor(m.t / 100) % 2 ? 1.8 : 0.4;   // 시간이 불규칙하게 흐름
-      attack(b, ['cards', 'dice', 'call', 'trap'], 100);
-    }
-
-    // ---------- 4막: 되감기 ----------
-    function rewind(b) {
-      const m = G.gm, p = G.player;
-      m.echoes.push(m.rec); if (m.echoes.length > 3) m.echoes.shift();
-      m.rec = []; m.k = 0; m.cycle++; m.hitAt = {};
-      b.hp = m.ceil; b.stun = 0; b.state = 'rest'; b.t = 40;
-      for (const s of G.shots) s.life = 0;
-      for (const z of G.zones) z.t = 0;
-      p.x = m.snap.x; p.y = m.snap.y; p.vx = 0; p.vy = 0; p.attack = null; p.cast = null; p.invuln = Math.max(p.invuln, 60);
-      fx({ type: 'flash', t: 26, life: 26, color: '#9ff3ff' });
-      banner('⏪ 되감기! 동시에 때린 피해만 남는다', '#9ff3ff');
-      G.quake = Math.max(G.quake, 14); emit('tell');
-    }
-    function hitBy(b, who) {
-      const m = G.gm;
-      m.hitAt[who] = m.t;
-      if (m.syncCd > 0 || Object.values(m.hitAt).filter((t) => m.t - t <= 30).length < 2) return;
-      m.syncCd = 45; m.hitAt = {};
-      m.ceil = Math.max(floorHp(b, 3), m.ceil - Math.round(b.max * 0.12));
-      b.hp = Math.min(b.hp, m.ceil);
-      banner('동시 타격! 지울 수 없다', '#ffe45c');
-      fx({ type: 'burst', x: b.x, y: b.y - 40, r: 100, t: 20, life: 20, color: '#ffe45c', spokes: 12 });
-      G.quake = Math.max(G.quake, 12); emit('reflect', { x: b.x, y: b.y - 40 });
-    }
-    function act4(b) {
-      const m = G.gm;
-      if (m.syncCd > 0) m.syncCd--;
-      // 보스는 6초마다 같은 길을 되풀이합니다. 그래야 과거의 내 공격 자리를 외워 맞출 수 있습니다.
-      b.x = clamp(500 + Math.sin((m.k / LOOP) * Math.PI * 2) * 170, b.w / 2, G.layout.width - b.w / 2);
-      b.y = GROUND; b.vx = 0; b.vy = 0; b.dir = Math.sign(G.player.x - b.x) || 1;
-      b.state = Object.keys(LOOP_MOVES).some((at) => m.k >= at - 20 && m.k < +at) ? 'tell' : 'rest';
-      if (LOOP_MOVES[m.k]) run(LOOP_MOVES[m.k], b);
-      if (m.cycle >= 2 && m.k === 165) {   // 2페이즈: 지워 버린 시간의 자기 자신도 불러옵니다.
-        const x = 1000 - b.x, a = Math.atan2(G.player.y - 20 - (GROUND - 40), G.player.x - x);
-        for (let i = -1; i <= 1; i++) shoot(x, GROUND - 40, Math.cos(a + i * 0.2) * 3, Math.sin(a + i * 0.2) * 3, { dmg: 9, text: CARDS[i + 1], r: 8 });
-        num(x, GROUND - 90, '과거의 나도 불렀지', '#9ff3ff');
-      }
-    }
-    function tickEchoes() {
-      const m = G.gm, b = boss();
-      m.echoNow = [];
-      if (!b) return;
-      m.echoes.forEach((rec, i) => {
-        const f = rec[m.k];
-        if (!f) return;
-        m.echoNow.push(f);
-        if (!f.atk) return;
-        const box = { x: f.facing > 0 ? f.x - 6 : f.x + 6 - f.atk.reach, y: f.y - f.atk.h - f.atk.up, w: f.atk.reach, h: f.atk.h + f.atk.up };
-        const bw = b.w * b.scale, bh = b.h * b.scale;
-        if (box.x < b.x + bw / 2 && box.x + box.w > b.x - bw / 2 && box.y < b.y && box.y + box.h > b.y - bh) {
-          G.hitSrc = 'ghost'; damageFoe(b, f.atk.dmg * 0.5, f.facing, 0); G.hitSrc = null;
-          hitBy(b, 'echo' + i);
-        }
+    function resetPlayer(p, x) {
+      Object.assign(p, {
+        x, y: GROUND, vx: 0, vy: 0, onGround: true, attack: null, cast: null, plunge: false, dash: 0,
+        attackBuf: 0, jumpBuf: 0, padT: 0, drop: 0, jumps: 0, hurtPose: 0, hidden: false, combo: 0,
+        facing: x < 320 ? 1 : -1,
       });
     }
 
-    // ---------- 5막: 그림자 ----------
-    function act5(b) {
-      const m = G.gm, p = G.player;
-      m.intro++;
-      if (m.intro === 40) { m.noBar = true; banner('체력바를 걸었다… 사라짐'); }
-      if (m.intro === 110) { m.noName = true; banner('이름을 걸었다… 사라짐'); }
-      if (m.intro === 180) { banner('목소리를 걸었다… 사라짐'); m.mute = true; }
-      if (m.intro === 250) { b.shadow = true; m.dark = true; G.quake = Math.max(G.quake, 16); }
-      if (m.intro < 250) { b.vx = 0; physics(b); return; }
-      const dx = p.x - b.x, toward = Math.sign(dx) || 1;
-      b.dir = toward;
-      if (b.state === 'rest') {
-        b.t--; b.vx = Math.abs(dx) > 40 ? toward * 2.6 : 0;
-        if (b.t <= 0) { b.state = 'tell'; b.move = 'claw'; b.t = quick('claw'); b.vx = 0; }
-      } else {
-        b.t--; b.vx = 0;
-        if (b.t <= 0) {
-          for (let i = -1; i <= 1; i++) G.zones.push({ x: clamp(p.x + i * 84, 30, G.layout.width - 30), y: GROUND, w: 46, h: 130, t: 34 + Math.abs(i) * 14, t0: 34, dmg: 14 });
-          wave(b.x + b.w / 2, 1, 3.6, 12, false); wave(b.x - b.w / 2, -1, 3.6, 12, false);
-          b.state = 'rest'; b.t = 26;
-        }
-      }
-      physics(b);
+    // 자리에 앉아 승부를 고르는 동안
+    function pin(x) {
+      const p = G.player;
+      Object.assign(p, { x, y: GROUND, vx: 0, vy: 0, onGround: true, dash: 0, plunge: false, facing: 1 });
     }
 
-    const acts = [act1, act2, act3, act4, act5];
+    const hurt = (dmg, fromX) => hurtPlayer(dmg, fromX === undefined ? G.player.x : fromX);
+
+    // 망치가 지금 닿는 칸. 한 번 휘두름은 대상마다 한 번만 셉니다.
+    function swingBox() {
+      const p = G.player, a = p.attack;
+      if (p.plunge) return { x: p.x - 30, y: p.y - 34, w: 60, h: 56, key: 'plunge' + G.gm.plungeId };
+      if (!a || !a.def || a.t < a.def.wind || a.t >= a.def.wind + a.def.active + 2) return null;
+      return { x: p.facing > 0 ? p.x - 10 : p.x - 74, y: p.y - 70, w: 84, h: 78, key: a };
+    }
+    function struck(o) {
+      const b = swingBox();
+      if (!b || o.swing === b.key) return false;
+      const x0 = o.r ? o.x - o.r : o.x, x1 = o.r ? o.x + o.r : o.x + o.w;
+      const y0 = o.r ? o.y - o.r : o.y, y1 = o.r ? o.y + o.r : o.y + o.h;
+      if (x1 < b.x || x0 > b.x + b.w || y1 < b.y || y0 > b.y + b.h) return false;
+      o.swing = b.key;
+      return true;
+    }
+    const touching = (x, y, r) => Math.abs(x - G.player.x) < r + 10 && y > G.player.y - 46 - r && y < G.player.y + r;
+    const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+    const floorHp = (b) => Math.max(1, Math.ceil(b.max * ACTS[G.gm.act].floor));
+
+    // 도박에서 따낸 피해. 유물 배율이나 2페이즈 6배와 상관없이 정해진 만큼 털어 냅니다.
+    function smack(ratio) {
+      const m = G.gm, b = boss();
+      if (!b) return 0;
+      const amount = Math.min(Math.max(1, Math.round(b.max * ratio)), b.hp - floorHp(b));
+      if (amount <= 0) return 0;
+      const old = G.hitSrc;
+      m.special = amount;
+      G.hitSrc = 'ghost';
+      try { damageFoe(b, 1, Math.sign(b.x - G.player.x) || 1, 0); } finally { m.special = 0; G.hitSrc = old; }
+      spill(b.x, b.y - 40, Math.min(24, 6 + Math.round(ratio * 150)));
+      quake(10);
+      stop(4);
+      sfx('spill');
+      return amount;
+    }
+
+    // 떨어지는 카드. 그림자가 먼저 보이고 그 자리에 꽂힙니다.
+    function dropCard(x, delay, dmg) {
+      G.gm.rain.push({ x: clamp(x, 24, W - 24), y: -30, wait: delay || 28, dmg: dmg || 10, stuck: 0 });
+    }
+    function rainStep() {
+      const m = G.gm;
+      for (const c of m.rain) {
+        if (c.wait > 0) { c.wait--; continue; }
+        if (c.stuck) { c.stuck--; continue; }
+        c.y += 9;
+        if (!c.hit && touching(c.x, c.y, 10)) { c.hit = true; hurt(c.dmg, c.x); }
+        if (c.y >= GROUND - 14) { c.y = GROUND - 14; c.stuck = 20; c.done = true; sfx('cardflip'); }
+      }
+      m.rain = m.rain.filter((c) => !c.done || c.stuck > 0);
+    }
+
+    function newAct(i) {
+      const m = G.gm, b = boss(), p = G.player;
+      Object.assign(m, {
+        act: i, actT: 0, st: 0, state: 'start', d: {}, line: null, bubbles: [], hint: null,
+        open: false, factor: 0.3, micWanted: false, dragging: false, rain: [],
+      });
+      clearStage();
+      Object.assign(b, {
+        x: 500, y: GROUND, vx: 0, vy: 0, rot: 0, dir: -1, state: 'rest',
+        forcePose: null, forceHide: false, stun: 0, hurt: 0, flash: 0, p2: !!ACTS[i].p2,
+      });
+      p.hidden = false;
+      p.invuln = Math.max(p.invuln, 60);
+      acts[ACTS[i].id].enter(b, m.d);
+    }
+
+    function setState(state) { const m = G.gm; m.state = state; m.st = 0; }
+
+    function advance() {
+      const m = G.gm, b = boss();
+      if (!b || m.cine) return;
+      if (ACTS[m.act].id === 'slot') { transition('flip'); return; }
+      b.hp = Math.min(b.hp, floorHp(b));
+      sfx('coins');
+      newAct(m.act + 1);
+    }
+
+    function transition(name) {
+      const m = G.gm, b = boss();
+      clearStage();
+      Object.assign(m, { line: null, bubbles: [], hint: null, open: false, micWanted: false, dragging: false, rain: [] });
+      m.cine = { name, t: 0 };
+      b.forcePose = null;
+    }
+
+    function cineStep(b) {
+      const m = G.gm, p = G.player, t = ++m.cine.t;
+      if (m.cine.name === 'flip') {
+        b.x = 420; b.y = GROUND;
+        if (t === 1) { b.forcePose = 'down'; say('내, 내 칩이… 바닥?', 70); sfx('slip'); }
+        if (t === 80) { b.forcePose = 'tell'; quake(20); sfx('slam'); spill(b.x, b.y - 30, 30); say('두 배! 전부 두 배!', 120, '#ff9db5'); }
+        if (t === 130) sfx('marble');
+        if (t >= 210) {
+          m.cine = null;
+          b.hp = b.max;
+          b.p2 = true;
+          resetPlayer(p, 160);
+          newAct(4);
+        }
+      } else if (m.cine.name === 'ending') {
+        acts.last.ending(b, m.d, t);
+      }
+    }
+
+    function finishBoss(b) {
+      const m = G.gm, p = G.player;
+      if (!m || m.done) return;
+      m.done = true;
+      b.forceHide = true;
+      b.forcePose = null;
+      resetPlayer(p, 320);
+      p.invuln = Math.max(p.invuln, 120);
+      clearStage();
+      const old = G.hitSrc, n = G.fx.length;
+      G.hitSrc = 'ghost';
+      try { damageFoe(b, 1e9, 1, 0); } finally { G.hitSrc = old; }
+      G.fx = G.fx.filter((e, i) => i < n || e.type !== 'num');
+      if (b.hp <= 0) G.gm = null;
+    }
+
+    function init(b) {
+      G.gm = {
+        t: 0, act: 0, actT: 0, st: 0, state: 'start', d: {}, cine: null, special: 0, done: false,
+        line: null, bubbles: [], hint: null, open: false, factor: 0.3, micWanted: false, voice: 0,
+        dragging: false, mouse: NO_MOUSE, plungeId: 0, wasPlunge: false, spill: [], rain: [],
+        lastHp: G.player.hp, prev: {}, pressed: {},
+      };
+      G.voted = true;   // 중간 투표는 이 보스전의 규칙과 겹쳐 끕니다.
+      resetPlayer(G.player, 160);
+      newAct(0);
+    }
 
     function update(b) {
+      if (b.state === 'down' || b.hp <= 0) { if (b.t > 0) b.t--; return; }
       if (!G.gm) init(b);
-      const m = G.gm;
       if (b.flash > 0) b.flash--;
       if (b.hurt > 0) b.hurt--;
-      if (b.state === 'down') { if (b.t-- === 109) clearLaws(); physics(b); return; }
-      if (m.act < 4 && b.hp <= floorHp(b, m.act)) setAct(b, m.act + 1);
-      if (b.stun > 0 && m.act !== 3) { b.stun--; b.vx *= 0.85; physics(b); return; }
-      acts[m.act](b);
+      b.stun = b.poise = 0;
+      b.vx = b.vy = 0;
     }
 
-    // 반환값: 0보다 크면 그만큼 체력을 깎음, 0은 보스전 규칙이 대신 처리함, -1은 빗나감
     function takeHit(b, dmg) {
       if (!G.gm) init(b);
       const m = G.gm;
-      if (m.act === 0) {
-        if (b.stun <= 0 && m.invert <= 0) {
-          if (m.dodgeCd > 0) return -1;
-          m.debt++; m.dodgeCd = 30;
-          num(b.x, b.y - b.h * b.scale - 12, '행운 당겨쓰기! 회피', '#8be8a8', 40);
-          fx({ type: 'ring', x: b.x, y: b.y - 24, r: 36, t: 12, color: '#8be8a8' });
-          const away = b.x < G.player.x ? -1 : 1, wall = (away < 0 && b.x < 160) || (away > 0 && b.x > G.layout.width - 160);
-          b.x = clamp(b.x + (wall ? -away : away) * 90, b.w / 2, G.layout.width - b.w / 2);
-          if (m.debt >= DEBT_MAX) reversal(b);
-          return -1;
-        }
-        return Math.min(dmg, b.hp - floorHp(b, 0));
-      }
-      if (m.act === 1) {
-        m.pot += dmg; if (G.hitSrc !== 'echo') m.stack++; m.mult = Math.min(2.5, 1 + 0.08 * m.stack);
-        if (b.state === 'tell' && b.move === 'smash' && ++m.interrupt >= 2) { b.state = 'rest'; b.t = 60; b.vx = 0; m.smashCd = 420; num(b.x, b.y - b.h * b.scale - 30, '저지!', '#8be8a8', 60); }
-        num(b.x, b.y - b.h * b.scale - 6, '칩 +' + dmg, '#ffe27a', 36);
-        b.flash = 8; b.hurt = 14;
-        return 0;
-      }
-      if (m.act === 2) {
-        if (m.law && m.lawCd <= 0) {
-          m.lawCd = 18; m.lawHits++;
-          num(b.x, b.y - b.h * b.scale - 6, m.lawHits + ' / ' + LAW_HITS, '#c9b8ff', 40);
-          b.flash = 8; b.hurt = 14;
-          if (m.lawHits >= LAW_HITS) loseLaw(b);
-        }
-        return 0;
-      }
-      if (m.act === 3) {
-        const floor = floorHp(b, 3), low = m.ceil <= floor ? floor : floor + 1;
-        const real = Math.max(0, Math.min(dmg, b.hp - low));
-        if (G.hitSrc !== 'ghost') { b.hp -= real; hitBy(b, 'me'); } else b.hp -= real;
-        b.flash = 8; b.hurt = 14;
-        return 0;
-      }
-      return m.intro < 250 ? 0 : dmg;
+      if (m.done) return b.hp;
+      if (m.special) return m.special;
+      if (m.cine || !m.open) return 0;
+      const amount = Math.max(1, Math.ceil(dmg * m.factor / (b.p2 ? 6 : 1)));
+      const real = Math.max(0, Math.min(amount, b.hp - floorHp(b)));
+      if (real > 0) spill(b.x, b.y - 40, 3);
+      return real;
     }
 
-    // 플레이어가 한 행동을 기록하고(예측용), 정산·되감기·구멍 같은 판 규칙을 처리합니다.
+    function timers(m, input) {
+      const inp = input || NO_INPUT, p = G.player;
+      m.t++; m.actT++; m.st++;
+      m.mouse = inp.mouse || NO_MOUSE;
+      m.voice = inp.voice || 0;
+      for (const k of ['left', 'right', 'jump', 'attack', 'skill', 'space']) {
+        m.pressed[k] = (!!inp[k] && !m.prev[k]) || !!(inp.taps && inp.taps.has(k));
+        m.prev[k] = !!inp[k];
+      }
+      if (!!p.plunge && !m.wasPlunge) m.plungeId++;
+      m.wasPlunge = !!p.plunge;
+      if (p.hp < m.lastHp) spill(p.x, p.y - 30, Math.min(14, 2 + Math.round((m.lastHp - p.hp) / 2)));
+      m.lastHp = p.hp;
+      for (const c of m.spill) { c.t++; c.x += c.vx; c.y += c.vy; c.vy += 0.34; if (c.y > GROUND - 3) { c.y = GROUND - 3; c.vy *= -0.3; c.vx *= 0.6; } }
+      m.spill = m.spill.filter((c) => c.t < 60);
+      if (m.line && --m.line.t <= 0) m.line = null;
+      for (const o of m.bubbles) o.t--;
+      m.bubbles = m.bubbles.filter((o) => o.t > 0);
+    }
+
+    function step(b, input) {
+      const m = G.gm, id = ACTS[m.act].id;
+      rainStep();
+      acts[id].step(b, m.d, input);
+      if (G.gm !== m || m.cine || ACTS[m.act].id !== id) return;
+      if (!ACTS[m.act].manual && b.hp <= floorHp(b)) {
+        m.d.clearT = (m.d.clearT || 0) + 1;
+        m.open = false; m.micWanted = false; m.rain = [];
+        if (m.d.clearT > 45) advance();
+      }
+    }
+
     function tick(input) {
-      const b = boss(), m = G.gm, p = G.player;
+      const m = G.gm, b = boss();
       if (!m) return;
-      if (!b) { clearLaws(); m.bet = null; m.echoNow = []; m.dark = false; return; }
-      m.t++;
-      if (m.dodgeCd > 0) m.dodgeCd--;
-      if (m.invert > 0) m.invert--;
-      const pressed = (k) => (input[k] && !m.prev[k]) || !!(input.taps && input.taps.has(k));
-      const acts = [];
-      if (pressed('dash')) acts.push((input.left ? -1 : input.right ? 1 : p.facing) < 0 ? 'dashL' : 'dashR');
-      if (pressed('jump')) acts.push('jump');
-      if (pressed('attack')) acts.push('attack');
-      if (pressed('skill') || pressed('skill2')) acts.push('skill');
-      m.prev = Object.assign({}, input);
-      for (const a of acts) { m.hist.push(a); if (m.hist.length > 40) m.hist.shift(); resolveBet(a); }
-
-      // 2막 정산기: 옆에서 망치를 휘두르거나 내리찍으면 정산
-      if (m.act === 1 && !m.broken) {
-        const a = p.attack, hit = a && a.t === a.def.wind && Math.abs(p.x + p.facing * a.def.reach / 2 - DEVICE_X) < a.def.reach / 2 + 22 && p.y > GROUND - 80;
-        if (hit) settle(b);
-      }
-      // 구멍에 빠지면 다치고 가까운 발판으로
-      if (m.gaps && p.y > GROUND + 30) {
-        hurtPlayer(12, p.x);
-        const [px, py, pw] = G.layout.plats.slice().sort((a, c) => Math.abs(a[0] + a[2] / 2 - p.x) - Math.abs(c[0] + c[2] / 2 - p.x))[0];
-        p.x = px + pw / 2; p.y = py; p.vx = 0; p.vy = 0; p.plunge = false;
-      }
-      // 중력이 사라지면 날아다니는 것들도 떠오름 / 시간이 뒤틀리면 탄이 느려졌다 빨라짐
-      for (const s of G.shots) {
-        if (m.lowG && !s.friendly) s.vy -= s.grav * 0.6 + 0.012;
-        if (m.warp && !s.friendly) { s.x += s.vx * (m.warpNow - 1); s.y += s.vy * (m.warpNow - 1); }
-      }
-      // 4막: 내 움직임을 녹화하고, 지난 시간의 나를 함께 재생
-      if (m.act === 3) {
-        const a = p.attack;
-        const atk = a && a.t === a.def.wind ? { reach: a.def.reach, up: a.def.up, h: p.h, dmg: a.def.dmg || 14 } : null;
-        m.rec[m.k] = { x: p.x, y: p.y, facing: p.facing, atk, swing: !!a, dash: p.dash > 0 };
-        tickEchoes();
-        if (++m.k >= LOOP && b.hp > floorHp(b, 3)) rewind(b); else if (m.k >= LOOP) m.k = 0;
-      }
+      if (!b) { G.gm = null; return; }
+      if (m.cine || ACTS[m.act].locked) return;
+      timers(m, input);
+      step(b, input || NO_INPUT);
     }
 
-    // 테스트창: 원하는 막부터 시작
+    function locked() {
+      const m = G.gm;
+      return !!(m && boss() && (m.cine || ACTS[m.act].locked));
+    }
+
+    function lockedStep(input) {
+      const m = G.gm, b = boss();
+      if (!m || !b) return;
+      const inp = input || NO_INPUT;
+      timers(m, inp);
+      for (const e of G.fx) e.t--;
+      G.fx = G.fx.filter((e) => e.t > 0);
+      G.shots = []; G.zones = []; G.waves = [];
+      updatePlayer(NO_INPUT);
+      if (G.state !== 'play' || G.gm !== m) return;
+      if (m.cine) cineStep(b);
+      else step(b, inp);
+    }
+
     function jump(i) {
       const b = boss();
-      if (!b) return;
+      if (!b || !Number.isInteger(i) || !ACTS[i]) return;
       if (!G.gm) init(b);
-      setAct(b, i, true);
+      const m = G.gm;
+      m.cine = null; m.done = false; m.special = 0; m.spill = [];
+      G.hitstop = 0;
+      G.fx = [];
+      b.hp = Math.max(1, Math.ceil(b.max * ACTS[i].hp));
+      resetPlayer(G.player, 160);
+      m.lastHp = G.player.hp;
+      newAct(i);
     }
 
-    return { update, takeHit, tick, jump };
+    const ctx = {
+      G, rng, emit, W, GROUND, ACTS, clamp, lerp,
+      sfx, quake, stop, burst, say, bubble, hint, hurt, smack, spill, floorHp, swingBox, struck, touching, inside,
+      setState, advance, transition, finishBoss, resetPlayer, pin, dropCard, boss,
+    };
+    const acts = Object.assign({}, actsA()(ctx), actsB()(ctx));
+    return { update, takeHit, tick, locked, lockedStep, jump };
   }
 
-  create.ACTS = ACTS; create.LAW_NAME = LAW_NAME; create.GAPS = GAPS; create.DEBT_MAX = DEBT_MAX;
-  create.LAW_HITS = LAW_HITS; create.DEVICE_X = DEVICE_X; create.LOOP = LOOP; create.LABEL = LABEL;
+  Object.assign(create, { ACTS, W });
   if (typeof module !== 'undefined') module.exports = create;
   else root.GAMBLER = create;
 })(this);

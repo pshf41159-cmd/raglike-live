@@ -1,785 +1,447 @@
-/* 음유시인 추랑이: 라그를 영웅담 속 악당으로 잡으러 온 음유시인. 싸움 전체가 한 곡이라 모든 것이 박자에 맞춰 돕니다.
-   원안 지시서/음유시인-원안.md, 설계 지시서/음유시인-설계.md.
-   규칙만 담당하고 그림과 소리는 bard-view.js. */
+/* 음유시인 추랑이 — 처음부터 끝까지 한 곡. 라그는 돌의자에 앉아 망치와 작은 모루로 박자를 받아칩니다.
+   지시서/아이디어-2026-12-14/음유시인추랑이.md 기준. 규칙만 담당하고 그림과 소리는 bard-view.js. */
 (function (root) {
   'use strict';
+
   const ACTS = [
-    { id: 'bass', name: '1페이즈 · 낮은음 튕기기' },
-    { id: 'barrel', name: '1페이즈 · 선술집 술통' },
-    { id: 'wanted', name: '1페이즈 · 현상수배' },
-    { id: 'carriage', name: '1페이즈 · 마차 돌진' },
-    { id: 'echo', name: '1페이즈 · 영웅담 따라 하기' },
-    { id: 'verse', name: '2페이즈 · 3절 (음표와 술통)' },
-    { id: 'feint', name: '2페이즈 · 엇박' },
-    { id: 'chorus', name: '2페이즈 · 후렴 (마차와 인장)' },
-    { id: 'final', name: '마지막 · 도레미파솔라시' },
+    { id: 'tune', name: '서주 · 조율', hp: 1, floor: 1, manual: true },
+    { id: 'knight', name: '1절 · 기사의 노래', hp: 1, floor: 0.83 },
+    { id: 'call', name: '2절 · 주고받기', hp: 0.83, floor: 0.66 },
+    { id: 'round', name: '3절 · 돌림노래', hp: 0.66, floor: 0.5 },
+    { id: 'dragon', name: '4절 · 용의 노래', hp: 0.5, floor: 0.33 },
+    { id: 'lute', name: '간주 · 류트 뺏기', hp: 0.33, floor: 0.2 },
+    { id: 'frenzy', name: '2페이즈 · 광란의 악장', hp: 1, floor: 0.45, p2: true },
+    { id: 'rest', name: '쉬는 음', hp: 0.45, floor: 0.3, p2: true, manual: true },
+    { id: 'long', name: '마지막 악장 · 긴 음', hp: 0.3, floor: 0, p2: true, manual: true },
   ];
-  const W = 640, INTRO = 600, FINAL_AT = 0.08, P1_SHARE = 1.5, P2_SHARE = 2.5;
-  const HOLD_AT = 0.2;                      // 다섯 기술을 다 보여 주기 전에는 이 아래로 안 깎임
-  const BEAT1 = 32, BEAT2 = 24;            // 1박의 길이(프레임). 112 → 150 BPM
-  const WIN1 = 7, WIN2 = 6;                // 정박으로 치는 허용 오차(프레임)
-  const FIRST = ['bass', 'barrel', 'wanted', 'carriage', 'echo'];
-  const AGAIN = ['verse', 'feint', 'chorus', 'echo', 'verse', 'chorus', 'feint'];
-  const CALL = { verse: '3절!', feint: '엇박!', chorus: '후렴!', echo: '4절!' };
-  const SCALE = ['도', '레', '미', '파', '솔', '라', '시'];
-  const ECHOES = [[0, 2, 3, 4], [0, 1, 2, 4], [0, 2, 4, 6], [0, 3, 4, 6], [0, 2, 4, 5, 6]];
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const lerp = (a, b, k) => a + (b - a) * k;
-  const fresh = () => ({
-    move: null, data: {}, objs: [], rest: 0, quiet: 0, shouts: [], bubble: null, tavern: 0, glass: 0, circle: null, carriage: null,
-    gray: 0, white: 0, bw: 0, torches: 0, barGone: false, done: false, stamp: null, prompt: false,
-  });
+
+  const W = 640, BEAT = 30, WIN = 9, SPEED = 4;
+  const HIT_X = 186, LANE_Y = [176, 204, 232, 260];
+  const KEYS = ['left', 'down', 'jump', 'right'];          // ← ↓ ↑ →
+  const LUTE_KEYS = ['left', 'down', 'right', 'keyf'];     // A S D F
+  const MIC = { x: 500, y: 62, w: 126, h: 24 };
+  const HOLD_NEED = 480;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const NO_MOUSE = { x: 320, y: 180, down: false, click: false };
 
   function create(api) {
-    const { G, rng, hurtPlayer, damageFoe, emit, updatePlayer, NO_INPUT, GROUND } = api;
+    const { G, rng, emit, hurtPlayer, damageFoe, updatePlayer, NO_INPUT, GROUND } = api;
     const boss = () => G.foes.find((f) => f.kind === 'bard' && f.hp > 0);
-    const beatLen = () => (G.bd.p2 ? BEAT2 : BEAT1);
+    const M = () => G.bd;
+    const sfx = (fx, n) => emit('bard', { fx, n: n || 0 });
+    const quake = (n) => { G.quake = Math.max(G.quake || 0, n); };
+    function burst(x, y, r, color) { G.fx.push({ type: 'burst', x, y, r, color: color || '#ffd45e', life: 18, t: 18, spokes: 14 }); }
+    function say(text, t, color) { M().line = { text, t: t || 120, color: color || '#fff1d6' }; }
+    function hint(text) { M().hint = text; }
+    const floorHp = (b) => Math.max(1, Math.ceil(b.max * ACTS[M().act].floor));
 
-    // ---------- 공통 도구 ----------
-    const fx = (o) => G.fx.push(o);
-    const sfx = (name, extra) => emit('bard', Object.assign({ fx: name }, extra));
-    function shout(text, size, color, o) {
-      const s = Object.assign({ text, size, color: color || '#fff', t: 0, life: 56, x: 320, y: 110, tilt: 0 }, o || {});
-      G.bd.shouts.push(s);
-      if (G.bd.shouts.length > 6) G.bd.shouts.shift();
-      return s;
-    }
-    const bubble = (who, text, t) => { G.bd.bubble = { who, text, t: t || 90 }; };
-    const quake = (n) => { G.quake = Math.max(G.quake, n); };
-    const stop = (n) => { G.hitstop = Math.max(G.hitstop, n); };
-    const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const rect = (cx, cy, w, h) => ({ x: cx - w / 2, y: cy - h / 2, w, h });
-    const body = () => { const p = G.player; return { x: p.x - p.w / 2, y: p.y - p.h, w: p.w, h: p.h }; };
-    const burst = (x, y, r, color) => fx({ type: 'burst', x, y, r, t: 18, life: 18, color: color || '#ffd45e', spokes: 14 });
-    const ring = (x, y, r, color) => fx({ type: 'ring', x, y, r, t: 16, color: color || '#ffd45e' });
-    const dust = (x, y) => fx({ type: 'dust', x, y: y === undefined ? GROUND : y, t: 18, life: 18, big: true });
-    const add = (o) => { o.t = 0; G.bd.objs.push(o); return o; };
-    const toPlayer = (b) => Math.sign(G.player.x - b.x) || 1;
-    function walkBoss(b, tx, v) {
-      const dx = tx - b.x;
-      b.y = GROUND; b.rot = 0;
-      if (Math.abs(dx) <= v) { b.x = tx; b.forcePose = 'normal'; b.dir = toPlayer(b); return true; }
-      b.x += Math.sign(dx) * v; b.dir = Math.sign(dx); b.forcePose = Math.floor(G.bd.t / 8) % 2 ? 'nod' : 'normal';
-      return false;
-    }
-    // 라그의 반대쪽 자리
-    const farSide = () => (G.player.x < W / 2 ? 530 : 110);
-
-    // 지금 라그의 망치가 닿는 네모
-    function swingBox() {
-      const p = G.player, a = p.attack;
-      if (a && a.t >= a.def.wind && a.t <= a.def.wind + a.def.active) {
-        const up = a.def.up + 8;
-        return { x: p.facing > 0 ? p.x - 10 : p.x + 10 - a.def.reach - 6, y: p.y - p.h - up, w: a.def.reach + 6, h: p.h + up + 6 };
-      }
-      if (p.plunge && !p.onGround) return { x: p.x - 18, y: p.y - 14, w: 36, h: 26 };
-      return null;
-    }
-    // 물건을 치는 판정: 한 번 휘두를 때 같은 물건은 한 번만
-    function struck(o, r) {
-      const sb = swingBox();
-      if (!sb || !overlap(sb, r)) return false;
-      const p = G.player, owner = p.attack || (G.bd.plungeSet = G.bd.plungeSet || {});
-      if (!owner.bd) owner.bd = new Set();
-      if (owner.bd.has(o)) return false;
-      owner.bd.add(o);
-      stop(3); emit('hit', { heavy: true }); fx({ type: 'spark', x: clamp(p.x + p.facing * 30, r.x, r.x + r.w), y: r.y + r.h / 2, t: 10, color: '#fff2a8' });
-      return true;
-    }
-    function danger(o, r, dmg, fromX) {
-      if (o && o.done) return false;
-      if (!overlap(body(), r)) return false;
-      if (!hurtPlayer(dmg, fromX === undefined ? r.x + r.w / 2 : fromX)) return false;
-      if (o) o.done = true;
-      missBeat();
-      return true;
-    }
-    // 보스에게 직접 피해(역이용). ratio는 최대 체력의 비율.
-    function smack(ratio, why) {
-      const b = boss();
-      if (!b) return;
+    function smack(ratio) {
+      const m = M(), b = boss();
+      if (!b) return 0;
+      const amount = Math.min(Math.max(1, Math.round(b.max * ratio)), b.hp - floorHp(b));
+      if (amount <= 0) return 0;
+      const old = G.hitSrc;
+      m.special = amount;
       G.hitSrc = 'ghost';
-      damageFoe(b, b.max * ratio * (b.p2 ? 0.5 : 1), Math.sign(b.x - G.player.x) || 1, 0);
-      G.hitSrc = null;
-      stop(7); quake(10); burst(b.x, b.y - 34, 70);
-      emit('bonk');
-      if (why) shout(why, 34, '#ffe45c', { y: 92 });
-      G.bd.combo = Math.min(12, G.bd.combo + 2);
+      try { damageFoe(b, 1, 1, 0); } finally { m.special = 0; G.hitSrc = old; }
+      return amount;
     }
-    function missBeat() {
-      const m = G.bd;
-      if (m.combo > 0) sfx('sag');
-      m.combo = Math.max(0, m.combo - 3);
+    const hurt = (dmg) => { const p = G.player; p.invuln = 0; hurtPlayer(dmg, p.x + 1); M().combo = 0; sfx('sour'); };
+
+    function seat() {
+      Object.assign(G.player, {
+        x: 130, y: GROUND, vx: 0, vy: 0, onGround: true, attack: null, cast: null, plunge: false, dash: 0,
+        attackBuf: 0, jumpBuf: 0, padT: 0, drop: 0, jumps: 0, hurtPose: 0, hidden: false, combo: 0, facing: 1,
+      });
     }
 
-    // ---------- 박자 ----------
-    // 정박에서 몇 프레임 벗어났는지
-    function offBeat(clock) {
-      const len = beatLen(), ph = ((clock % len) + len) % len;
-      return Math.min(ph, len - ph);
+    // ---------- 음표 ----------
+    function add(lane, inBeats, o) {
+      const m = M();
+      const n = Object.assign({ lane, at: m.beatAt + Math.round(inBeats * BEAT), hold: 0, held: false, done: false }, o);
+      m.notes.push(n);
+      return n;
     }
-    const onBeat = (clock) => offBeat(clock) <= (G.bd.p2 ? WIN2 : WIN1);
-    const measureBeat = () => Math.floor(G.bd.clock / beatLen()) % 4;   // 0~3, 2가 '셋', 3이 빈틈
+    // 다음 소절의 첫 박: 지금보다 lead 박 뒤의 정박
+    const lead = (beats) => { const m = M(); m.beatAt = (Math.ceil(m.clock / BEAT) + beats) * BEAT; };
+    const quiet = () => !M().notes.length;
 
-    // 곡을 처음부터 다시 셉니다. 누른 시각도 같은 시계라 함께 지워야 Z가 계속 먹힙니다.
-    function restartClock() { Object.assign(G.bd, { clock: 0, seen: -1, presses: [], pressAt: -99, swingGood: false }); }
-
-    // 매 프레임(타격 정지 중에도) 곡이 흘러갑니다.
-    function pulse(input) {
-      const m = G.bd;
-      if (!m || m.intro < INTRO || m.cine) return;
-      m.clock++;
-      const held = !!(input && input.attack), tapped = !!(input && input.taps && input.taps.has('attack'));
-      // 누르는 순간만 셉니다(타격 정지 동안 남아 있는 tap은 한 번).
-      if (((held && !m.prevAttack) || (tapped && !m.prevTap)) && m.clock - m.pressAt > 3) { m.pressAt = m.clock; m.presses.push(m.clock); }
-      m.prevAttack = held; m.prevTap = tapped;
-      const sixteenth = beatLen() / 4;
-      if (m.clock % sixteenth === 0 && !m.quiet) emit('bard', { step: m.clock / sixteenth, level: m.move && m.move.id === 'final' ? 12 : m.combo, p2: !!m.p2 });
-      if (m.quiet > 0) m.quiet--;
-    }
-
-    // ---------- 상태 ----------
-    function init(b) {
-      G.bd = Object.assign({ t: 0, intro: 0, cine: null, clock: 0, seen: -1, combo: 0, presses: [], pressAt: -99, prevAttack: false, prevTap: false, swing: null, swingGood: false, first: 0, again: 0, last: '', p2: false }, fresh());
-      G.voted = true;   // 중간 시청자 투표는 곡을 끊어서 끕니다.
-      G.layout = { width: W, plats: [], pads: [] };
-      G.player.x = -20; G.player.facing = 1; G.player.vx = 0;
-      Object.assign(b, { x: 700, y: GROUND - 86, dir: -1, forcePose: 'normal', rot: 0, sq: 0 });
-    }
-
-    // ---------- 기술 ----------
-    function startMove(id) {
-      const m = G.bd, b = boss(), len = beatLen(), now = Math.floor(m.clock / len);
-      const at = m.p2 ? now + 1 : (Math.floor(now / 4) + 1) * 4;   // 1페이즈는 마디 첫 박에 맞춰 시작
-      m.move = { id, at, n: -1 };
-      m.data = {}; m.circle = null; m.prompt = false;
-      Object.assign(b, { y: GROUND, rot: 0, sq: 0, forcePose: null, state: 'rest' });
-      m.seen = now;
-    }
-    function done(rest) {
-      const m = G.bd;
-      m.move = null; m.data = {}; m.circle = null; m.carriage = null; m.tavern = 0; m.glass = 0; m.quiet = 0; m.prompt = false; m.stamp = null;
-      m.objs = m.objs.filter((o) => o.k === 'shard');
-      m.rest = rest === undefined ? (m.p2 ? 0 : 20) : rest;
-      const b = boss();
-      if (b) Object.assign(b, { y: GROUND, rot: 0, sq: 0, forcePose: null });
-    }
-    function nextMove(b) {
-      const m = G.bd;
-      if (!m.p2) {
-        if (m.first < FIRST.length) return FIRST[m.first++];
-        const list = FIRST.filter((x) => x !== m.last);
-        return (m.last = list[Math.floor(rng() * list.length)]);
+    // 눌린 키를 음표에 대 봅니다. 맞으면 onHit, 놓치면 onMiss.
+    function judge(d, inp, keys, onHit, onMiss) {
+      const m = M();
+      for (let lane = 0; lane < 4; lane++) {
+        if (!m.pressed[keys[lane]]) continue;
+        m.flashLane[lane] = 10;
+        const n = m.notes.filter((q) => q.lane === lane && !q.done && !q.held && !q.ghost && Math.abs(q.at - m.clock) <= WIN).sort((a, b) => a.at - b.at)[0];
+        if (!n) continue;
+        if (n.ribbon) { n.done = true; hurt(8); say('빨간 리본 음표는 치면 안 돼!', 80, '#ff9db5'); continue; }
+        if (n.hold) { n.held = true; sfx('anvil', lane); continue; }
+        n.done = true; good(n); onHit(n);
       }
-      if (b.hp <= Math.ceil(b.max * FINAL_AT)) return 'final';
-      const id = AGAIN[m.again++ % AGAIN.length];
-      shout(CALL[id], 46, '#ffb02e', { y: 100, edge: '#5a1010' });
-      sfx('choir', { n: m.again });
-      return id;
-    }
-
-    // --- 물건 만들기 ---
-    function fireNote(b, fast) {
-      const len = beatLen(), dir = toPlayer(b), x0 = b.x + dir * 30;
-      const v = clamp(Math.abs(G.player.x - x0) / (len * 2), 3.2, 8.5) * (fast ? 1.25 : 1);
-      add({ k: 'note', x: x0, vx: dir * v, friendly: false });
-      b.forcePose = 'swing'; b.dir = dir; sfx('twang'); quake(6); dust(x0);
-    }
-    function rollBarrel(b, fast) {
-      const len = beatLen(), dir = toPlayer(b), x0 = b.x + dir * 26;
-      const v = clamp(Math.abs(G.player.x - x0) / (len * 2), 3, 7) * (fast ? 1.7 : 1);
-      add({ k: 'barrel', x: x0, vx: dir * v, fast: !!fast });
-      sfx('roll');
-    }
-    function dropStamp(x, dmg) {
-      const b = boss();
-      G.bd.stamp = { x, t: 0 };
-      sfx('slam'); quake(20); stop(6); dust(x - 30); dust(x + 30); burst(x, GROUND - 10, 90, '#d61f2c');
-      if (Math.abs(G.player.x - x) < 46 && G.player.y > GROUND - 100) danger(null, body(), dmg, x);
-      if (b && Math.abs(b.x - x) < 58) {
-        b.forcePose = 'squash'; G.bd.data.flat = 40;
-        smack(0.1, '왕명 취소!');
-        bubble('boss', '잠깐! 저건 나잖아!', 70);
-      }
-    }
-
-    // ---------- 물건 움직임 ----------
-    function objStep(o) {
-      const m = G.bd, b = boss(), len = beatLen();
-      if (o.k === 'shard') { o.vy += o.g || 0.25; o.x += o.vx; o.y += o.vy; return o.y < 400; }
-      if (!b) return false;
-      if (o.k === 'note') {
-        o.x += o.vx;
-        if (o.friendly) {
-          if (Math.abs(o.x - b.x) < 24) {
-            smack(0.05);
-            bubble('boss', '어허! 그건 네 파트가 아닌데?', 70);
-            sfx('belly');
-            return false;
+      for (const n of m.notes) {
+        if (n.done || n.ghost) continue;
+        if (n.held) {
+          const end = n.at + n.hold, down = !!inp[keys[n.lane]];
+          if (!down || m.clock > end + WIN) {
+            n.done = true;
+            if (Math.abs(m.clock - end) <= WIN + 3) { good(n); onHit(n); }
+            else { hurt(6); onMiss(n); }
           }
-          return o.x > -60 && o.x < W + 60;
+        } else if (m.clock > n.at + WIN) {
+          n.done = true;
+          if (!n.ribbon) { hurt(6); onMiss(n); }
         }
-        if (struck(o, rect(o.x, GROUND - 22, 40, 44))) {
-          if (m.swingGood) { o.friendly = true; o.vx = (Math.sign(b.x - o.x) || 1) * 8.5; shout('도!', 40, '#fff27a', { x: clamp(o.x, 60, 580), y: 230 }); sfx('ding'); return true; }
-          for (let i = 0; i < 6; i++) add({ k: 'shard', x: o.x, y: GROUND - 24, vx: (rng() - 0.5) * 5, vy: -2 - rng() * 3, c: '#ffd45e' });
-          return false;
-        }
-        danger(o, rect(o.x, GROUND - 16, 26, 30), 10, o.x - o.vx * 4);
-        return o.x > -60 && o.x < W + 60;
       }
-      if (o.k === 'barrel') {
-        o.x += o.vx;
-        const dented = m.objs.find((d) => d.k === 'dented' && !d.dead);
-        if (dented && o.fast && Math.abs(o.x - dented.x) < 28) {   // 둘째 통이 찌그러진 통을 밟고 날아감
-          add({ k: 'flyer', x0: o.x, x: o.x, y: GROUND - 20 });
-          sfx('crack'); shout('콰직!', 34, '#ffcf7a', { x: clamp(o.x, 60, 580), y: 220 });
-          return false;
-        }
-        if (struck(o, rect(o.x, GROUND - 17, 36, 34))) {
-          if (m.swingGood && !o.fast && !dented) { add({ k: 'dented', x: o.x, life: len * 4 }); sfx('dent'); shout('좋아!', 26, '#aef7e6', { x: clamp(o.x, 40, 600), y: 240 }); }
-          else for (let i = 0; i < 8; i++) add({ k: 'shard', x: o.x, y: GROUND - 16, vx: (rng() - 0.5) * 6, vy: -2 - rng() * 4, c: '#9a6434' });
-          return false;
-        }
-        danger(o, rect(o.x, GROUND - 14, 28, 26), o.fast ? 13 : 10, o.x - o.vx * 4);
-        return o.x > -60 && o.x < W + 60;
-      }
-      if (o.k === 'dented') return o.t < o.life;
-      if (o.k === 'flyer') {
-        const q = o.t / 26;
-        o.x = lerp(o.x0, b.x, q); o.y = GROUND - 20 - Math.sin(Math.PI * Math.min(1, q)) * 120;
-        if (q < 1) return true;
-        smack(0.07, '명중!');
-        sfx('foam');
-        for (let i = 0; i < 22; i++) add({ k: 'shard', x: b.x, y: GROUND - 40, vx: (rng() - 0.5) * 7, vy: -rng() * 5, c: i % 2 ? '#fff6d0' : '#e8b04a' });
-        return false;
-      }
-      if (o.k === 'slash') {
-        o.x += o.vx;
-        if (struck(o, rect(o.x, GROUND - 26, 34, 52))) {
-          const d = m.data;
-          d.parry = (d.parry || 0) + 1; o.hit = true;
-          shout(d.parry + '절!', 34 + d.parry * 8, '#fff27a', { y: 108 }); sfx('fanfare', { n: d.parry });
-          if (d.parry >= 3) {
-            smack(0.1, '줄이 끊어졌다!');
-            d.stun = len * 4; b.forcePose = 'panic'; sfx('snap');
-            bubble('boss', '내, 내 줄!', 70);
+      m.notes = m.notes.filter((q) => !q.done && !(q.ghost && m.clock > q.at + 30));
+    }
+    function good(n) {
+      const m = M();
+      m.combo++;
+      m.swing = 10;
+      m.flashLane[n.lane] = 14;
+      sfx('anvil', n.lane);
+      burst(HIT_X, LANE_Y[n.lane], 26, ['#ff8a80', '#80d8ff', '#a5ffb0', '#ffe45c'][n.lane]);
+    }
+
+    // ---------- 막 ----------
+    const acts = {
+      // 서주: 촛불 셋을 듣고 네 번째에 같이 치기
+      tune: {
+        enter(b, d) { Object.assign(d, { beat: 0, t: -90 }); say('손님, 노래 중에 일어나는 건 실례야. 아, 못 일어나지?', 170); hint('딩, 딩, 딩 — 네 번째 박에 Z 로 모루 치기'); },
+        step(b, d) {
+          const s = ++d.t, m = M();
+          if (s <= 0) return;
+          for (let i = 1; i <= 3; i++) if (s === i * BEAT) { d.beat = i; sfx('ding', i); b.forcePose = 'strum'; }
+          if (m.pressed.attack) {
+            m.swing = 10; sfx('anvil', 1);
+            if (Math.abs(s - 4 * BEAT) <= WIN + 2) { sfx('drum'); quake(14); burst(HIT_X, LANE_Y[1], 80); d.go = 1; }
+            else { say('박자가 틀렸어. 처음부터.', 60, '#ff9db5'); d.t = -40; d.beat = 0; }
           }
-          return false;
-        }
-        if (danger(o, rect(o.x, GROUND - 22, 20, 40), 14, o.x - o.vx * 4)) m.data.parry = 0;
-        return o.x > -40 && o.x < W + 40;
-      }
-      if (o.k === 'knight') {
-        const q = o.t / o.fly;
-        o.x = lerp(o.x0, o.tx, Math.min(1, q)); o.y = lerp(150, GROUND, Math.min(1, q * q));
-        if (q >= 0.85) danger(o, rect(o.x, o.y - 30, 44, 60), 18, o.x0);
-        if (q >= 1 && !o.landed) { o.landed = true; quake(12); dust(o.x); sfx('glass'); }
-        return o.t < o.fly + 30;
-      }
-      if (o.k === 'solfa') return solfaStep(o);
-      return true;
-    }
-
-    // ---------- 마차 ----------
-    function carriageStep(b) {
-      const m = G.bd, c = m.carriage;
-      if (!c) return;
-      c.t++;
-      if (c.state === 'wait') { b.x = c.x; b.y = GROUND - 78; b.dir = c.dir; b.forcePose = 'point'; return; }
-      if (c.state === 'run' || c.state === 'back') {
-        c.x += c.dir * c.v;
-        b.x = clamp(c.x, -40, W + 40); b.y = GROUND - 78; b.dir = c.dir; b.forcePose = c.state === 'run' ? 'point' : 'strum';
-        // 뒷바퀴는 돌아올 때 박자마다 튀어 땅을 찍습니다.
-        const len = beatLen(), ph = (m.clock % len) / len;
-        c.hop = c.state === 'back' ? Math.sin(ph * Math.PI) * 26 : 0;
-        const wx = c.x - c.dir * 40;
-        if (c.state === 'back') {
-          if (m.clock % len === 0 && wx > -30 && wx < W + 30) { sfx('stomp'); quake(7); dust(wx); }
-          if (struck(c, rect(wx, GROUND - 20 - c.hop * 0.4, 40, 44))) {
-            if (m.swingGood) { crash(b, c, wx); return; }
-            sfx('dent'); shout('박자가 아니야!', 18, '#c9c4dd', { x: clamp(wx, 80, 560), y: 230 });
-          }
-        }
-        danger(c.hit, rect(c.x, GROUND - 26, 74, 46), 15, c.x - c.dir * 60);
-      }
-    }
-    function crash(b, c, wx) {
-      const m = G.bd;
-      sfx('ding'); sfx('crash'); quake(18);
-      add({ k: 'shard', x: wx, y: GROUND - 20, vx: -c.dir * 3, vy: -6, c: '#7a4a20', wheel: true });
-      for (let i = 0; i < 18; i++) add({ k: 'shard', x: c.x + (rng() - 0.5) * 60, y: GROUND - 30, vx: (rng() - 0.5) * 6, vy: -1 - rng() * 5, c: i % 2 ? '#8c2233' : '#e0b84a' });
-      m.carriage = null;
-      m.data.fly = { x0: clamp(c.x, 80, 560), x1: clamp(c.x + c.dir * 120, 70, 570), t: 0 };
-      shout('바퀴 빠졌다!', 36, '#ffe45c', { y: 92 });
-    }
-
-    // ---------- 마지막 도레미 ----------
-    function solfaStep(o) {
-      const m = G.bd, p = G.player, d = m.data;
-      const q = o.t / o.fly;
-      if (o.shape === 'seal') { o.x = o.tx; o.y = lerp(-30, GROUND - 30, Math.min(1.2, q)); }
-      else { o.x = lerp(o.x0, o.tx, q); o.y = o.shape === 'knight' ? GROUND - 20 - Math.sin(Math.PI * Math.min(1, q)) * 110 : GROUND - 20; }
-      if (struck(o, rect(o.x, o.y, 44, 44))) {
-        shout(SCALE[d.n] + '!', 30 + d.n * 5, '#fff27a', { y: 108 }); sfx('solfa', { n: d.n });
-        burst(o.x, o.y, 50);
-        d.n++; d.waiting = false; m.combo = Math.min(12, m.combo + 1);
-        return false;
-      }
-      if (o.t <= o.fly + 8) return true;
-      // 놓치면 불협화음, 처음부터
-      sfx('dissonance'); quake(14);
-      shout('처음부터!', 30, '#ff6b6b', { y: 108 });
-      p.invuln = 0; p.dash = 0;
-      hurtPlayer(6, o.x);
-      d.n = 0; d.waiting = false; d.again = beatLen() * 3;
-      m.combo = 0;
-      return false;
-    }
-    const SHAPES = ['note', 'barrel', 'seal', 'wheel', 'knight', 'note', 'slash'];
-    function spawnSolfa(b) {
-      const m = G.bd, d = m.data, p = G.player, len = beatLen();
-      const shape = SHAPES[d.n], dir = toPlayer(b);
-      // 망치가 닿는 거리(라그 앞 24px)에 정박에 도착합니다.
-      add({ k: 'solfa', shape, x0: b.x + dir * 26, x: b.x, y: GROUND - 20, tx: p.x - dir * 24, fly: len * 2 });
-      d.waiting = true; b.forcePose = 'strum'; b.dir = dir; sfx('twang');
-    }
-    function finalBeat(b) {
-      const m = G.bd, d = m.data;
-      if (d.stage === 'medley') {
-        if (d.again > 0 || d.waiting) return;
-        if (d.n >= SCALE.length) {
-          d.stage = 'period'; d.st = 0; m.objs = []; m.quiet = 99999;
-          bubble('boss', '마지막, 높은…', 80);
-          return;
-        }
-        if (m.clock % (beatLen() * 2) === 0) spawnSolfa(b);
-      }
-    }
-
-    // ---------- 기술표: beat(b, n)은 기술 시작 뒤 n번째 박, step(b)은 매 프레임 ----------
-    const moves = {
-      bass: {
-        beat(b, n) {
-          if (n === 0) { G.bd.data.side = farSide(); bubble('boss', '자아, 낮은 음부터 간다잉!', 80); }
-          if (n % 4 === 1 && n < 12) { b.forcePose = 'sing'; sfx('creak'); }
-          if (n % 4 === 2 && n < 12) fireNote(b);
-          if (n === 13) done();
-        },
-        step(b) { if (G.bd.move.n < 2) walkBoss(b, G.bd.data.side, 8); else if (G.bd.move.n % 4 === 3) b.forcePose = 'nod'; },
-      },
-      barrel: {
-        beat(b, n) {
-          const m = G.bd;
-          if (n === 0) { m.data.side = farSide(); bubble('boss', '주인장! 여기 한 통 더!', 80); sfx('paper'); }
-          if (n >= 1 && n % 2 === 1 && n < 16) sfx('hey');
-          if (n % 4 === 2 && n < 16) rollBarrel(b);
-          if (n === 11 || n === 15) { rollBarrel(b, true); shout('헤이, 헤이!', 26, '#ffcf7a', { x: 320, y: 150 }); sfx('hey'); }
-          if (n === 19) done();
-        },
-        step(b) {
-          const m = G.bd;
-          m.tavern = Math.min(1, m.tavern + 0.04);
-          if (m.move.n < 2) walkBoss(b, m.data.side, 8); else b.forcePose = m.move.n % 4 === 2 ? 'point' : 'normal';
+          if (d.go && ++d.go > 40) advance();
+          if (!d.go && s > 4 * BEAT + 24) { d.t = -40; d.beat = 0; }
         },
       },
-      wanted: {
-        beat(b, n) {
-          const m = G.bd;
-          if (n === 0) bubble('boss', '들어라! 왕명으로 저놈을 잡아라!', 90);
-          const k = n % 8;
-          if (n < 16) {
-            if (k === 0) { m.circle = { x: G.player.x, r: 110, lock: false, bounty: 100 }; sfx('paper'); }
-            if (k >= 1 && k <= 5 && m.circle) { m.circle.bounty = [500, 1000, 3000, 9999, 9999][k - 1]; m.circle.r = 110 - k * 13; sfx('coin', { n: k }); }
-            if (k === 6 && m.circle) { m.circle.lock = true; m.quiet = beatLen() / 2; m.data.drop = beatLen() / 2; }
+      // 1절: 말발굽 연타 · 성문(두 키) · 화살(꾹 눌렀다 떼기)
+      knight: {
+        enter(b, d) { Object.assign(d, { n: 0, miss: 0, kind: '', charge: 0 }); say('이건 어때! 말발굽보다 빠른 손가락!', 110); hint('←↓↑→ 로 받아치기 · 긴 음표는 누르고 있다가 끝에서 떼기'); },
+        step(b, d, inp) {
+          const m = M();
+          if (d.charge > 0) { d.charge--; b.forcePose = 'squash'; if (d.charge === 30) { sfx('crash'); quake(16); smack(0.03); say('종이 기사가 나한테 와?!', 80, '#ff9db5'); } }
+          if (quiet() && d.charge === 0) {
+            if (d.kind === 'knight' && d.miss === 0) { d.charge = 50; d.kind = ''; return; }
+            if (d.kind && d.kind !== 'knight' && d.miss === 0) smack(0.02);
+            d.kind = ['knight', 'gate', 'arrow'][d.n++ % 3]; d.miss = 0; lead(3); b.forcePose = 'sing';
+            if (d.kind === 'knight') { m.verse = '기사가 달려온다'; const a = Math.floor(rng() * 4); for (let i = 0; i < 6; i++) add((a + [0, 0, 1, 1, 2, 3][i]) % 4, i * 0.5); }
+            else if (d.kind === 'gate') { m.verse = '성문이 닫힌다'; for (const [i, pair] of [[0, 3], [1, 2], [0, 3]].entries()) for (const lane of pair) add(lane, i * 1.5, { pair: true }); }
+            else { m.verse = '활이 날아온다'; add(Math.floor(rng() * 4), 0, { hold: BEAT * 2 }); add(Math.floor(rng() * 4), 3.5, { hold: Math.round(BEAT * 1.5) }); }
           }
-          if (n === 17) done();
-        },
-        step(b) {
-          const m = G.bd, c = m.circle, d = m.data;
-          if (c && !c.lock) c.x += clamp(G.player.x - c.x, -5, 5);
-          if (d.drop > 0 && --d.drop === 0 && c) { dropStamp(c.x, 20); m.circle = null; }
-          if (d.flat > 0) { d.flat--; b.forcePose = 'squash'; } else { b.forcePose = m.move.n % 4 === 3 ? 'nod' : 'point'; b.dir = toPlayer(b); }
+          judge(d, inp, KEYS, () => smack(0.008), () => d.miss++);
         },
       },
-      carriage: {
-        beat(b, n) {
-          const m = G.bd, c = m.carriage;
-          if (n === 0) {
-            const dir = G.player.x < W / 2 ? -1 : 1;   // 라그에게서 먼 쪽에서 나타남
-            m.carriage = { state: 'wait', dir, x: dir > 0 ? 70 : W - 70, v: 0, t: 0, lit: 0, hit: {}, hop: 0 };
-            m.carriage.x = dir > 0 ? 70 : W - 70;
-            bubble('boss', '길을 비켜라아! 귀하신 시인 나가신다!', 100);
-          }
-          if (!c) return;
-          if (n >= 1 && n <= 3) { c.lit = n; sfx('window'); }
-          if (n === 4) { c.state = 'run'; c.v = 9; c.hit = {}; sfx('gallop'); }
-          if (n === 8) { c.state = 'back'; c.dir = -c.dir; c.x = c.dir > 0 ? -90 : W + 90; c.v = 4.4; c.hit = {}; sfx('gallop'); }
-          if (n === 16) done();
-        },
-        step(b) {
-          const m = G.bd, f = m.data.fly;
-          if (f) {
-            f.t++;
-            const q = Math.min(1, f.t / 40);
-            b.x = lerp(f.x0, f.x1, q); b.y = GROUND - 78 - Math.sin(Math.PI * q) * 90 + 78 * q; b.rot = q < 1 ? q * Math.PI * 4 : 0;
-            b.forcePose = q < 1 ? 'fly' : 'stun';
-            if (f.t === 1) sfx('whistle');
-            if (f.t === 40) { b.rot = 0; b.y = GROUND; smack(0.09, '고꾸라졌다!'); dust(b.x); }
-            if (f.t > 40 + beatLen() * 3) done();
-            return;
-          }
-          carriageStep(b);
-        },
-      },
-      echo: {
-        beat(b, n) {
-          const m = G.bd, d = m.data;
-          if (n === 0) {
-            d.pattern = ECHOES[Math.floor(rng() * ECHOES.length)];
-            d.lit = []; d.wrong = false; d.turn = false;
-            bubble('boss', '내가 한 소절 부르면 따라 해 보거라~ ♪', 110); sfx('glassUp');
-          }
-          if (n === 4) { d.demo = m.clock; shout('잘 들어!', 26, '#cfe8ff', { y: 96 }); }
-          if (n === 8) { d.demo = null; d.turn = true; d.from = m.clock; m.presses = m.presses.filter((t) => t >= m.clock - 9); shout('따라 쳐!', 34, '#fff27a', { y: 96 }); }
-          if (n === 12) {
-            d.turn = false;
-            if (!d.wrong && d.lit.length === d.pattern.length) {
-              smack(0.12, '쨍그랑!'); sfx('glass'); m.white = 8;
-              for (let i = 0; i < 30; i++) add({ k: 'shard', x: 320 + (rng() - 0.5) * 180, y: 80 + rng() * 80, vx: (rng() - 0.5) * 5, vy: -rng() * 3, c: ['#ff6b8a', '#6bd0ff', '#ffe45c', '#9be37a'][i % 4] });
-              bubble('boss', '아니, 내 노래를 왜 그렇게 잘 따라 불러?!', 80);
-            } else {
-              sfx('bong'); shout('땡!', 34, '#c9c4dd', { y: 108 });
-              add({ k: 'knight', x0: 320, tx: G.player.x, x: 320, y: 150, fly: beatLen() * 2 });
+      // 2절: 듣고 같은 리듬으로 되치기
+      call: {
+        enter(b, d) { Object.assign(d, { len: 3, round: 0, phase: 'gap', t: 0, song: [], miss: 0, i: 0 }); say('내 소절을 그대로 받아 봐.', 100); hint('추랑이가 친 순서를 기억했다가 같은 박자로 되치기'); },
+        step(b, d, inp) {
+          const m = M();
+          d.t++;
+          if (d.phase === 'gap') {
+            b.forcePose = 'strum';
+            if (d.t > 50) {
+              d.song = []; for (let i = 0; i < d.len; i++) d.song.push(Math.floor(rng() * 4));
+              d.phase = 'show'; d.t = 0; d.i = 0; d.hide = d.round >= 2;
+              m.verse = d.hide ? '이건 못 외우겠지?' : '따라 해 봐';
+            }
+          } else if (d.phase === 'show') {
+            b.forcePose = 'sing';
+            if (d.t % BEAT === 0) {
+              if (d.i < d.song.length) { d.now = d.song[d.i++]; sfx('lane', d.now); d.showT = 18; }
+              else { d.phase = 'answer'; d.miss = 0; lead(2); d.song.forEach((lane, k) => add(lane, k, { hidden: d.hide })); m.verse = '지금!'; b.forcePose = 'point'; }
+            }
+          } else {
+            b.forcePose = 'point';
+            judge(d, inp, KEYS, () => smack(0.008), () => d.miss++);
+            if (quiet()) {
+              if (d.miss === 0) { smack(0.045); say(d.hide ? '…어라, 외웠네?!' : '제법인데?', 80, '#ff9db5'); b.forcePose = 'panic'; d.len = Math.min(6, d.len + 1); d.round++; }
+              else say('틀렸지? 다시!', 70);
+              d.phase = 'gap'; d.t = 0;
             }
           }
-          if (n === 15) done();
+          if (d.showT > 0) d.showT--;
         },
-        step(b) {
-          const m = G.bd, d = m.data, eighth = beatLen() / 2;
-          G.donateT = Math.max(G.donateT, 240);   // 후원 알림이 유리 음표를 가리지 않게
-          m.glass = Math.min(1, m.glass + 0.05);
-          b.x += clamp(320 - b.x, -8, 8); b.y += clamp(132 - b.y, -10, 10); b.dir = toPlayer(b);
-          b.forcePose = d.demo !== null && d.demo !== undefined ? 'strum' : d.turn ? 'normal' : 'sing';
-          if (d.demo !== null && d.demo !== undefined) {
-            const t = m.clock - d.demo, slot = Math.floor(t / eighth);
-            if (slot < 8 && slot !== d.played && d.pattern.includes(slot)) { d.played = slot; sfx('chime', { n: d.pattern.indexOf(slot) }); }
+      },
+      // 3절: 맨 앞 가락만 따라가면 분신들이 화음으로 주인을 때림
+      round: {
+        enter(b, d) { Object.assign(d, { echo: [] }); say('친구들, 한 박자씩 늦게!', 100); hint('진한 음표(맨 앞 가락)만 치기 · 흐린 음표는 따라오는 분신'); },
+        step(b, d, inp) {
+          const m = M();
+          if (quiet()) {
+            lead(3); m.verse = '라라라';
+            const tune = [0, 1, 3, 1, 0, 3];
+            const shift = Math.floor(rng() * 3);
+            tune.forEach((v, i) => {
+              const lane = [0, 1, 3][(tune.indexOf(v) + shift) % 3];
+              add(lane, i * 1.5);
+              add(lane, i * 1.5 + 0.5, { ghost: 1 });
+              add(lane, i * 1.5 + 1, { ghost: 2 });
+            });
           }
-          if (d.turn) {
-            while (m.presses.length) {
-              const at = m.presses.shift() - d.from, slot = Math.round(at / eighth);
-              if (slot < 0 || slot > 7) continue;
-              if (Math.abs(at - slot * eighth) <= (m.p2 ? WIN2 : WIN1) && d.pattern.includes(slot) && !d.lit.includes(slot)) { d.lit.push(slot); sfx('chime', { n: d.lit.length - 1 }); }
-              else { d.wrong = true; sfx('sag'); }
+          judge(d, inp, KEYS, () => { smack(0.006); d.echo.push({ t: BEAT / 2 }, { t: BEAT }); }, () => {});
+          for (const e of d.echo) if (--e.t === 0) { sfx('choir'); smack(0.004); b.forcePose = 'hurt'; if (rng() < 0.25) say('내 목소리가 왜 나를 때려!', 60, '#ff9db5'); }
+          d.echo = d.echo.filter((e) => e.t > 0);
+          if (!d.echo.length) b.forcePose = 'sing';
+        },
+      },
+      // 4절: 용의 숨결은 긴 소리(허밍/스페이스), 박수 음표는 손뼉
+      dragon: {
+        enter(b, d) { Object.assign(d, { phase: 'gap', t: 0, held: 0, need: 0, claps: [], miss: 0, mic: false, loud: false, cough: 0 }); say('노래 속에서 용이 일어난다!', 100); hint('용의 숨결: Space 를 누르고 있기(또는 "음—" 허밍) · 박수 음표: Space 톡(또는 손뼉)'); },
+        step(b, d, inp) {
+          const m = M();
+          d.t++;
+          if (m.mouse.click && m.mouse.x >= MIC.x && m.mouse.x <= MIC.x + MIC.w && m.mouse.y >= MIC.y && m.mouse.y <= MIC.y + MIC.h) { d.mic = !d.mic; sfx('ding', 2); }
+          m.micWanted = d.mic;
+          const voice = d.mic ? inp.voice || 0 : 0;
+          const singing = !!inp.space || voice > 0.22;
+          const loud = voice > 0.6, clap = m.pressed.space || (loud && !d.loud);
+          d.loud = loud;
+          if (d.cough > 0) { d.cough--; b.forcePose = 'panic'; }
+          if (d.phase === 'gap') {
+            if (d.cough === 0) b.forcePose = 'sing';
+            if (d.t > 60) { d.phase = d.kind === 'breath' ? 'clap' : 'breath'; d.kind = d.phase; d.t = 0; d.held = 0; d.miss = 0; if (d.kind === 'clap') { d.claps = [60, 90, 105, 135].map((at) => ({ at, done: false })); m.verse = '박수!'; } else { d.need = 130; m.verse = '용이 숨을 들이쉰다'; sfx('inhale'); } }
+          } else if (d.phase === 'breath') {
+            if (d.t < 50) return;
+            if (d.t === 50) sfx('flame');
+            if (singing) d.held++;
+            d.shield = singing;
+            if (d.t >= 50 + d.need) {
+              if (d.held >= d.need * 0.75) { sfx('cough'); d.cough = 60; smack(0.06); say('앗 뜨거! 노래 속 용이 왜 날 물어!', 90, '#ff9db5'); }
+              else hurt(16);
+              d.phase = 'gap'; d.t = 0; d.shield = false;
             }
-          }
-        },
-      },
-      verse: {
-        beat(b, n) {
-          if (n === 0) G.bd.data.side = farSide();
-          if (n >= 1 && n % 4 === 1 && n < 12) rollBarrel(b);
-          if (n % 4 === 3 && n < 12) fireNote(b, true);
-          if (n === 10) rollBarrel(b, true);
-          if (n === 14) done();
-        },
-        step(b) { if (G.bd.move.n < 1) walkBoss(b, G.bd.data.side, 9); },
-      },
-      feint: {
-        beat(b, n) {
-          const m = G.bd, d = m.data;
-          if (n === 0) { d.side = farSide(); d.parry = 0; d.wave = 0; bubble('boss', '용맹하아아아아안…', 70); }
-          if (d.stun > 0) return;
-          if (n >= 1 && n % 4 === 1 && d.wave < 3) { d.wait = beatLen() + Math.floor(rng() * beatLen() * 2); d.wave++; m.quiet = d.wait + 20; }
-          if (n >= 14 && !d.wait && !m.objs.some((o) => o.k === 'slash')) done();
-        },
-        step(b) {
-          const m = G.bd, d = m.data;
-          if (d.stun > 0) { b.forcePose = 'stun'; if (--d.stun === 0) done(); return; }
-          if (m.move.n < 1) { walkBoss(b, d.side, 12); return; }
-          // 코앞에서 튕기면 받아칠 틈이 없어, 튕기기 전에 거리를 벌립니다.
-          if (!(d.wait <= 18) && Math.abs(G.player.x - b.x) < 200) { walkBoss(b, farSide(), 11); return; }
-          b.dir = toPlayer(b);
-          if (d.wait > 0) {
-            b.forcePose = m.t % (beatLen() + 7) < 8 ? 'nod' : 'sing';   // 깃털이 가짜 박자를 까딱임
-            if (d.wait === 10) { d.glint = 10; sfx('glint'); }
-            if (--d.wait === 0) {
-              const x0 = b.x + b.dir * 30;
-              add({ k: 'slash', x: x0, vx: b.dir * clamp(Math.abs(G.player.x - x0) / 14, 8, 34) });
-              b.forcePose = 'swing'; sfx('ting'); shout('지금!', 30, '#ffffff', { x: clamp(b.x, 80, 560), y: 180, life: 22 });
+          } else {
+            if (clap) {
+              const c = d.claps.find((q) => !q.done && Math.abs(q.at - d.t) <= WIN + 1);
+              if (c) { c.done = true; sfx('clap'); m.swing = 10; smack(0.008); burst(HIT_X, 220, 40); }
             }
+            for (const c of d.claps) if (!c.done && d.t > c.at + WIN + 1) { c.done = true; d.miss++; hurt(6); }
+            if (d.claps.every((c) => c.done)) { if (d.miss === 0) smack(0.025); d.phase = 'gap'; d.t = 0; }
           }
-          if (d.glint > 0) d.glint--;
         },
       },
-      chorus: {
-        beat(b, n) {
-          const m = G.bd;
-          if (n === 0) {
-            const dir = G.player.x < W / 2 ? -1 : 1;
-            m.carriage = { state: 'wait', dir, x: dir > 0 ? 70 : W - 70, v: 0, t: 0, lit: 3, hit: {}, hop: 0 };
-            bubble('boss', '이건 어떠냐! 이것도!', 60);
+      // 간주: 공중의 류트를 쳐서 뺏고 A S D F 로 연주
+      lute: {
+        enter(b, d) { Object.assign(d, { phase: 'toss', t: -40, fly: 0 }); say('이 류트 솜씨를 봐라!', 100); hint('류트가 가장 높이 뜬 박자에 Z'); },
+        step(b, d, inp) {
+          const m = M();
+          d.t++;
+          if (d.phase === 'toss') {
+            b.forcePose = d.t < 0 ? 'strum' : 'point';
+            if (d.t === 0) sfx('throw');
+            d.fly = d.t > 0 ? Math.sin(Math.min(1, d.t / 90) * Math.PI) : 0;
+            if (d.t > 0 && m.pressed.attack) {
+              m.swing = 10;
+              if (Math.abs(d.t - 45) <= WIN + 3) { d.phase = 'play'; d.t = 0; sfx('catch'); smack(0.02); say('내 류트! 그렇게 잡는 거 아니야!', 110, '#ff9db5'); hint('A S D F 로 연주 — 북에 맞출수록 큰 망치'); }
+              else { sfx('sour'); say('하하, 빗나갔어!', 50); d.t = -30; }
+            }
+            if (d.t > 90) d.t = -30;
+          } else {
+            b.forcePose = m.combo > 6 ? 'nod' : 'panic';
+            b.x = 500 + Math.sin(d.t * 0.05) * 60;
+            if (quiet()) { lead(2); m.verse = '연주!'; const seq = [0, 1, 2, 3, 2, 1]; const s = Math.floor(rng() * 4); seq.forEach((v, i) => add((v + s) % 4, i)); }
+            judge(d, inp, LUTE_KEYS, () => { smack(0.0085); d.hammer = 16; if (rng() < 0.15) say('…어, 좋은데?', 50, '#ff9db5'); }, () => {});
+            if (d.hammer > 0) d.hammer--;
           }
-          const c = m.carriage;
-          if (n === 2 && c) { c.state = 'run'; c.v = 10.5; c.hit = {}; sfx('gallop'); }
-          if ((n === 4 || n === 10) && !m.data.fly) { m.circle = { x: G.player.x, r: 46, lock: true, bounty: 9999 }; m.data.drop = beatLen(); sfx('coin', { n: 5 }); }
-          if (n === 6 && c) { c.state = 'back'; c.dir = -c.dir; c.x = c.dir > 0 ? -90 : W + 90; c.v = 5; c.hit = {}; sfx('gallop'); }
-          if (n === 15 && !m.data.fly) done();
-        },
-        step(b) {
-          const m = G.bd, d = m.data;
-          if (d.drop > 0 && --d.drop === 0 && m.circle) { const x = m.circle.x; m.circle = null; dropStamp(x, 18); }
-          if (d.flat > 0) d.flat--;
-          moves.carriage.step(b);
         },
       },
-      final: {
-        beat(b, n) {
-          const m = G.bd, d = m.data;
-          if (n === 0) { d.stage = 'call'; d.n = 0; d.again = 0; d.st = 0; d.side = farSide(); bubble('boss', '그리하여 최후의 승자는 바로오오오…!', 110); sfx('choir', { n: 6 }); }
-          if (n === 4) d.stage = 'medley';
-          finalBeat(b);
+      // 광란: 북(엇박)·피리(휘는 음표)·종(화면 흔들림), 빨간 리본은 금지, 지휘봉은 흔들어 떨구기
+      frenzy: {
+        enter(b, d) { Object.assign(d, { players: 3, hits: 0, speed: 0, batonT: 500, shake: 0, last: null, n: 0 }); say('이제 박자는 내가 정해!', 110, '#ff9db5'); hint('빨간 리본 음표는 치지 않기 · 지휘봉이 곡을 몰면 마우스로 화면을 잡고 좌우로 흔들기'); },
+        step(b, d, inp) {
+          const m = M();
+          b.forcePose = d.speed > 0 ? 'swing' : 'sing';
+          if (d.speed === 0 && --d.batonT <= 0) { d.speed = 1; d.shake = 0; say('빨리, 더 빨리! 손가락이 몇 개야!', 100, '#ff9db5'); sfx('whip'); }
+          if (d.speed > 0) {
+            if (m.mouse.down && d.last !== null) d.shake += Math.abs(m.mouse.x - d.last);
+            d.last = m.mouse.down ? m.mouse.x : null;
+            if (d.shake > 700) { d.speed = 0; d.batonT = 600; sfx('drop'); quake(18); smack(0.05); say('내 지휘봉!', 70, '#ff9db5'); }
+          }
+          if (quiet()) {
+            lead(d.speed ? 2 : 3);
+            const gap = d.speed ? 0.55 : 1;
+            const kinds = ['drum', 'pipe', 'bell'].slice(0, d.players);
+            const kind = kinds[d.n++ % kinds.length];
+            m.verse = { drum: '둥-두둥', pipe: '삘릴리', bell: '뎅' }[kind];
+            for (let i = 0; i < 6; i++) add(Math.floor(rng() * 4), i * gap + (kind === 'drum' && i % 2 ? gap / 2 : 0), { kind });
+            add(Math.floor(rng() * 4), 6 * gap, { kind, ribbon: true });
+          }
+          judge(d, inp, KEYS, (n) => {
+            smack(0.0085); d.hits++;
+            if (n.kind === 'bell') quake(6);
+            if (d.hits % 12 === 0 && d.players > 1) { d.players--; sfx('fall'); say('연주자 하나가 쓰러졌다', 80, '#8be8a8'); smack(0.02); }
+          }, () => {});
         },
-        step(b) {
-          const m = G.bd, d = m.data, p = G.player;
-          G.donateT = Math.max(G.donateT, 600);   // 마지막 노래는 알림 없이
-          if (d.again > 0) d.again--;
-          if (d.stage === 'call') walkBoss(b, d.side, 9);
-          else if (d.stage === 'medley') { if (!d.waiting) b.forcePose = 'strum'; }
-          else if (d.stage === 'period') {
-            d.st++;
-            b.forcePose = 'sing'; b.dir = toPlayer(b);
-            // 거대한 마침표가 코앞까지 와서 멈춥니다.
-            const k = clamp((d.st - 40) / 110, 0, 1);
-            d.dot = { x: lerp(b.x, p.x + b.dir * -1 * -44, k), y: GROUND - 34, k };
-            if (d.st > 150 && d.st % 56 === 0) sfx('heart');
-            if (d.st === 170) { m.prompt = true; m.presses = []; }
-            if (m.prompt && m.presses.length) ending(b);
+      },
+      // 쉬는 음: 아무것도 누르지 않기
+      rest: {
+        enter(b, d) { Object.assign(d, { t: 0, done: 0 }); say('', 1); hint('아무것도 누르지 말 것'); },
+        step(b, d) {
+          const m = M();
+          if (d.done) { d.done++; b.forcePose = 'fly'; if (d.done > 60) advance(); return; }
+          d.t++;
+          b.x = 250 + Math.sin(d.t * 0.06) * 14; b.forcePose = 'point';
+          if (d.t % 120 === 0 && d.t < 360) sfx('wax');
+          if (d.t % 90 === 45) say(['칠 거지?', '치고 싶지?', '치라니까!'][(d.t / 90 | 0) % 3], 60, '#ff9db5');
+          const any = m.mouse.click || ['left', 'down', 'jump', 'right', 'attack', 'space', 'skill', 'keyf'].some((k) => m.pressed[k]);
+          if (any && d.t > 30) { d.t = 0; hurt(12); say('쳤다! 곡이 다시 처음이야', 80, '#ff9db5'); }
+          if (d.t >= 360) { d.done = 1; sfx('boom'); quake(30); b.x = 520; smack(1); burst(b.x, b.y - 40, 130, '#fff'); say('', 1); }
+        },
+      },
+      // 긴 음: 누른 채 버티다가 추랑이 숨이 끊기면 떼고 바로 내려치기
+      long: {
+        enter(b, d) { Object.assign(d, { held: 0, phase: 'sing', t: 0 }); b.x = 470; say('이 음이 끝날 때까지 버티면 네 노래로 쳐 주지!', 170); hint('Z 를 누른 채 버티기 → 추랑이 숨이 끊기면 떼고 곧바로 다시 Z'); sfx('long'); },
+        step(b, d, inp) {
+          const m = M();
+          d.t++;
+          if (d.phase === 'sing') {
+            b.forcePose = 'sing';
+            if (inp.attack) { d.held++; if (d.held % 120 === 1) sfx('long', d.held / 120 | 0); if (d.held % 40 === 0) quake(3 + d.held / 60); }
+            else if (d.held > 0) { d.held = 0; hurt(10); say('손 뗐네? 처음부터!', 80, '#ff9db5'); }
+            if (d.held >= HOLD_NEED) { d.phase = 'gasp'; d.t = 0; sfx('cough'); say('아직… 안 끝났… 어… 숨이…', 90, '#cfd6ff'); }
+          } else {
+            b.forcePose = 'panic';
+            if (!inp.attack) d.released = true;
+            if (d.released && m.pressed.attack) {
+              sfx('boom'); quake(34); burst(b.x, b.y - 40, 170, '#fff');
+              m.cine = { t: 0 }; m.notes = []; m.line = null; m.hint = null; d.stage = { candles: 0, stamp: 0 };
+              return;
+            }
+            if (d.t > 90) { d.phase = 'sing'; d.held = HOLD_NEED - 120; d.released = false; say('…후읍, 다시!', 70, '#ff9db5'); }
           }
         },
       },
     };
 
-    // ---------- 장면 ----------
-    function cine(len, step, end) {
-      const p = G.player, m = G.bd;
-      p.attack = null; p.cast = null; p.plunge = false; p.dash = 0; p.vx = 0; p.vy = 0; p.y = GROUND; p.onGround = true;
-      m.cine = { t: 0, len, step, end };
-      G.shots = []; G.waves = [];
-    }
-    const walk = (p, to, v) => { const d = to - p.x; if (Math.abs(d) <= v) { p.x = to; p.vx = 0; return true; } p.x += Math.sign(d) * v; p.vx = Math.sign(d) * 1.2; p.facing = Math.sign(d); return false; };
-
-    // 등장: 마차 → 류트 톡톡 → 덩굴·제목·도장·두루마리 → 하나 둘 셋 넷
-    function introStep(b) {
-      const m = G.bd, p = G.player, t = ++m.intro;
-      b.rot = 0; b.sq = 0; b.dir = -1;
-      if (t === 1) m.carriage = { state: 'wait', dir: -1, x: 720, v: 0, t: 0, lit: 0, hit: {}, hop: 0 };
-      const c = m.carriage;
-      if (t < 420) walk(p, 150, 1.6); else { p.vx = 0; p.facing = 1; }
-      if (c) {
-        if (t <= 200) { c.x = 720 - Math.min(1, t / 200) * 250; if (t % 16 === 0) sfx('clop'); }
-        b.x = c.x; b.y = GROUND - 78;
-      }
-      b.forcePose = t < 210 ? 'normal' : t < 300 ? 'strum' : t < 420 ? 'sing' : 'point';
-      if (t === 212 || t === 232) sfx('knock');
-      if (t === 250 || t === 266 || t === 282) sfx('pluck', { n: (t - 250) / 16 });
-      if (t === 300) bubble('boss', '옛날 옛적에~ 망치 든 얼간이가 살았더래~ ♪', 100);
-      if (t === 330) { m.title = { t: 0 }; sfx('harp'); }
-      if (m.title) { m.title.t++; if (m.title.t > 8 && m.title.t <= 72 && m.title.t % 8 === 0) sfx('drum'); if (m.title.t === 86) { sfx('slam'); quake(16); } if (m.title.t === 100) sfx('paper'); }
-      if (t === 450) bubble('boss', '자, 박자 놓치면 목 날아간다! 하나, 둘, 셋, 넷!', 130);
-      if (t === 488 || t === 488 + BEAT1 || t === 488 + BEAT1 * 2 || t === 488 + BEAT1 * 3) { sfx('click'); shout(['하나', '둘', '셋', '넷!'][(t - 488) / BEAT1], 34, '#fff27a', { y: 150, life: 26 }); }
-      if (t >= INTRO) finishIntro(b);
-    }
-    function finishIntro(b) {
-      const m = G.bd;
-      m.intro = INTRO; m.title = null; m.bubble = null; m.carriage = null; m.objs = []; restartClock();
-      Object.assign(b, { x: 500, y: GROUND, forcePose: null, rot: 0, dir: -1 });
-      G.player.x = 150; G.player.invuln = 60;
-      sfx('start');
-    }
-
-    // 1페이즈 끝: 류트를 헛짚고 음악이 끊김 → 흑백 → 발 구르기 → '몹시 빠르게!'
-    function breakSong() {
-      const m = G.bd;
-      done(0);
-      m.objs = [];
-      cine(340, (b, t) => {
-        const p = G.player;
-        b.rot = 0; b.sq = 0; b.y = GROUND;
-        b.dir = Math.sign(p.x - b.x) || -1;
-        if (Math.abs(p.x - b.x) < 110 && t < 200) walk(p, clamp(b.x + (b.x < 320 ? 160 : -160), 20, 620), 2.6); else p.vx = 0;
-        if (t === 1) { sfx('boing'); }
-        if (t < 60) b.forcePose = 'panic';
-        else if (t < 210) {
-          m.gray = Math.min(1, (t - 60) / 30);
-          b.forcePose = t % 18 < 9 ? 'nod' : 'normal';
-          if (t % 18 === 0) { sfx('stamp'); quake(5); dust(b.x); }
-          if (t === 110) bubble('boss', '에잇, 숨은 다 부르고 쉬면 되지!', 90);
-        } else {
-          b.forcePose = 'strum';
-          if (t === 212) { sfx('quill'); shout('몹시 빠르게!', 56, '#ff5a3c', { y: 130, life: 100, tilt: -0.08, edge: '#2a0a0a' }); }
-          if (t === 250) { sfx('torch'); quake(18); m.gray = 0; m.torches = 1; m.white = 10; }
-          if (t >= 250 && t <= 310) b.hp = Math.max(b.hp, Math.ceil(b.max * (t - 250) / 60));
-        }
-      }, (b) => {
-        b.p2 = true; b.hp = b.max; b.forcePose = null;
-        m.p2 = true; restartClock(); m.gray = 0; m.torches = 1; m.again = 0;
-        G.player.invuln = 40;
-      });
-    }
-
-    // 마지막 한 방: 마침표가 류트를 꿰뚫고 추랑이를 유리창에 처박음
     function ending(b) {
-      const m = G.bd;
-      m.prompt = false;
-      const from = { x: b.x, y: GROUND }, dot = Object.assign({}, m.data.dot);
-      done(0);
-      m.quiet = 99999;
-      sfx('hammer'); quake(24); m.bw = 26; m.objs = [];
-      cine(430, (b, t) => {
-        b.dir = -1;
-        m.glass = 1;
-        if (t < 30) {
-          m.data.dot = { x: lerp(dot.x, from.x, t / 30), y: lerp(dot.y, GROUND - 40, t / 30), k: 1 };
-          b.x = from.x; b.y = from.y; b.forcePose = 'panic';
-          if (t === 1) m.white = 10;
-        } else if (t < 60) {
-          const q = (t - 30) / 30;
-          b.x = lerp(from.x, 320, q); b.y = lerp(GROUND, 150, q); b.rot = q * Math.PI * 4; b.forcePose = 'fly';
-          m.data.dot = null;
-        } else if (t < 210) {
-          b.x = 320; b.y = 150; b.rot = 0; b.forcePose = 'squash';
-          if (t === 60) { sfx('glass'); quake(18); m.white = 8; }
-          if (t >= 70 && t < 130 && t % 3 === 0) add({ k: 'shard', x: 320 + (rng() - 0.5) * 220, y: 50 + rng() * 120, vx: (rng() - 0.5) * 3, vy: -1, c: ['#ff6b8a', '#6bd0ff', '#ffe45c', '#9be37a'][t % 4] });
-          if (t === 110) bubble('boss', '내… 내 노래… 아직 후렴이 남았는데…', 96);
-        } else {
-          const q = Math.min(1, (t - 210) / 24);
-          b.x = 320; b.y = lerp(150, GROUND, q * q); b.forcePose = 'down'; b.rot = 0;
-          if (t === 234) { sfx('flop'); quake(10); dust(320); }
-          if (t === 268) sfx('pipe');
-          if (t === 296) { sfx('snapLast'); m.barGone = true; }
-          if (t === 336) { m.stamp = { end: true, t: 0 }; sfx('slam'); quake(14); }
-          if (t === 390) sfx('book');
-        }
-      }, (b) => {
-        m.done = true;
-        G.hitSrc = 'ghost'; damageFoe(b, 1e9, 1, 0); G.hitSrc = null;
-      });
+      const m = M(), d = m.d, t = ++m.cine.t, st = d.stage;
+      b.x = 470; b.y = GROUND;
+      if (t === 1) b.forcePose = 'fly';
+      if (t === 40) sfx('snap');
+      if (t === 60) b.forcePose = 'down';
+      if (t === 130) say('앵… 콜…', 120, '#cfd6ff');
+      if (t === 180 || t === 215) sfx('tap');
+      if (t >= 260 && t % 45 === 35 && st.candles < 5) { st.candles++; sfx('puff'); }
+      if (t === 520) { st.stamp = t; sfx('stamp'); quake(20); }
+      if (t >= 640) finishBoss(b);
     }
 
-    // ---------- 매 프레임 ----------
-    function timers() {
-      const m = G.bd;
-      if (m.bubble && --m.bubble.t <= 0) m.bubble = null;
-      for (const s of m.shouts) s.t++;
-      m.shouts = m.shouts.filter((s) => s.t < s.life);
-      if (m.stamp) m.stamp.t++;
-      if (m.stamp && !m.stamp.end && m.stamp.t > 40) m.stamp = null;
-      if (m.white > 0) m.white--;
-      if (m.bw > 0) m.bw--;
+    function finishBoss(b) {
+      const m = M(), p = G.player;
+      if (!m || m.done) return;
+      m.done = true;
+      b.forceHide = true;
+      b.forcePose = null;
+      seat();
+      p.x = 320; p.invuln = Math.max(p.invuln, 120);
+      G.shots = []; G.waves = []; G.zones = []; G.fields = [];
+      const old = G.hitSrc, n = G.fx.length;
+      G.hitSrc = 'ghost';
+      try { damageFoe(b, 1e9, 1, 0); } finally { G.hitSrc = old; }
+      G.fx = G.fx.filter((e, i) => i < n || e.type !== 'num');
+      if (b.hp <= 0) G.bd = null;
     }
-    function tick() {
-      const m = G.bd, b = boss();
-      if (!m) return;
-      if (!b) { m.objs = []; return; }
-      m.t++;
-      timers();
-      if (m.intro < INTRO || m.cine) return;
-      // 새로 시작한 휘두름이 정박이었는지 기억합니다(눌렀던 때 기준).
-      const a = G.player.attack;
-      if (a && a !== m.swing) { m.swing = a; const at = m.clock - m.pressAt <= 16 ? m.pressAt : m.clock - a.t; m.swingGood = onBeat(at); }
-      if (G.player.plunge && !a) m.swingGood = onBeat(m.pressAt);
-      for (const o of m.objs.slice()) { o.t++; if (objStep(o) === false) o.dead = true; if (G.state !== 'play' || m.cine) return; }
-      m.objs = m.objs.filter((o) => !o.dead);
-      const id = m.move && m.move.id;
-      if (!m.p2 && b.hp <= 1 && m.first >= FIRST.length) { breakSong(); return; }
-      if (m.p2 && id !== 'final' && b.hp <= Math.ceil(b.max * FINAL_AT)) { done(0); startMove('final'); return; }
-      if (!m.move) {
-        b.y = Math.min(GROUND, b.y + 9); b.rot = 0;
-        walkBoss(b, clamp(farSide(), 130, 510), m.p2 ? 6 : 3);
-        if (--m.rest <= 0) startMove(nextMove(b));
-        return;
-      }
-      const beat = Math.floor(m.clock / beatLen());
-      while (m.move && m.seen < beat) {
-        m.seen++;
-        const n = m.seen - m.move.at;
-        if (n >= 0) { m.move.n = n; moves[m.move.id].beat(b, n); }
-      }
-      if (m.move && m.move.n >= 0) moves[m.move.id].step(b);
+
+    function newAct(i) {
+      const m = M(), b = boss();
+      Object.assign(m, { act: i, actT: 0, d: {}, notes: [], line: null, hint: null, verse: '', combo: 0, micWanted: false, p2: !!ACTS[i].p2, flashLane: [0, 0, 0, 0], barGone: false });
+      G.shots = []; G.waves = []; G.zones = []; G.fields = [];
+      G.layout = { width: W, plats: [], pads: [] };
+      Object.assign(b, { x: 500, y: GROUND, vx: 0, vy: 0, rot: 0, dir: -1, state: 'rest', sq: 0, forcePose: null, forceHide: false, stun: 0, hurt: 0, flash: 0, p2: !!ACTS[i].p2 });
+      seat();
+      acts[ACTS[i].id].enter(b, m.d);
     }
+
+    function advance() {
+      const m = M(), b = boss();
+      if (!b || m.cine) return;
+      const id = ACTS[m.act].id;
+      if (id === 'lute') { b.hp = b.max; sfx('smash'); quake(30); newAct(m.act + 1); return; }
+      b.hp = Math.min(b.hp, floorHp(b));
+      sfx('verse');
+      newAct(m.act + 1);
+    }
+
+    function init(b) {
+      G.bd = {
+        t: 0, clock: 0, act: 0, actT: 0, d: {}, notes: [], beatAt: 0, cine: null, special: 0, done: false,
+        line: null, hint: null, verse: '', combo: 0, swing: 0, mouse: NO_MOUSE, prev: {}, pressed: {}, p2: false, micWanted: false, flashLane: [0, 0, 0, 0],
+      };
+      G.voted = true;
+      newAct(0);
+    }
+
     function update(b) {
+      if (b.state === 'down' || b.hp <= 0) { if (b.t > 0) b.t--; return; }
       if (!G.bd) init(b);
       if (b.flash > 0) b.flash--;
       if (b.hurt > 0) b.hurt--;
-      if (b.state === 'down') { b.t--; return; }
-      b.stun = 0; b.poise = 0;
+      b.stun = b.poise = 0;
+      b.vx = b.vy = 0;
     }
-    // 0보다 크면 그만큼 체력을 깎음, 0은 규칙이 대신 처리
-    function takeHit(b, dmg) {
+
+    function takeHit(b) {
       if (!G.bd) init(b);
-      const m = G.bd;
-      if (m.done) return dmg;
-      if (m.intro < INTRO || m.cine) return 0;
-      if (m.move && m.move.id === 'final') return 0;
-      if (G.hitSrc !== 'ghost') {
-        const p = G.player, direct = !G.hitSrc && !!(p.attack || (p.plunge && !p.onGround));
-        if (direct) {
-          if (m.swingGood) {
-            m.combo = Math.min(12, m.combo + 1);
-            dmg *= 1 + Math.min(10, m.combo) * 0.05;
-            shout('좋아!', 20 + Math.min(10, m.combo), '#aef7e6', { x: clamp(b.x, 60, 580), y: 200, life: 26 });
-            sfx('good', { n: m.combo });
-          } else { dmg *= 0.7; missBeat(); }
-          if (measureBeat() === 3) { dmg *= 1.3; shout('빈틈!', 18, '#ffb02e', { x: clamp(b.x + 30, 60, 580), y: 232, life: 26 }); }
-        }
-        dmg /= m.p2 ? P2_SHARE : P1_SHARE;
-      }
-      dmg = Math.ceil(dmg);
-      const floor = m.p2 ? Math.ceil(b.max * (m.again < 3 ? HOLD_AT : FINAL_AT)) : m.first < FIRST.length ? Math.ceil(b.max * HOLD_AT) : 1;
-      const out = Math.max(0, Math.min(dmg, b.hp - floor));
-      if (!out && floor > 1 && m.t - (m.saidAt || -999) > 150) { m.saidAt = m.t; bubble('boss', '아직 곡이 안 끝났어~ ♪', 70); }
-      return out;
+      const m = M();
+      if (m.done) return b.hp;
+      return m.special || 0;   // 음표를 튕겨야만 다칩니다
     }
-    const locked = () => !!G.bd && !!boss() && (G.bd.intro < INTRO || !!G.bd.cine);
-    function lockedStep() {
-      const m = G.bd, b = boss();
+
+    const locked = () => !!(M() && boss());
+
+    function lockedStep(input) {
+      const m = M(), b = boss();
+      if (!m || !b) return;
+      const inp = input || NO_INPUT;
+      m.t++; m.clock++; m.actT++;
+      m.mouse = inp.mouse || NO_MOUSE;
+      for (const k of ['left', 'down', 'jump', 'right', 'attack', 'space', 'skill', 'keyf']) {
+        m.pressed[k] = (!!inp[k] && !m.prev[k]) || !!(inp.taps && inp.taps.has(k));
+        m.prev[k] = !!inp[k];
+      }
+      if (m.swing > 0) m.swing--;
+      for (let i = 0; i < 4; i++) if (m.flashLane[i] > 0) m.flashLane[i]--;
+      if (m.line && --m.line.t <= 0) m.line = null;
       for (const e of G.fx) e.t--;
       G.fx = G.fx.filter((e) => e.t > 0);
-      G.shots = []; G.zones = []; G.waves = [];
       updatePlayer(NO_INPUT);
-      m.t++;
-      timers();
-      for (const o of m.objs.slice()) { o.t++; if (objStep(o) === false) o.dead = true; }
-      m.objs = m.objs.filter((o) => !o.dead);
-      if (m.intro < INTRO) { introStep(b); return; }
-      const c = m.cine;
-      c.t++;
-      c.step(b, c.t);
-      if (c.t >= c.len && m.cine === c) { m.cine = null; if (c.end) c.end(b); }
+      if (G.state !== 'play' || M() !== m) return;
+      // 곡: 16분음표마다 한 걸음
+      const id = ACTS[m.act].id;
+      if (!m.cine && id !== 'rest' && id !== 'long' && id !== 'tune' && m.clock % 8 === 0) emit('bard', { step: m.clock / 8, level: Math.min(12, m.combo), p2: m.p2 });
+      if (m.cine) { ending(b); return; }
+      acts[id].step(b, m.d, inp);
+      if (M() !== m || ACTS[m.act].id !== id) return;
+      if (!ACTS[m.act].manual && b.hp <= floorHp(b)) {
+        m.d.clearT = (m.d.clearT || 0) + 1;
+        m.notes = [];
+        if (m.d.clearT > 45) advance();
+      }
     }
 
-    // 테스트창: 원하는 곳부터
     function jump(i) {
       const b = boss();
-      if (!b) return;
+      if (!b || !Number.isInteger(i) || !ACTS[i]) return;
       if (!G.bd) init(b);
-      const m = G.bd, id = ACTS[i].id, live = i >= FIRST.length;
-      finishIntro(b);
-      Object.assign(m, fresh(), { cine: null, intro: INTRO });
-      restartClock();
-      G.layout = { width: W, plats: [], pads: [] };
-      b.p2 = live; m.p2 = live; m.torches = live ? 1 : 0;
-      m.first = live ? FIRST.length : i + 1; m.last = id; m.again = id === 'final' ? 3 : Math.max(0, AGAIN.indexOf(id) + 1);
-      b.hp = id === 'final' ? Math.ceil(b.max * FINAL_AT) : b.max;
-      G.player.x = 180; G.player.facing = 1; G.player.invuln = 60;
-      startMove(id);
+      const m = M();
+      m.cine = null; m.done = false; m.special = 0;
+      G.hitstop = 0;
+      G.fx = [];
+      b.hp = Math.max(1, Math.ceil(b.max * ACTS[i].hp));
+      newAct(i);
     }
 
-    return { update, takeHit, tick, pulse, locked, lockedStep, jump };
+    return { update, takeHit, locked, lockedStep, jump };
   }
 
-  create.ACTS = ACTS;
-  Object.assign(create, { W, INTRO, FINAL_AT, BEAT1, BEAT2, SCALE });
+  Object.assign(create, { ACTS, W, BEAT, WIN, SPEED, HIT_X, LANE_Y, KEYS, LUTE_KEYS, MIC, HOLD_NEED });
   if (typeof module !== 'undefined') module.exports = create;
   else root.BARD = create;
 })(this);

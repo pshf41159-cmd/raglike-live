@@ -219,7 +219,7 @@ const BOSSES = {
   bard: { name: '음유시인 추랑이', art: 'bard', hp: 190, w: 40, h: 52, scale: 1.15, moves: [] },   // 규칙은 bard.js
   gamer: { name: '게이머 추랑이', art: 'gamer', hp: 430, w: 54, h: 58, scale: 1.2, moves: [] },   // 규칙은 gamer.js
   gambler: { name: '겜블러 추랑이', art: 'gambler', hp: 420, w: 54, h: 58, scale: 1.2, moves: [] },   // 규칙은 gambler.js
-  sponsor: { name: '큰손 후원 추랑이', art: 'sponsor', hp: 285, w: 56, h: 62, scale: 1.1, moves: ['volley', 'don1', 'ring', 'don10', 'don100', 'rain', 'don1', 'don10'] },
+  sponsor: { name: '큰손 후원 추랑이', show: true, art: 'sponsor', hp: 285, w: 56, h: 62, scale: 1.1, moves: ['volley', 'don1', 'ring', 'don10', 'don100', 'rain', 'don1', 'don10'] },
   roulette: { name: '룰렛 추랑이', art: 'roulette', hp: 330, w: 50, h: 56, scale: 1, moves: ['spiral', 'barrage', 'volley', 'ring', 'drop', 'rain'] },
   sluice: { name: '수문지기 추랑이', art: 'sluice', hp: 800, w: 54, h: 58, scale: 1, moves: ['hose', 'quake', 'ring', 'rain', 'charge'] },
   dawn: { name: '새벽 편성 추랑이', art: 'dawn', hp: 640, w: 54, h: 58, scale: 1, moves: ['rain', 'leap', 'quake', 'ring', 'volley'] },

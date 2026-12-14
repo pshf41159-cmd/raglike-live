@@ -645,15 +645,15 @@
   }
 
   function voice(G) {
-    const m = G.cx, wanted = !!(m && m.act === 0 && m.micWanted && G.state === 'play');
+    // 겜블러의 "거짓말!"도 같은 마이크를 씁니다.
+    const wanted = !!(((G.cx && G.cx.act === 0 && G.cx.micWanted) || (G.gm && G.gm.micWanted) || (G.bd && G.bd.micWanted)) && G.state === 'play');
     if (!wanted) { if (mic.stream) micStop(); return 0; }
     if (mic.state === 'off') {
       const md = root.navigator && root.navigator.mediaDevices;
       if (!md || !md.getUserMedia) { mic.state = 'denied'; return 0; }
       mic.state = 'asking';
       md.getUserMedia({ audio: true }).then((stream) => {
-        const cur = G.cx;
-        if (!cur || cur.act !== 0) { for (const tr of stream.getTracks()) tr.stop(); mic.state = 'off'; return; }
+        if (!((G.cx && G.cx.act === 0) || G.gm || (G.bd && G.bd.micWanted))) { for (const tr of stream.getTracks()) tr.stop(); mic.state = 'off'; return; }
         const AC = root.AudioContext || root.webkitAudioContext;
         mic.stream = stream;
         mic.ctx = new AC();

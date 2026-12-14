@@ -20,7 +20,7 @@
   }
   for (const [id, h] of Object.entries(D.HAMMERS)) $('tr-hammer').appendChild(new Option(h.name, id));
   D.CHAPTERS.forEach((c, i) => $('tr-chapter').appendChild(new Option((i + 1) + '장 ' + c.name, i)));
-  const ACT_BOSS = { gambler: window.GAMBLER, gamer: window.GAMER, circus: window.CIRCUS, magician: window.MAGICIAN, sns: window.SNS, wilds: window.WILDS, bard: window.BARD };   // 막을 고를 수 있는 보스
+  const ACT_BOSS = { gambler: window.GAMBLER, gamer: window.GAMER, circus: window.CIRCUS, magician: window.MAGICIAN, sns: window.SNS, wilds: window.WILDS, bard: window.BARD, sponsor: window.SPONSOR_BOSS };   // 막을 고를 수 있는 보스
   function fillActs() {
     const def = ACT_BOSS[$('tr-boss').value], sel = $('tr-act'), keep = sel.value;
     sel.textContent = '';
@@ -52,6 +52,12 @@
     fillActs();
     if ($('tr-skip').checked) { G.skipScene(); G.advanceTalk(true); }
     if (ACT_BOSS[key] && +$('tr-act').value) { G.advanceTalk(true); G[key].jump(+$('tr-act').value); }
+    else if (key === 'sponsor' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.sponsor.jump(1); }   // 개막 건너뛰기
+    else if (key === 'magician' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.magician.jump(1); }
+    else if (key === 'wilds' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.wilds.jump(1); }
+    else if (key === 'bard' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.bard.jump(1); }
+    else if (key === 'gamer' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.gamer.jump(1); }
+    else if (key === 'gambler' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.gambler.jump(1); }
   }
   $('tr-start').onclick = begin;
   $('tr-half').onclick = () => { const b = G.foes.find((f) => f.boss && f.hp > 0); if (b) { G.voted = true; b.hp = Math.min(b.hp, Math.floor(b.max * 0.49)); } };
