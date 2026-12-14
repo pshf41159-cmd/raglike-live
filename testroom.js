@@ -54,7 +54,6 @@
     if (ACT_BOSS[key] && +$('tr-act').value) { G.advanceTalk(true); G[key].jump(+$('tr-act').value); }
     else if (key === 'sponsor' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.sponsor.jump(1); }   // 개막 건너뛰기
     else if (key === 'magician' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.magician.jump(1); }
-    else if (key === 'wilds' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.wilds.jump(1); }
     else if (key === 'bard' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.bard.jump(1); }
     else if (key === 'gamer' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.gamer.jump(1); }
     else if (key === 'gambler' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.gambler.jump(1); }

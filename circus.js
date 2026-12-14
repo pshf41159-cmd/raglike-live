@@ -1,7 +1,7 @@
-/* 서커스 추랑이 — 환호성에 중독된 곡예사 단장.
-   지시서/서커스-원안3.md 기준.
+/* 서커스 추랑이 — 라그의 방송을 기다리다 지친 곡예단장.
+   아이디어결과/서커스추랑이_새판.md 기준.
    공통 판정, 막 전환, 처치를 담당합니다.
-   개막·1막·창밖·2막·3막은 circus-acts.js, 2페이즈와 마지막은 circus-p2.js. */
+   개막·야바위·컵·저글링은 circus-acts.js, 구체·대포·외줄·2페이즈·마지막은 circus-p2.js. */
 (function (root) {
   'use strict';
 
@@ -10,16 +10,16 @@
   const actsB = () => node ? require('./circus-p2.js') : root.CIRCUS_P2;
 
   const W = 640;
-  // p2: 2페이즈 체력바, hp: 그 막이 시작될 때 남은 비율, floor: 그 막에서 깎을 수 있는 바닥
+  // hp: 그 막이 시작될 때 남은 비율, floor: 그 막에서 깎을 수 있는 바닥
   const ACTS = [
-    { id: 'intro', name: '개막 · 광대 행진', hp: 1, floor: 1, locked: true },
-    { id: 'cups', name: '1막 · 사기 야바위', hp: 1, floor: 0.66 },
-    { id: 'window', name: '1막 끝 · 창밖 도주', hp: 0.66, floor: 0.66, locked: true },
-    { id: 'eyes', name: '2막 · 시선 돌리기', hp: 0.66, floor: 0.33 },
-    { id: 'cannon', name: '3막 · 인간 대포', hp: 0.33, floor: 0, locked: true },
-    { id: 'rope', name: '2페이즈 · 외줄 결투', hp: 1, floor: 0.5, p2: true, locked: true },
-    { id: 'globe', name: '2페이즈 · 죽음의 구체', hp: 0.5, floor: 0.06, p2: true },
-    { id: 'final', name: '마지막 · 네가 단장', hp: 0.06, floor: 0, p2: true, locked: true },
+    { id: 'intro', name: '개막 · 광대 등장', hp: 1, floor: 1 },
+    { id: 'cups', name: '첫 번째 · 야바위', hp: 1, floor: 0.84 },
+    { id: 'drop', name: '컵 떨어뜨리기', hp: 0.84, floor: 0.68 },
+    { id: 'juggle', name: '두 번째 · 저글링', hp: 0.68, floor: 0.52 },
+    { id: 'globe', name: '세 번째 · 죽음의 구체', hp: 0.52, floor: 0.34 },
+    { id: 'cannon', name: '네 번째 · 인간 대포알', hp: 0.34, floor: 0.17 },
+    { id: 'rope', name: '다섯 번째 · 외줄타기', hp: 0.17, floor: 0 },
+    { id: 'all', name: '2페이즈 · 다 해!', hp: 1, floor: 0, p2: true },
   ];
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -63,8 +63,32 @@
     function hurt(dmg, fromX) {
       const p = G.player, x = p.x, y = p.y;
       if (!hurtPlayer(dmg, fromX === undefined ? p.x : fromX)) return false;
-      if (G.cx && ACTS[G.cx.act].locked) { p.x = x; p.y = y; p.vx = p.vy = 0; }
+      if (G.cx && G.cx.lock) { p.x = x; p.y = y; p.vx = p.vy = 0; }
       return true;
+    }
+
+    // 망치(또는 내리꽂기)가 그 자리를 때렸는지. 한 번 휘두를 때 한 번만 셉니다.
+    function swung(key, r) {
+      const p = G.player, a = p.attack;
+      const hits = (q) => q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y;
+      if (p.plunge && !p.onGround && p.vy > 0 && hits({ x: p.x - 14, y: p.y - 14, w: 28, h: 20 })) {
+        p.plunge = false;
+        p.vy = -8.4;
+        p.jumps = 0;
+        return true;
+      }
+      if (!a || a.t < a.def.wind || a.t >= a.def.wind + a.def.active + 2 || a.hit.has(key)) return false;
+      const d = a.def, reach = Math.max(d.reach, 34);
+      const box = d.spin ? { x: p.x - reach, y: p.y - 20 - reach, w: reach * 2, h: reach * 2 }
+        : { x: p.facing > 0 ? p.x - 6 : p.x + 6 - reach, y: p.y - p.h - d.up, w: reach, h: p.h + d.up };
+      if (!hits(box)) return false;
+      a.hit.add(key);
+      return true;
+    }
+    // 라그 몸이 그 네모에 닿았는지
+    function touch(r) {
+      const p = G.player, w = p.w || 24, h = p.h || 40;
+      return p.x - w / 2 < r.x + r.w && p.x + w / 2 > r.x && p.y - h < r.y + r.h && p.y > r.y;
     }
 
     const floorHp = (b) => Math.max(1, Math.ceil(b.max * ACTS[G.cx.act].floor));
@@ -73,6 +97,8 @@
     function smack(ratio) {
       const m = G.cx, b = boss();
       if (!b) return;
+      quake(10);
+      stop(5);
       const amount = Math.min(Math.round(b.max * ratio), b.hp - floorHp(b));
       if (amount <= 0) return;
       const old = G.hitSrc;
@@ -82,22 +108,20 @@
         m.special = 0;
         G.hitSrc = old;
       }
-      quake(10);
-      stop(5);
     }
 
     function newAct(i) {
       const m = G.cx, b = boss(), p = G.player;
       Object.assign(m, {
         act: i, actT: 0, st: 0, state: 'start', d: {}, line: null, bubbles: [], hint: null,
-        open: false, hidden: false, rope: false, globe: false,
+        open: false, hidden: false, lock: false,
         song: ACTS[i].p2 ? 'circus2' : 'circus',
         hush: false, dim: 0,
-        theme: ACTS[i].p2 ? (i === 5 ? 'high' : i === 6 ? 'globe' : 'night') : 'tent',
+        theme: ACTS[i].p2 ? 'night' : ACTS[i].id === 'globe' ? 'globe' : ACTS[i].id === 'rope' ? 'high' : 'tent',
       });
       clearStage();
       Object.assign(b, {
-        x: 470, y: GROUND, vx: 0, vy: 0, rot: 0, dir: -1, state: 'rest',
+        x: 470, y: GROUND, vx: 0, vy: 0, rot: 0, sq: 0, dir: -1, state: 'rest',
         forcePose: null, forceHide: false, stun: 0, hurt: 0, flash: 0, p2: !!ACTS[i].p2,
       });
       p.hidden = false;
@@ -112,9 +136,10 @@
     function advance() {
       const m = G.cx, b = boss();
       if (!b) return;
-      if (m.act === 4) { transition('netcut'); return; }
-      if (m.act === 5) { transition('fall'); return; }
+      if (m.act === ACTS.length - 1) { transition('ending'); return; }
       b.hp = Math.min(b.hp, floorHp(b));
+      if (ACTS[m.act + 1].p2) { transition('phase2'); return; }
+      resetPlayer(G.player, clamp(G.player.x, 60, 580));
       newAct(m.act + 1);
     }
 
@@ -124,49 +149,43 @@
       m.line = null;
       m.bubbles = [];
       m.hint = null;
-      m.cine = { name, t: 0 };
+      m.open = false;
+      m.lock = true;
+      m.cine = { name, t: 0, d: {} };
       b.forceHide = false;
+      b.rot = 0;
+      b.sq = 0;
       m.hidden = false;
+      G.player.attack = null;
+      G.player.plunge = false;
     }
 
     function cineStep(b, input) {
       const m = G.cx, p = G.player, t = ++m.cine.t;
-      if (m.cine.name === 'netcut') {
-        // 안전망을 직접 자르면 행진곡이 뚝 끊기고 재난 행진곡이 흐른다.
-        b.x = 420;
+      if (m.cine.name === 'phase2') {
+        // 찌그러진 금테를 펴려다 보석을 빠뜨립니다.
+        b.x = 430;
         b.y = GROUND;
-        if (t === 1) { say('진짜 공연은 안전망이 없어야지!', 150); b.forcePose = 'cheer'; }
-        if (t === 70) { b.forcePose = 'kick'; m.hush = true; m.netCut = true; sfx('netcut'); quake(14); }
-        if (t === 100) sfx('murmur');
-        if (t === 130) { m.hush = false; m.song = 'circus2'; b.forcePose = 'balance'; }
-        if (t === 150) bubble(320, 316, '웅성웅성…', 100, '#c9c2e8');
-        if (t > 170) { const q = clamp((t - 170) / 40, 0, 1); m.dim = q; }
-        if (t >= 210) {
+        p.y = GROUND;
+        if (t === 1) { b.forcePose = 'balance'; m.hush = true; sfx('creak', 2); }
+        if (t === 30) sfx('gem');
+        if (t === 40) say('방송 한 번 켜는 게 그렇게 어려워?', 80);
+        if (t === 125) { say('컵도 배우고, 오토바이도 배우고, 대포에도 들어갔어!', 100); b.forcePose = 'throw'; }
+        if (t === 230) say('높은 데 진짜 싫은데 저기도 올라갔어!', 80);
+        if (t === 315) { say('다 해! 처음부터 끝까지 다 해!', 100); b.forcePose = 'cheer'; m.hush = false; m.song = 'circus2'; sfx('fanfare'); quake(14); }
+        if (t >= 390) {
           m.cine = null;
           b.hp = b.max;
           b.p2 = true;
-          resetPlayer(p, 250);
-          newAct(5);
-        }
-      } else if (m.cine.name === 'fall') {
-        // 둘이 철망 구체 속으로 떨어진다.
-        if (t === 1) { sfx('snap'); sfx('wail'); b.forcePose = 'fall'; say('어어어?!', 90); }
-        b.y += t * 0.18;
-        b.rot += 0.12;
-        p.y = Math.min(420, p.y + t * 0.18);
-        m.dim = clamp(t / 60, 0, 1);
-        if (t >= 75) {
-          m.cine = null;
-          b.hp = Math.min(b.hp, Math.ceil(b.max * 0.5));
-          resetPlayer(p, 250);
-          newAct(6);
+          resetPlayer(p, 200);
+          newAct(ACTS.length - 1);
         }
       } else if (m.cine.name === 'ending') {
-        acts.final.ending(b, m.d, t);
+        acts.all.ending(b, m.cine.d, t, input);
       }
     }
 
-    // 마지막 도장이 충분히 보인 뒤 한 번만 호출합니다.
+    // 마지막 장면이 충분히 보인 뒤 한 번만 호출합니다.
     function finishBoss(b) {
       const m = G.cx, p = G.player;
       if (!m || m.done) return;
@@ -187,9 +206,9 @@
     function init(b) {
       G.cx = {
         t: 0, act: 0, actT: 0, st: 0, state: 'start', d: {}, cine: null,
-        special: 0, done: false, hidden: false, song: 'circus', hush: false, theme: 'tent',
-        line: null, bubbles: [], hint: null, marks: [], dim: 0, open: false, netCut: false,
-        mouse: NO_MOUSE, voice: 0, micWanted: false, scale: b.scale,
+        special: 0, done: false, hidden: false, lock: false, song: 'circus', hush: false, theme: 'tent',
+        line: null, bubbles: [], hint: null, dim: 0, open: false,
+        mouse: NO_MOUSE, scale: b.scale,
       };
       G.voted = true;   // 중간 투표는 이 보스전의 규칙과 겹쳐 끕니다.
       resetPlayer(G.player, 180);
@@ -225,12 +244,9 @@
       m.actT++;
       m.st++;
       m.mouse = input && input.mouse ? input.mouse : NO_MOUSE;
-      m.voice = input && input.voice ? input.voice : 0;
       if (m.line && --m.line.t <= 0) m.line = null;
       for (const o of m.bubbles) o.t--;
       m.bubbles = m.bubbles.filter((o) => o.t > 0);
-      for (const o of m.marks) o.t--;
-      m.marks = m.marks.filter((o) => o.t > 0);
     }
 
     function step(b, input) {
@@ -247,14 +263,14 @@
         G.cx = null;
         return;
       }
-      if (m.cine || ACTS[m.act].locked) return;
+      if (m.cine || m.lock) return;
       timers(m, input);
       step(b, input || NO_INPUT);
     }
 
     function locked() {
       const m = G.cx;
-      return !!(m && boss() && (m.cine || ACTS[m.act].locked));
+      return !!(m && boss() && (m.cine || m.lock));
     }
 
     function lockedStep(input) {
@@ -282,8 +298,6 @@
       m.cine = null;
       m.done = false;
       m.special = 0;
-      m.marks = [];
-      m.netCut = i >= 5;
       G.hitstop = 0;
       G.fx = [];
       b.hp = Math.max(1, Math.ceil(b.max * ACTS[i].hp));
@@ -293,7 +307,7 @@
 
     const ctx = {
       G, rng, emit, W, GROUND, NO_INPUT, clamp, lerp, dist,
-      sfx, quake, stop, burst, say, bubble, hint, hurt, smack, floorHp,
+      sfx, quake, stop, burst, say, bubble, hint, hurt, smack, swung, touch, floorHp,
       setState, advance, transition, finishBoss, resetPlayer, boss,
     };
     const acts = Object.assign({}, actsA()(ctx), actsB()(ctx));

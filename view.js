@@ -91,7 +91,6 @@ const SOUNDS = {
   gambler: (e) => { if (window.GAMBLER_VIEW) window.GAMBLER_VIEW.sound(e, G, audio, muted); },
   sponsor: (e) => { if (window.SPONSOR_VIEW) window.SPONSOR_VIEW.sound(e, G, audio, muted); },
   sns: (e) => { if (window.SNS_VIEW) window.SNS_VIEW.sound(e, G, audio, muted); },
-  wilds: (e) => { if (window.WILDS_VIEW) window.WILDS_VIEW.sound(e, G, audio, muted); },
   circus: (e) => { if (window.CIRCUS_VIEW && window.CIRCUS_VIEW.sound) window.CIRCUS_VIEW.sound(e, G, audio, muted); },
   magician: (e) => { if (window.MAGICIAN_VIEW) window.MAGICIAN_VIEW.sound(e, G, audio, muted); },
   bard: (e) => { if (window.BARD_VIEW) window.BARD_VIEW.sound(e, G, audio, muted); },
@@ -191,7 +190,6 @@ function mouseAt(e) {
 }
 cv.style.touchAction = 'none';
 cv.addEventListener('pointerdown', (e) => {
-  if (e.button === 2) { mouseAt(e); mouse.right = true; return; }   // 와일즈: 누르는 동안 집중 모드
   if (e.button > 0) return;
   mouseAt(e);
   mouse.down = true;
@@ -204,18 +202,14 @@ cv.addEventListener('wheel', (e) => {
   e.preventDefault();
   mouse.wheel += Math.sign(e.deltaY);
 }, { passive: false });
-const mouseUp = (e) => { if (e && e.button === 2) mouse.right = false; else { mouse.down = false; if (!e || e.type !== 'pointerup') mouse.right = false; } };
-cv.addEventListener('contextmenu', (e) => { if (G.wx) e.preventDefault(); });
+const mouseUp = () => { mouse.down = false; };
 // 왼쪽을 누른 채 오른쪽을 눌러도 알아채도록 단추 상태를 함께 봅니다.
-cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') mouse.right = !!(e.buttons & 2); });
-cv.addEventListener('mousedown', (e) => { if (e.button === 2) mouse.right = true; });
-cv.addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; });
 cv.addEventListener('pointerup', mouseUp);
 cv.addEventListener('pointercancel', mouseUp);
 window.addEventListener('blur', mouseUp);
 function readInput() {
   const input = Object.assign({}, window.SIM.NO_INPUT);
-  input.mouse = { x: mouse.x, y: mouse.y, down: mouse.down, click: tapped.has('click'), wheel: mouse.wheel, right: !!mouse.right };
+  input.mouse = { x: mouse.x, y: mouse.y, down: mouse.down, click: tapped.has('click'), wheel: mouse.wheel };
   mouse.wheel = 0;
   if (window.SPONSOR_VIEW) input.typing = window.SPONSOR_VIEW.chatBox(G, cv);
   if (window.SNS_VIEW) input.typing = window.SNS_VIEW.chatBox(G, cv) || input.typing;

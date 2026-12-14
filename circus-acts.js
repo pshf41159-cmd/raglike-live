@@ -1,573 +1,412 @@
-/* 서커스 추랑이 앞부분: 개막 광대 행진, 1막 사기 야바위, 창밖 도주, 2막 시선 돌리기, 3막 인간 대포.
+/* 서커스 추랑이 앞부분: 개막, 야바위, 컵 떨어뜨리기, 라그 저글링.
    규칙만 담당합니다. 그림은 circus-view.js가 m.d를 읽어 그립니다. */
 (function (root) {
   'use strict';
 
-  const SLOT = [220, 320, 420];            // 통 자리
-  const BARREL_Y = 286, BW = 58, BH = 66;  // 통 바닥 높이와 크기
-  const MIC = { x: 246, y: 318, w: 148, h: 30 };
-  const CANNON = { x: 96, y: 278 };
-  const WINDOW = { x: 144, y: 40, w: 352, h: 198 };
-  const G_SHOT = 0.22, PULL = 0.105, PULL_MAX = 120;
+  const SLOT = [220, 320, 420];             // 컵 자리
+  const CUP_Y = 286, CW = 58, CH = 62;      // 컵 바닥 높이와 크기
+  const HAND = { l: 178, r: 222, y: 276 };  // 저글링하는 라그의 두 손
+  const ITEMS = ['ball', 'ball', 'club', 'plate', 'chicken', 'bowling'];
+  const WINDOW = 11;                        // 손에 닿는 순간 앞뒤 여유(프레임)
 
   function acts(ctx) {
     const {
-      G, rng, GROUND, clamp, lerp, dist, sfx, quake, stop, burst, say, bubble, hint,
-      hurt, smack, setState, advance,
+      G, rng, GROUND, clamp, lerp, sfx, quake, stop, burst, say, bubble, hint,
+      hurt, smack, swung, floorHp, setState, advance, boss,
     } = ctx;
     const M = () => G.cx;
     const inRect = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-    const barrelRect = (o) => ({ x: o.x - BW / 2, y: o.y - BH, w: BW, h: BH });
+    const cupRect = (o) => ({ x: o.x - CW / 2, y: o.y - CH, w: CW, h: CH });
 
-    // ---------- 개막 ----------
+    // ---------- 개막: 북을 굴리며 등장해서 제 북에 깔립니다 ----------
     const intro = {
       enter(b, d) {
-        const p = G.player;
-        p.x = 170;
+        const m = M(), p = G.player;
+        m.lock = true;
+        p.x = 140;
         p.facing = 1;
-        b.x = 430;
-        Object.assign(d, { meter: 0, prevJump: true, quiet: 0, step: 0, pulse: 0, mic: MIC });
+        b.x = 700;
+        Object.assign(d, { drum: 760, roll: 0 });
       },
       step(b, d, input) {
-        const m = M(), p = G.player;
-        p.x = 170;
+        const m = M(), t = m.st, p = G.player;
+        p.x = 140;
         p.y = GROUND;
         p.vx = p.vy = 0;
-        const jump = !!input.jump, edge = (jump && !d.prevJump) || !!(input.taps && input.taps.has('jump'));
-        d.prevJump = jump;
-        if (d.pulse > 0) d.pulse--;
-        if (m.mouse.click && inRect(m.mouse, MIC)) {
-          m.micWanted = true;
-          sfx('click');
+        if (t === 1) sfx('fanfare');
+        if (t === 20) say('오늘 함께해 줄 관객 한 분을 모시겠습니다!', 100);
+        if (t <= 90) {
+          d.drum = lerp(760, 470, t / 90);
+          b.x = d.drum + 62;
+          if (t % 12 === 0) sfx('stomp', 0, 0.5);
         }
-        if (m.st % 30 === 0 && m.state !== 'roar') sfx('stomp', 0, m.st % 60 ? -0.4 : 0.4);
-        if (m.state === 'start') {
-          if (m.st === 1) sfx('fanfare');
-          if (m.st === 40) { b.forcePose = 'throw'; say('오늘의 광대를 소개합니다!', 95); }
-          if (m.st >= 140) {
-            say('이름이 뭐라고? 안 들려!', 150);
-            sfx('what');
-            setState('voice');
-          }
-        } else if (m.state === 'voice') {
-          hint('소리를 지르거나(아래 단추로 마이크 켜기) 스페이스바를 연타!');
-          let gain = edge ? 0.072 : 0;
-          if (m.voice > 0.1) gain += Math.min(1, m.voice) * 0.028;
-          d.meter = clamp(d.meter + gain - 0.0015, 0, 1);
-          if (gain > 0) {
-            d.quiet = 0;
-            d.pulse = 14;
-            const step = Math.floor(d.meter * 5);
-            if (step > d.step) {
-              d.step = step;
-              sfx('cheer', step);
-              b.forcePose = 'cheer';
-            }
-          } else if (++d.quiet >= 110) {
-            d.quiet = 0;
-            b.forcePose = 'balance';
-            say('뭐라고~? 모기 소리야?', 90);
-            sfx('what');
-          }
-          if (d.meter >= 1 || m.st > 900) {
-            say(d.meter >= 1 ? '와아아! 좋아, 첫 번째 광대!' : '안 들려! 됐고, 시작해!', 100);
-            sfx('cheer', 6);
-            b.forcePose = 'cheer';
-            m.hint = null;
-            setState('roar');
-          }
-        } else if (m.state === 'roar' && m.st >= 90) {
-          advance();
-        }
+        if (t === 118) say('어디 가. 걔야. 망치 든 애.', 80);
+        if (t === 150) { b.x = 430; b.forcePose = 'cheer'; sfx('fanfare'); }
+        if (t >= 196 && t < 236) d.drum = lerp(470, 430, (t - 196) / 40);
+        if (t === 196) { sfx('drumroll'); b.forcePose = 'throw'; }
+        if (t === 236) { b.sq = 0.55; b.forcePose = 'down'; sfx('splat'); quake(14); burst(430, GROUND - 8, 60); }
+        if (t === 290) { b.sq = 0.2; sfx('squish'); bubble(b.x, b.y - 74, '(왕관 닦는 중)', 60); }
+        if (t === 350) { b.sq = 0; b.forcePose = 'cheer'; d.drum = 800; say('방금 거는 애들 웃으라고 한 거고.', 90); }
+        const skip = t > 30 && input.mouse && input.mouse.click;
+        if (t >= 440 || skip) advance();
       },
     };
 
-    // ---------- 1막: 사기 야바위 ----------
-    const bySlot = (d, slot) => d.barrels.findIndex((o) => o.slot === slot);
-
-    function place(d) {
-      for (const o of d.barrels) { o.x = SLOT[o.slot]; o.y = BARREL_Y; o.lift = 0; }
-    }
+    // ---------- 야바위: 마우스로 컵(과 왕관)을 고릅니다 ----------
+    const bySlot = (d, slot) => d.cups.findIndex((o) => o.slot === slot);
+    function place(d) { for (const o of d.cups) { o.x = SLOT[o.slot]; o.y = CUP_Y; o.lift = 0; } }
+    const crownRect = () => ({ x: 288, y: 144, w: 64, h: 40 });
 
     function newRound(d) {
       const m = M();
-      d.target = bySlot(d, d.round === 1 ? 1 : Math.floor(rng() * 3));
+      d.target = Math.floor(rng() * 3);
       d.choice = -1;
-      d.result = null;
-      d.hammer = 0;
-      d.stretch = null;
+      d.won = false;
+      d.wrong = 0;
       d.swap = null;
+      d.bean = d.round === 3 ? 'back' : 'cup';
       place(d);
       setState('show');
-      say(d.round === 1 ? '처음이니까 살살 할게. 봐, 여기 있지?' :
-        d.round === 2 ? '여기 넣었어. 잘 봐~' : '이번엔 눈 크게 떠야 할걸?', 110);
+      say(d.round === 1 ? '빨간 콩 한 알. 잘 봐, 여기 있지?' :
+        d.round === 2 ? '어쭈, 맞혔네? 한 판 더!' : '너 눈썰미 뭐야? 마지막으로 딱 한 판만!', 100);
       m.hint = null;
     }
-
     function planSwaps(d) {
-      const count = [0, 2, 5, 7][d.round];
       d.swaps = [];
       let last = -1;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0, n = [0, 3, 5, 7][d.round]; i < n; i++) {
         let pair = Math.floor(rng() * 3);
         if (pair === last) pair = (pair + 1) % 3;
         last = pair;
         d.swaps.push([[0, 1], [1, 2], [0, 2]][pair]);
       }
-    }
-
-    // 바람잡이는 늘 가운데를 가리키고, 가운데는 늘 폭탄입니다.
-    function keepOffMiddle(d) {
-      if (d.round !== 2 || d.barrels[d.target].slot !== 1) return false;
-      d.swaps.push(rng() < 0.5 ? [0, 1] : [1, 2]);
-      return true;
+      d.swapAt = 0;
+      d.dur = [0, 30, 21, 17][d.round];
     }
 
     const cups = {
       enter(b, d) {
         const m = M(), p = G.player;
-        m.hidden = true;
+        m.lock = true;
         p.x = 100;
         p.facing = 1;
-        Object.assign(d, {
-          round: 1, barrels: [0, 1, 2].map((slot) => ({ slot })), slots: SLOT, y: BARREL_Y, w: BW, h: BH,
-        });
+        b.x = 320;
+        b.forcePose = 'clap';
+        Object.assign(d, { round: 1, cups: [0, 1, 2].map((slot) => ({ slot })), slots: SLOT, y: CUP_Y, w: CW, h: CH, crown: crownRect() });
         newRound(d);
       },
       step(b, d) {
         const m = M(), t = m.st;
         b.x = 320;
-        b.y = GROUND;
+        b.y = GROUND - 84;   // 탁자 뒤 상자에 올라서 있습니다.
         if (m.state === 'show') {
-          const o = d.barrels[d.target];
-          o.lift = t < 12 ? t / 12 * 54 : t > 62 ? Math.max(0, (80 - t) / 18 * 54) : 54;
-          if (t >= 82) {
-            o.lift = 0;
-            planSwaps(d);
-            d.swapAt = 0;
-            d.dur = [0, 34, 19, 15][d.round];
-            setState('shuffle');
+          const o = d.cups[d.target];
+          o.lift = d.round === 3 ? (t < 70 ? Math.min(50, t * 5) : Math.max(0, 50 - (t - 70) * 4)) :
+            t < 12 ? t / 12 * 54 : t > 56 ? Math.max(0, (74 - t) / 18 * 54) : 54;
+          if (d.round === 3) {
+            // 콩을 뒤로 빼돌리다 장갑에 붙고, 털었더니 제 왕관에 쏙.
+            if (t === 24) { d.bean = 'glove'; sfx('squish'); }
+            if (t === 44) say('(어? 이거 왜 안 떨어져)', 50);
+            if (t === 58) { d.bean = 'fly'; sfx('gem'); }
+            if (t === 74) { d.bean = 'crown'; sfx('clink'); }
           }
+          if (t >= 82) { o.lift = 0; planSwaps(d); setState('shuffle'); }
         } else if (m.state === 'shuffle') {
           if (!d.swap) {
-            if (d.swapAt >= d.swaps.length && !keepOffMiddle(d)) {
-              setState(d.round === 3 ? 'squeeze' : d.round === 2 ? 'shill' : 'pick');
-              return;
-            }
+            if (d.swapAt >= d.swaps.length) { setState('pick'); return; }
             const [a, c] = d.swaps[d.swapAt++];
             d.swap = { a: bySlot(d, a), b: bySlot(d, c), from: a, to: c, t: 0 };
             sfx('drag', 0, (SLOT[a] + SLOT[c] - 640) / 640);
+            if (d.round === 3) { sfx('clink'); bubble(352, 140, '또록', 16, '#ffd45e'); }
           }
           const s = d.swap, q = Math.min(1, ++s.t / d.dur), arc = Math.sin(q * Math.PI);
-          const A = d.barrels[s.a], B = d.barrels[s.b];
+          const A = d.cups[s.a], B = d.cups[s.b];
           A.x = lerp(SLOT[s.from], SLOT[s.to], q);
           B.x = lerp(SLOT[s.to], SLOT[s.from], q);
-          A.y = BARREL_Y - arc * 34;
-          B.y = BARREL_Y + arc * 10;
-          if (q >= 1) {
-            A.slot = s.to;
-            B.slot = s.from;
-            d.swap = null;
-            place(d);
-          }
-        } else if (m.state === 'squeeze') {
-          // 통을 미는 척하면서 뒤로 몸을 쭉 짜내 옆 통으로 옮겨 탑니다.
-          if (t === 1) {
-            const from = d.barrels[d.target].slot;
-            const to = from === 0 ? 2 : from === 2 ? 0 : rng() < 0.5 ? 0 : 2;
-            d.stretch = { from, to, q: 0 };
-            say('영차, 마지막으로 살짝 밀고~', 80);
-          }
-          const at = d.barrels[bySlot(d, d.stretch.from)];
-          at.x = SLOT[d.stretch.from] + (t < 30 ? Math.sin(t * 0.9) * 4 : 0);
-          if (t === 24) sfx('squish');
-          d.stretch.q = clamp((t - 24) / 40, 0, 1);
-          if (t >= 76) {
-            d.target = bySlot(d, d.stretch.to);
-            d.stretch = null;
-            place(d);
-            setState('shill');
-          }
-        } else if (m.state === 'shill') {
-          if (t === 8) {
-            sfx('shill');
-            bubble(320, 208, '가운데! 가운데야!', 130, '#ffd45e');
-          }
-          if (t >= 52) setState('pick');
+          A.y = CUP_Y - arc * 30;
+          B.y = CUP_Y + arc * 10;
+          if (q >= 1) { A.slot = s.to; B.slot = s.from; d.swap = null; place(d); }
         } else if (m.state === 'pick') {
-          hint('마우스로 통을 골라 클릭!');
+          hint(d.round < 3 ? '콩이 든 컵을 마우스로 클릭!' : d.wrong ? '"또록" 소리는 위에서 났어. 왕관을 클릭!' : '콩은 어디 있을까? 클릭!');
           let choice = -1;
-          if (m.mouse.click) choice = d.barrels.findIndex((o) => inRect(m.mouse, barrelRect(o)));
-          if (choice >= 0 || t > 540) {
-            d.choice = choice;
-            if (d.round === 1 && choice >= 0) d.target = choice;   // 첫 판은 일부러 져 줍니다.
-            m.hint = null;
+          if (m.mouse.click) {
+            choice = d.cups.findIndex((o) => inRect(m.mouse, cupRect(o)));
+            if (d.round === 3 && inRect(m.mouse, d.crown)) {
+              d.won = true;
+              d.bean = 'out';
+              b.forcePose = 'hurt';
+              say('컵을 봐야지! 왜 위를 봐! 그거 경품 아니야!', 110);
+              setState('reveal');
+              return;
+            }
+          }
+          if (t > 420 && d.round === 3 && t % 90 === 0) { sfx('clink'); bubble(352, 140, '또록', 40, '#ffd45e'); }
+          if (choice >= 0 || t > 720) {
+            d.choice = choice >= 0 ? choice : d.target;
             sfx('click');
             setState('reveal');
           }
         } else if (m.state === 'reveal') {
-          const o = d.choice >= 0 ? d.barrels[d.choice] : null;
-          if (o) o.lift = Math.min(62, t * 5);
-          if (t === 20) {
-            if (o && d.choice === d.target) {
-              d.result = 'win';
-              d.hammer = 1;
-            } else if (o && d.round >= 2 && o.slot === 1) {
-              d.result = 'bomb';
-              sfx('boom');
-              burst(o.x, o.y - 30, 70, '#ff8a3d');
-              quake(12);
-              hurt(18, o.x);
-              say('가운데라며? 누가 그랬어~ 키득', 90);
-            } else {
-              d.result = 'punch';
-              sfx('punch');
-              sfx('giggle');
-              hurt(14, o ? o.x : 320);
-              m.marks.push({ x: 120 + rng() * 400, y: 90 + rng() * 150, t: 600, rot: rng() * 1.2 - 0.6 });
-              say(o ? '거기 아닌데~ 키득' : '시간 끝! 꽝!', 90);
-              quake(9);
-            }
-          }
-          if (d.result === 'win') {
-            d.hammer++;
-            if (t === 34) {
-              sfx('bang');
-              smack([0, 0.09, 0.11, 0.16][d.round]);
-              burst(o.x, o.y - 24, 84);
-              quake(14);
-              stop(8);
-              say(['', '와~ 천재 아니야? 그럼 목숨도 좀 걸어 볼까?', '어?! 이걸 맞혀?', '어떻게 봤어?! 눈이 몇 개야!'][d.round], 110);
-            }
-          }
-          if (t >= 118) {
-            if (d.result === 'win') {
-              if (d.round >= 3) { advance(); return; }
-              d.round++;
-            }
-            newRound(d);
-          }
-        }
-      },
-    };
-
-    // ---------- 1막 끝: 창밖 도주 ----------
-    const windowAct = {
-      enter(b, d) {
-        const m = M(), p = G.player;
-        m.hidden = true;
-        p.x = 100;
-        Object.assign(d, { ox: 0, drag: false, grab: 0, seen: false, taunt: false, z: 0, rect: Object.assign({}, WINDOW), butt: { x: 800, y: 300 }, run: 320 });
-        say('앗, 들켰다! 난 몰라~', 80);
-      },
-      step(b, d) {
-        const m = M(), p = G.player, t = m.st, mouse = m.mouse;
-        p.x = 100;
-        p.y = GROUND;
-        p.vx = p.vy = 0;
-        if (m.state === 'start') {
-          if (t > 24) d.run = 320 + (t - 24) * 6;
-          if (t > 24 && t % 7 === 0 && d.run < 700) sfx('patter', 0, clamp((d.run - 320) / 320, -1, 1));
-          if (t >= 96) setState('win');
-        } else if (m.state === 'win') {
-          d.z = clamp(t / 28, 0, 1);
-          if (t > 28) {
-            if (!d.drag && mouse.down && inRect(mouse, d.rect)) {
-              d.drag = true;
-              d.grab = mouse.x - d.ox;
-              sfx('clunk');
-            }
-            if (!mouse.down) d.drag = false;
-            if (d.drag) d.ox = clamp(mouse.x - d.grab, -110, 240);
-            d.rect.x = WINDOW.x + d.ox * 0.25;
-            d.butt.x = 800 - d.ox * 1.4;
-            const seen = d.butt.x < 612;
-            if (seen && !d.seen) {
-              sfx('wiggle');
-              bubble(d.butt.x - 10, d.butt.y - 46, '흠칫', 50);
-            }
-            d.seen = seen;
-            if (d.ox < -70 && !d.taunt) {
-              d.taunt = true;
-              say('거긴 아니지롱~', 80);
-            }
-            hint(seen ? '삐져나온 엉덩이를 클릭!' : t > 300 ? '창을 잡고 → 오른쪽으로 끌어 보세요' : '창을 마우스로 잡아서 도망간 쪽으로 끌어!');
-            if (seen && mouse.click && dist(mouse.x, mouse.y, d.butt.x, d.butt.y) < 40) setState('pull');
-            else if (t > 1500) {   // 못 찾으면 제 발로 돌아옵니다.
-              say('에취! …앗, 들켰나?', 80);
-              d.butt.x = 560;
-              setState('pull');
-            }
-          }
-        } else if (m.state === 'pull') {
           m.hint = null;
-          if (t === 2) { sfx('pop'); burst(d.butt.x, d.butt.y - 10, 60); quake(10); }
-          if (t === 12) sfx('wail');
-          if (t === 34) say('거긴 무대 밖이잖아! 따라오지 마!', 110);
-          d.z = 1 - clamp((t - 56) / 28, 0, 1);
-          if (t >= 130) advance();
+          const o = d.choice >= 0 ? d.cups[d.choice] : null;
+          if (d.round < 3) {
+            // 틀려도 추랑이가 콩을 몰래 넣어 줘서 무조건 이깁니다.
+            if (t === 1 && d.choice !== d.target) say('어? 손이… 옳지, 거기 맞아! 눈썰미 봐라~', 80);
+            if (t === 16) { d.target = d.choice; d.won = true; sfx('gem'); }
+            o.lift = t < 20 ? 0 : Math.min(58, (t - 20) * 5);
+            if (t === 34) { sfx('dingdong'); smack(0.04); b.forcePose = 'clap'; }
+            if (t >= 100) { d.round++; newRound(d); }
+          } else if (d.won) {
+            if (t === 1) sfx('patter', 0, 0);
+            if (t === 26) { sfx('dingdong'); burst(320, 164, 74); smack(0.08); }
+            if (t >= 120) advance();
+          } else {
+            o.lift = Math.min(58, t * 5);
+            if (t === 16) { sfx('giggle'); d.wrong++; say(d.wrong > 1 ? '거기도 없지~ (또록)' : '짠~ 비었지롱! 다른 컵도 볼래?', 80); }
+            if (t >= 70) { o.lift = 0; setState('pick'); }
+          }
         }
       },
     };
 
-    // ---------- 2막: 시선 돌리기 ----------
-    const handAt = (b, p, prog) => ({
-      x: lerp(b.x - 22, p.x + 8 * p.facing, prog),
-      y: lerp(b.y - 40, p.y - 20, prog) + Math.sin(prog * Math.PI) * 26,
-    });
+    // ---------- 컵 떨어뜨리기: 피하고, 박힌 컵을 올려치고, 종처럼 두들깁니다 ----------
+    const DROP_W = 78, DROP_H = 74;
+    const dropRect = (c) => ({ x: c.x - DROP_W / 2, y: c.y - DROP_H, w: DROP_W, h: DROP_H });
 
-    const eyes = {
+    const drop = {
       enter(b, d) {
         const p = G.player;
-        p.x = 180;
-        p.facing = 1;
-        b.x = 462;
-        b.forcePose = 'throw';
-        Object.assign(d, { prog: 0, fw: null, next: 40, catches: 0, embers: [], emberT: 190, talkT: 0, onHand: false, hand: handAt(b, p, 0), shoulder: { x: 440, y: GROUND - 40 } });
-        say('저기 봐! 불꽃놀이야!', 90);
+        p.x = 160;
+        b.x = 540;
+        b.forcePose = 'cheer';
+        Object.assign(d, { cups: [], next: 50, traps: 0, rings: 0, trap: null, w: DROP_W, h: DROP_H });
+        say('컵이 작다고 깔봤지? 커져라!', 90);
+        sfx('grow');
       },
       step(b, d) {
-        const m = M(), p = G.player, t = m.st, mouse = m.mouse;
-        if (d.fw && ++d.fw.t > 64) d.fw = null;
-        if (d.talkT > 0) d.talkT--;
-        if (--d.next <= 0) {
-          d.next = 78;
-          d.fw = { x: rng() < 0.5 ? 80 + rng() * 150 : 420 + rng() * 170, y: 74 + rng() * 70, t: 0, hue: Math.floor(rng() * 4) };
-          sfx('firework', 0, (d.fw.x - 320) / 320);
-          if (rng() < 0.45 && m.state === 'play') bubble(b.x, b.y - 92, '저기 봐!', 50);
-        }
-        // 불티: 움직여 피합니다.
-        if (--d.emberT <= 0) {
-          d.emberT = 135;
-          for (const dx of [0, (rng() < 0.5 ? -1 : 1) * (52 + rng() * 40)]) d.embers.push({ x: clamp(p.x + dx, 24, 420), y: 20, vy: 1, warn: 36 });
-        }
-        for (const e of d.embers) {
-          if (e.warn > 0) { e.warn--; continue; }
-          e.vy += 0.16;
-          e.y += e.vy;
-          if (Math.abs(e.x - p.x) < 14 && e.y > p.y - p.h && e.y < p.y + 6) {
-            if (hurt(8, e.x)) e.y = 999;
+        const m = M(), p = G.player;
+        if (m.state === 'start') setState('rain');
+        if (m.state === 'rain') {
+          m.open = false;
+          m.hidden = false;
+          hint('그림자를 피하고, 바닥에 박힌 컵을 망치로 올려쳐!');
+          b.x += clamp((p.x > 320 ? 90 : 550) - b.x, -2.4, 2.4);
+          b.y = GROUND;
+          b.dir = Math.sign(p.x - b.x) || -1;
+          if (--d.next <= 0 && d.cups.length < 2) {
+            d.next = 96;
+            d.cups.push({ x: clamp(p.x, 60, 580), y: -10, vy: 0, warn: 46, stuck: 0, landed: false });
+            b.forcePose = 'throw';
           }
-        }
-        d.embers = d.embers.filter((e) => e.y < GROUND);
-
-        d.shoulder = { x: b.x - 22, y: b.y - 40 };
-        d.onHand = dist(mouse.x, mouse.y, d.hand.x, d.hand.y) < 46;
-        const onFw = !!d.fw && dist(mouse.x, mouse.y, d.fw.x, d.fw.y) < 90;
-        if (m.state === 'start') setState('play');
-        if (m.state === 'play') {
-          hint('마우스는 라그의 눈! 손이 망치를 잡는 순간 손을 클릭');
-          if (d.onHand && d.prog < 0.94) {
-            d.prog = Math.max(0, d.prog - 0.012);
-            if (d.talkT === 0 && d.prog > 0.2) {
-              d.talkT = 170;
-              say('아무것도 안 했어! 그냥 인사하려던 거야!', 85);
-              sfx('what');
+          for (const c of d.cups) {
+            if (c.warn > 0) {
+              c.warn--;
+              if (c.warn > 16) c.x += clamp(p.x - c.x, -2.2, 2.2);
+              if (c.warn === 0) sfx('whoosh');
+              continue;
             }
+            if (!c.landed) {
+              c.vy = Math.min(13, c.vy + 0.8);
+              c.y += c.vy;
+              if (Math.abs(p.x - c.x) < DROP_W / 2 + 4 && c.y > p.y - p.h && c.y - DROP_H < p.y) hurt(10, c.x);
+              if (c.y >= GROUND) {
+                c.y = GROUND;
+                c.landed = true;
+                c.stuck = 190;
+                sfx('bang');
+                quake(10);
+                burst(c.x, GROUND - 4, 54, '#cfd6e8');
+              }
+              continue;
+            }
+            c.stuck--;
+            if (swung('cup', dropRect(c))) {
+              d.trap = { x: c.x, y: GROUND, t: 0, from: { x: b.x, y: b.y } };
+              d.cups = [];
+              d.rings = 0;
+              b.forcePose = 'fall';
+              sfx('clang');
+              quake(9);
+              stop(6);
+              say('어? 어어?', 50);
+              setState('trap');
+              return;
+            }
+          }
+          d.cups = d.cups.filter((c) => !c.landed || c.stuck > 0);
+        } else if (m.state === 'trap') {
+          const t = m.st, T = d.trap;
+          T.t = t;
+          if (t <= 34) {
+            // 뒤집힌 컵에 쏙 빠지고 나머지 컵이 차례로 덮입니다.
+            const q = t / 34;
+            b.x = lerp(T.from.x, T.x, q);
+            b.y = lerp(T.from.y, GROUND - 24, q) - Math.sin(q * Math.PI) * 130;
+            b.rot = q * Math.PI * 2;
           } else {
-            d.prog = Math.min(1, d.prog + 0.0042 + (onFw ? 0.0055 : 0) + d.catches * 0.0009);
-            if (m.t % 46 === 0 && d.prog > 0.1) sfx('sneak', 0, -0.2);
-          }
-          d.hand = handAt(b, p, d.prog);
-          if (d.prog >= 1) setState('grab');
-        } else if (m.state === 'grab') {
-          d.hand = handAt(b, p, 1);
-          d.hand.x += Math.sin(t * 1.3) * 2.5;
-          if (mouse.click && dist(mouse.x, mouse.y, d.hand.x, d.hand.y) < 50) {
-            m.hint = null;
-            sfx('grab');
-            d.from = { x: b.x, y: b.y };
-            setState('caught');
-          } else if (t > 46) {
-            setState('stolen');
-          }
-        } else if (m.state === 'caught') {
-          // 팔을 낚아채서 바닥에 메칩니다.
-          const q = clamp(t / 26, 0, 1);
-          b.x = lerp(d.from.x, p.x + 92, q);
-          b.y = GROUND - Math.sin(q * Math.PI) * 120;
-          b.rot = q < 1 ? -q * Math.PI * 2 : 0;
-          b.forcePose = q < 1 ? 'fall' : 'down';
-          d.hand = q < 1 ? { x: p.x + 14, y: p.y - 26 } : { x: b.x - 20, y: b.y - 12 };
-          if (t === 26) {
-            sfx('splat');
-            burst(b.x, GROUND - 6, 80);
-            quake(15);
-            stop(8);
-            m.open = true;
-            smack(0.11);
-          }
-          if (t >= 96) {
-            m.open = false;
-            d.catches++;
-            if (d.catches >= 3) { advance(); return; }
-            b.x = 462;
+            m.hidden = true;
+            b.x = T.x;
             b.y = GROUND;
-            b.forcePose = 'throw';
-            d.prog = 0;
-            d.next = 30;
-            d.hand = handAt(b, p, 0);
-            setState('play');
+            b.rot = 0;
           }
-        } else if (m.state === 'stolen') {
-          if (t === 1) {
-            hurt(16, b.x);
-            sfx('giggle');
-            say('망치 겟~! …무거워. 돌려줄게!', 90);
-            b.forcePose = 'cheer';
+          if (t === 36) { sfx('clunk'); sfx('clunk'); quake(7); }
+          if (t === 50) say(d.traps ? '토끼 나오는 컵이라니까!' : '이거 원래 토끼 나오는 거거든? 토끼 지금 나랑 같이 있거든?', 100);
+          if (t > 40) {
+            hint('컵 옆구리를 쳐!');
+            if (swung('bell', dropRect(T))) {
+              d.rings++;
+              sfx('bell', d.rings);
+              burst(T.x, GROUND - 38, 60 + d.rings * 12, '#fff1b5');
+              bubble(T.x + (rng() - 0.5) * 30, GROUND - DROP_H - 12, d.rings >= 3 ? '얘가 내 왕관을 먹어!' : '까앙!', 40);
+              T.shake = 14;
+              smack(0.027);
+            }
           }
-          d.hand = handAt(b, p, Math.max(0, 1 - t / 30));
-          if (t >= 70) {
-            b.forcePose = 'throw';
-            d.prog = 0;
-            setState('play');
+          if (T.shake > 0) T.shake--;
+          if (d.rings >= 3 || t > 420) {
+            if (d.rings > 0) d.traps++;
+            sfx('pop');
+            burst(T.x, GROUND - 40, 70);
+            d.trap = null;
+            d.next = 70;
+            m.hidden = false;
+            b.forcePose = 'hurt';
+            m.hint = null;
+            if (d.traps >= 2) { advance(); return; }
+            setState('rain');
           }
         }
       },
     };
 
-    // ---------- 3막: 인간 대포 ----------
-    function arrange(d) {
-      const x = 236 + rng() * 60;
-      d.rings = [{ x, y: 88 + rng() * 80 }, { x: x + 90 + rng() * 40, y: 92 + rng() * 96 }];
-      d.fakes = [{ x: 424 + rng() * 30, y: 190 + rng() * 66 }, { x: 560 + rng() * 40, y: 122 + rng() * 40 }];
-      d.shot = null;
-      d.pull = null;
-      d.drag = null;
-      d.flame = 0;
+    // ---------- 라그 저글링: 손에 닿는 순간 ← → ----------
+    function launch(m, d, o, pass) {
+      const dur = pass ? Math.max(48, 80 - d.passes * 3) : Math.max(56, 84 - d.catches * 3);
+      let due = m.actT + dur;
+      for (const other of d.items) if (other !== o && Math.abs(other.due - due) < 24) due = other.due + 24;
+      o.from = o.from || { x: 440, y: 240 };
+      o.born = m.actT;
+      o.due = due;
+      o.side = rng() < 0.5 ? -1 : 1;
+    }
+    function addItem(m, d, pass) {
+      const o = { kind: ITEMS[Math.min(d.made++, ITEMS.length - 1)], from: { x: 450, y: 250 }, due: m.actT + 999 };
+      d.items.push(o);
+      launch(m, d, o, pass);
+      sfx('toss', d.made);
     }
 
-    function fire(d, dx, dy) {
-      const len = Math.hypot(dx, dy), k = len > PULL_MAX ? PULL_MAX / len : 1;
-      d.shot = { x: CANNON.x + 18, y: CANNON.y - 14, vx: dx * k * PULL, vy: dy * k * PULL, rot: 0 };
-      d.pull = null;
-      d.drag = null;
-      sfx('cannon');
-      quake(12);
-      burst(CANNON.x + 30, CANNON.y - 22, 56, '#ffcf7a');
-      M().hint = null;
-      setState('fly');
-    }
-
-    const cannon = {
+    const juggle = {
       enter(b, d) {
         const m = M(), p = G.player;
-        m.hidden = true;
-        p.x = CANNON.x;
-        p.hidden = true;
-        Object.assign(d, { hits: 0, target: { x: 515, y: 210 }, clock: 0, cannon: CANNON, g: G_SHOT, k: PULL, max: PULL_MAX });
-        arrange(d);
-        say('이번 대포알은 너!', 90);
+        m.lock = true;
+        p.x = 200;
+        p.facing = 1;
+        b.x = 470;
+        b.forcePose = 'throw';
+        Object.assign(d, { hand: HAND, items: [], made: 0, catches: 0, passes: 0, window: WINDOW, fly: [], miss: 0, prevL: true, prevR: true, flash: 0, side: 0 });
+        say('세계 최고의 저글러! …아야. 아야. 지금부터야.', 100);
       },
-      step(b, d) {
-        const m = M(), p = G.player, t = m.st, mouse = m.mouse;
-        p.vx = p.vy = 0;
-        p.invuln = 0;
-        d.clock++;
-        if (m.state !== 'hit') {
-          d.target.x = 505 + Math.sin(d.clock * 0.021) * 74;
-          d.target.y = 214 + Math.sin(d.clock * 0.047) * 34;
-        }
-        b.x = d.target.x;
-        b.y = d.target.y + 34;
-        if (m.state === 'start') {
-          p.hidden = true;
-          p.x = CANNON.x;
-          if (t >= 60) setState('aim');
-        } else if (m.state === 'aim') {
-          p.hidden = true;
-          p.x = CANNON.x;
+      step(b, d, input) {
+        const m = M(), p = G.player, t = m.st;
+        const l = !!input.left, r = !!input.right;
+        const edgeL = (l && !d.prevL) || !!(input.taps && input.taps.has('left'));
+        const edgeR = (r && !d.prevR) || !!(input.taps && input.taps.has('right'));
+        d.prevL = l;
+        d.prevR = r;
+        if (d.flash > 0) d.flash--;
+        for (const f of d.fly) f.t++;
+        d.fly = d.fly.filter((f) => f.t < 30);
+        if (m.state !== 'fold') {
+          p.x = 200;
           p.y = GROUND;
-          hint('마우스를 누른 채 뒤(왼쪽 아래)로 당겼다가 놓기');
-          if (t === 30 && d.hits === 0) bubble(d.target.x, d.target.y - 46, '여기야 여기~', 80);
-          if (!d.drag && mouse.click) { d.drag = { x: mouse.x, y: mouse.y }; d.notch = 0; }
-          if (d.drag) {
-            const dx = d.drag.x - mouse.x, dy = d.drag.y - mouse.y;
-            d.pull = { dx, dy, len: Math.min(PULL_MAX, Math.hypot(dx, dy)) };
-            const notch = Math.floor(d.pull.len / 30);
-            if (notch > d.notch) sfx('creak', notch);
-            d.notch = notch;
-            if (!mouse.down) {
-              if (d.pull.len > 18) fire(d, dx, dy);
-              else d.drag = d.pull = null;
+          p.vx = p.vy = 0;
+          p.facing = 1;
+          b.x = 470;
+          b.y = GROUND;
+        }
+        if (m.state === 'start') {
+          if (t === 34 || t === 58) sfx('bonk');
+          if (t >= 100) { say('자, 해 봐!', 70); setState('solo'); addItem(m, d, false); }
+          return;
+        }
+        if (m.state === 'take') {
+          if (t === 1) { say('…너 해 봤어? 이리 내. 마무리는 선생님이 할게.', 110); b.forcePose = 'hurt'; d.items = []; }
+          if (t >= 110) { b.forcePose = 'clap'; setState('pass'); addItem(m, d, true); addItem(m, d, true); }
+          return;
+        }
+        if (m.state === 'solo' || m.state === 'pass') {
+          const pass = m.state === 'pass';
+          hint(pass ? '박자에 맞춰 ← → 로 추랑이한테 넘겨!' : '물건이 손에 닿는 순간 그쪽 방향키 ← →');
+          for (const [edge, side] of [[edgeL, -1], [edgeR, 1]]) {
+            if (!edge) continue;
+            const o = d.items.find((x) => x.side === side && Math.abs(m.actT - x.due) <= WINDOW);
+            if (!o) continue;
+            const at = { x: side < 0 ? HAND.l : HAND.r, y: HAND.y };
+            d.flash = 8;
+            d.side = side;
+            sfx(o.kind === 'chicken' ? 'chicken' : o.kind === 'plate' ? 'clink' : 'catch', 0, side * 0.3);
+            if (pass) {
+              d.passes++;
+              d.items.splice(d.items.indexOf(o), 1);
+              d.fly.push({ kind: o.kind, from: at, t: 0 });
+              b.forcePose = d.passes > 5 ? 'fall' : 'clap';
+              if (d.passes === 3) say('좋아, 좋아. 천천히.', 60);
+              if (d.passes === 6) say('야, 이 닭 누구 거야? 하나씩! 하나씩!', 90);
+              if (d.passes % 2 === 0) smack(0.016);
+              if (d.passes >= 10) { d.items = []; setState('ball'); return; }
+              addItem(m, d, true);
+              if (d.passes === 4) addItem(m, d, true);
+            } else {
+              d.catches++;
+              o.from = at;
+              launch(m, d, o, false);
+              if (d.catches >= 12) { setState('take'); return; }
+              if (d.catches % 3 === 2 && d.items.length < 4) addItem(m, d, false);
             }
           }
-          if (m.state === 'aim' && t > 960) fire(d, 72, -66);   // 오래 망설이면 알아서 발사
-        } else if (m.state === 'fly') {
-          const s = d.shot;
-          s.vy += G_SHOT;
-          s.x += s.vx;
-          s.y += s.vy;
-          s.rot += 0.25;
-          p.hidden = false;
-          p.x = s.x;
-          p.y = s.y + 20;
-          p.facing = s.vx < 0 ? -1 : 1;
-          if (d.flame > 0) d.flame--;
-          for (const r of d.rings) {
-            if (!r.used && dist(s.x, s.y, r.x, r.y) < 30) {
-              r.used = true;
-              s.vx *= 1.2;
-              s.vy *= 1.08;
-              d.flame = 90;
-              sfx('ring', d.rings.filter((o) => o.used).length);
-              burst(r.x, r.y, 40, '#ff8a3d');
-            }
+          for (const o of d.items) {
+            if (m.actT - o.due <= WINDOW) continue;
+            d.miss++;
+            sfx('crash');
+            hurt(5, o.side < 0 ? HAND.l : HAND.r);
+            bubble(p.x, p.y - 74, '놓쳤다!', 30, '#ff9aa8');
+            o.from = { x: 450, y: 250 };
+            launch(m, d, o, pass);
           }
-          if (dist(s.x, s.y, d.target.x, d.target.y) < 36) setState('hit');
-          else if (d.fakes.some((f) => dist(s.x, s.y, f.x, f.y) < 28)) setState('fake');
-          else if ((s.y > 296 && s.vy > 0) || s.x > 648 || s.x < -10) setState('heave');
-        } else if (m.state === 'hit') {
-          p.hidden = false;
-          p.x = d.target.x - 34;
-          p.y = d.target.y + 24;
-          if (t === 1) {
-            d.hits++;
-            sfx('crack');
-            burst(d.target.x, d.target.y, 100);
-            stop(9);
+        } else if (m.state === 'ball') {
+          if (t === 1) { sfx('toss', 5); say('어? 그건 너무 무거—', 50); }
+          if (t === 46) {
+            sfx('splat');
+            sfx('crash');
+            burst(470, GROUND - 40, 110);
             quake(16);
-            smack(0.12);
-            say('…진짜 맞히면 어떡해!', 90);
+            stop(9);
+            b.sq = 0.45;
+            b.forcePose = 'down';
+            smack(0.02);
+            m.lock = false;   // 여기서부터 다시 망치를 휘두를 수 있습니다.
+            m.open = true;
+            d.hits = 0;
+            G.player.attack = null;
+            setState('fold');
           }
-          if (t >= 90) {
-            if (d.hits >= 3) { advance(); return; }
-            arrange(d);
-            setState('aim');
+        } else if (m.state === 'fold') {
+          b.y = GROUND;
+          b.sq = 0.45 + Math.sin(m.t * 0.4) * 0.05;
+          hint('지금이야! 망치로 때려! (Z)');
+          if (swung('fold', { x: b.x - 34, y: GROUND - 54, w: 68, h: 54 })) {
+            d.hits++;
+            sfx('accordion', d.hits);
+            burst(b.x, GROUND - 26, 60);
+            smack(0.025);
           }
-        } else if (m.state === 'fake') {
-          if (t === 1) {
-            sfx('splinter');
-            say('속았지~ 그건 발이 없잖아!', 90);
-            d.from = { x: p.x, y: p.y };
-            hurt(10, d.shot.x + 20);
-          }
-          p.x = d.from.x;
-          p.y = Math.min(GROUND, d.from.y + t * t * 0.08);
-          if (t >= 70) { arrange(d); setState('aim'); }
-        } else if (m.state === 'heave') {
-          // 관객석에 처박히면 헹가래로 다시 대포에.
-          if (t === 1) {
-            d.from = { x: clamp(d.shot.x, 40, 600), y: 322 };
-            sfx('thud');
-            quake(8);
-          }
-          p.hidden = false;
-          if (t < 30) {
-            p.x = d.from.x;
-            p.y = d.from.y - Math.abs(Math.sin(t / 30 * Math.PI)) * 26;
-          } else {
-            const q = clamp((t - 30) / 44, 0, 1);
-            p.x = lerp(d.from.x, CANNON.x, q);
-            p.y = lerp(d.from.y, CANNON.y, q) - Math.sin(q * Math.PI) * 130;
-          }
-          if (t === 8 || t === 30) { sfx('heave'); bubble(d.from.x, 290, '영차!', 30, '#ffd45e'); }
-          if (t >= 78) { arrange(d); setState('aim'); }
+          if (d.hits >= 3 || t > 300 || b.hp <= floorHp(b)) advance();
         }
       },
     };
 
-    return { intro, cups, window: windowAct, eyes, cannon };
+    return { intro, cups, drop, juggle };
   }
 
   if (typeof module !== 'undefined') module.exports = acts;
