@@ -1,317 +1,289 @@
-/* 마술사 추랑이 — 개막(모자), 1막(모자 통로), 2막(거울), 3막(시선), 4막(수조), 5막(톱). */
+/* 마술사 추랑이 1페이즈: 개막, 올라오는 카드, 컵·고리·톱·총알, 어디서 올라올까요.
+   규칙만 담당합니다. 그림은 magician-view.js가 m.d와 m.decks를 읽어 그립니다. */
 (function (root) {
   'use strict';
 
-  const HATS = [150, 490];
-  const ASSIST = { x: 320, y: 336 };
-  const MIRRORS = [110, 320, 530];
-  const PLATE = { x: 320, y: 262, r: 22 };
+  const DECK_X = 320;
+  const THREE = [110, 320, 530];
 
-  function acts(ctx) {
-    const { G, rng, W, GROUND, clamp, sfx, quake, burst, say, bubble, hint, hurt, smack, struck, touching, lit,
-      setState, resetPlayer } = ctx;
-    const m = () => G.mg;
-    const bodyBox = (b) => ({ x: b.x - 34, y: b.y - 74, w: 68, h: 74 });
-
-    // ---------- 개막 ----------
-    const hat = {
-      enter(b, d) {
-        Object.assign(d, { rolled: 0, auto: false });
-        b.x = 320; b.forcePose = 'flat';
-        resetPlayer(G.player, 110);
-        m().dark = 0.82;
-        hint('마우스가 손전등 · 무대 밑을 비추고 클릭');
-      },
-      step(b, d) {
-        const s = m().st, mouse = m().mouse;
-        if (d.rolled) {
-          d.rolled++;
-          b.x = 320 + d.rolled * 1.6; b.rot = d.rolled * 0.25; b.y = GROUND - Math.abs(Math.sin(d.rolled * 0.12)) * 20;
-          if (d.rolled === 50) { sfx('thud'); quake(10); b.rot = 0; b.y = GROUND; b.forcePose = 'hurt'; }
-          if (d.rolled > 130) ctx.advance();
-          return;
-        }
-        if (s === 30) { sfx('squeak'); say('(장갑 낀 손이 모자에서 낑낑)', 80, '#cfd6ff'); }
-        if (s === 150) say('…잠깐, 도와주지 마. 이것도 연출이야.', 140);
-        if (s % 90 === 0) sfx('squeak');
-        b.y = GROUND - 2 - Math.abs(Math.sin(s * 0.1)) * 5;
-        const caught = mouse.click && lit(ASSIST, 60) && mouse.y > GROUND - 6;
-        if (caught || s > 1500) {   // 오래 못 찾으면 혼자 빠져나옵니다
-          d.rolled = 1; d.auto = !caught; sfx('click');
-          say(caught ? '거길 왜 봐!' : '…됐어, 혼자 나올 수 있어!', 110, '#ff9db5');
-        }
-      },
+  // 카드가 내려가 있는 동안의 마술 네 가지. 2페이즈에서도 씁니다.
+  function tricksOf(ctx) {
+    const { G, rng, GROUND, clamp, lerp, around, sfx, quake, stop, burst, say, bubble, pose, hazard, swung, smack, boss } = ctx;
+    const M = () => G.mg;
+    const side = () => (G.player.x < 320 ? 1 : -1);      // 라그 반대편에서 시작합니다.
+    const trap = (kind, x, t) => {                        // 추랑이가 자기 마술에 걸립니다.
+      const m = M(), b = boss();
+      m.stun = t; m.stunWhy = kind; m.chops = 0;
+      b.x = clamp(x, 60, 580);
+      pose(kind, t);
+      sfx('lock');
+      quake(8);
     };
 
-    // ---------- 1막 · 모자 통로 ----------
-    const portal = {
-      enter(b, d) {
-        Object.assign(d, { objs: [], next: 70, n: 0, heads: [], cool: 0, stretch: 0, top: 0, stay: 0, at: 1, down: 0, used: {} });
-        b.x = HATS[1];
-        resetPlayer(G.player, 320);
-        m().dark = 0.38;
-        say('같은 리본 모자는 서로 통한답니다!', 120);
-        hint('추랑이가 선 모자의 짝 모자를 망치로 내려찍기 · 모자 위에서 ↓ 는 통로');
-      },
-      step(b, d) {
-        const s = m().st, p = G.player;
-        if (d.cool > 0) d.cool--;
-        if (d.top > 0) d.top--;
-        if (d.down > 0) { d.down--; m().open = true; b.forcePose = 'hurt'; if (d.down === 0) { m().open = false; b.forcePose = null; d.stay = 0; d.at = 1 - d.at; } }
-        else {
-          m().open = false;
-          b.x += clamp(HATS[d.at] - b.x, -3, 3);
-          b.forcePose = d.next < 20 ? 'throw' : null;
-          if (++d.stay > 260) { d.at = 1 - d.at; d.stay = 0; sfx('slide'); }
-          b.dir = Math.sign(p.x - b.x) || 1;
-          if (--d.next <= 0) {
-            const kind = ['card', 'coin', 'rabbit'][d.n++ % 3];
-            d.objs.push({ kind, x: b.x, y: kind === 'card' ? GROUND - 34 : GROUND - 16, vx: Math.sign(p.x - b.x || 1) * (kind === 'coin' ? 4.4 : 3.4), through: 0, r: kind === 'coin' ? 18 : 12 });
-            d.next = 96; sfx('flick');
+    const list = {
+      // 컵과 공: 섞다가 들어 올리면 쇠공이 굴러 나옵니다. 가끔 병아리.
+      cups: {
+        start(o) { const d = side(); Object.assign(o, { d, order: [0, 1, 2], ball: Math.floor(rng() * 3), chick: null, x: d > 0 ? 520 : 120 }); sfx('slide'); },
+        step(o) {
+          const t = o.t;
+          if (t < 56 && t % 14 === 0) { o.order.push(o.order.shift()); sfx('slide'); }
+          if (t === 60) {
+            sfx('clink');
+            const left = [0, 1, 2].filter((i) => i !== o.ball);
+            o.chick = left[Math.floor(rng() * 2)];
+            o.ballX = o.x + (o.ball - 1) * 56;
           }
-        }
-        // 물건은 한 모자로 들어가 짝에서 나옵니다
-        for (const o of d.objs) {
-          o.x += o.vx;
-          const i = HATS.findIndex((x) => Math.abs(o.x - x) < 8);
-          if (i >= 0 && o.through < 1 && Math.abs(b.x - HATS[i]) > 40) { o.through++; o.x = HATS[1 - i] + Math.sign(o.vx) * 12; o.y = GROUND - 40; sfx('pop'); }
-          else o.y += clamp((o.kind === 'card' ? GROUND - 34 : GROUND - 16) - o.y, 0, 2);
-          if (o.through && Math.abs(o.x - b.x) < 26 && d.down === 0) { o.dead = true; sfx('clang'); d.down = 70; smack(0.03); bubble(b.x, b.y - 90, '내 걸 왜 내가 맞아!', 60); }
-          else if (struck(o)) { o.vx = -o.vx * 1.3; sfx('clink'); }
-          else if (touching(o.x, o.y, o.r - 4)) { o.dead = true; hurt(9, o.x); }
-        }
-        d.objs = d.objs.filter((o) => !o.dead && o.x > -30 && o.x < W + 30);
-        // 모자를 치면 짝 모자에서 거대한 망치 머리
-        HATS.forEach((x, i) => {
-          const h = d.used[i] || (d.used[i] = { x: x - 26, y: GROUND - 30, w: 52, h: 30 });
-          if (d.cool === 0 && struck(h)) {
-            d.cool = 70; d.heads.push({ x: HATS[1 - i], t: 26 }); sfx('clang'); quake(8);
-            if (Math.abs(b.x - HATS[1 - i]) < 30 && d.down === 0) {
-              d.down = 100; d.top = 46; smack(0.045); burst(b.x, GROUND - 60, 70, '#ffe477');
-              say('사라진 건 반드시 돌아온답니다! …그 망치는 안 돌아와도 되는데!', 150, '#ff9db5');
+          if (t === 70) say('이건 마지막에 나오는 건데.', 70);
+          if (t > 76) {
+            o.ballX -= o.d * 4.2;
+            hazard(around(o.ballX, GROUND, 26, 26), 9, o.ballX + o.d * 20);
+            if (t % 9 === 0) sfx('thud');
+          }
+          return t > 76 && (o.ballX < -30 || o.ballX > 670);
+        },
+      },
+      // 링킹 링: 따로 오면 사이에 내려서고, 걸리면 높이 뜁니다. 확인용 고리는 되돌려 보냅니다.
+      ring: {
+        start(o) { const d = side(); Object.assign(o, { d, a: d > 0 ? 660 : -20, b: d > 0 ? 780 : -140, linked: false, link: rng() < 0.5, give: null }); sfx('clang'); },
+        step(o) {
+          const p = G.player, b = boss();
+          if (!o.give) {
+            const v = o.d * 3.6;
+            o.a -= v; o.b -= v;
+            if (o.link && !o.linked && Math.abs(o.a - p.x) < 170) { o.linked = true; o.b = o.a + o.d * 40; sfx('clang'); quake(5); }
+            if (o.linked) hazard(around((o.a + o.b) / 2, GROUND, 74, 62), 9, o.a);
+            else { hazard(around(o.a, GROUND, 24, 34), 8, o.a); hazard(around(o.b, GROUND, 24, 34), 8, o.b); }
+            if ((o.d > 0 && o.b < -40) || (o.d < 0 && o.b > 680)) {
+              o.give = { x: b.x, y: GROUND - 46, vx: (p.x < b.x ? -2.6 : 2.6), back: false };
+              say('확인만 하시라니까요.', 70);
             }
+            return false;
           }
-        });
-        for (const h of d.heads) h.t--;
-        d.heads = d.heads.filter((h) => h.t > 0);
-        // 통로: 모자 위에서 ↓, 또는 위에서 떨어지기
-        const at = HATS.findIndex((x) => Math.abs(p.x - x) < 22);
-        if (at >= 0 && d.cool === 0 && !p.plunge && !p.attack && (m().pressed.down || (!p.onGround && p.vy > 4 && p.y > GROUND - 34))) {
-          p.x = HATS[1 - at]; p.y = GROUND - 30; p.vy = -9; p.onGround = false; d.cool = 45; d.stretch = 14; sfx('stretch');
-        }
-        if (d.stretch > 0) d.stretch--;
-      },
-    };
-
-    // ---------- 2막 · 거울 미로 ----------
-    function shuffle(d) {
-      d.real = Math.floor(rng() * 3);
-      d.plate = (d.real + 1 + Math.floor(rng() * 2)) % 3;
-      d.seen = [false, false, false];
-      d.slide = 30;
-      sfx('slide');
-    }
-    const mirror = {
-      enter(b, d) {
-        Object.assign(d, { real: 0, plate: 0, seen: [], slide: 0, orbs: [], next: 60, out: 0 });
-        b.x = MIRRORS[1]; b.forceHide = true;
-        resetPlayer(G.player, 210);
-        m().dark = 0.55;
-        shuffle(d);
-        say('어느 쪽이 진짜 나일까?', 100);
-        hint('비추면 가짜 유리는 뒤가 비침 · 가운데 유리판을 클릭해 진짜 거울로 돌리고, 날아온 빛구슬을 되치기');
-      },
-      step(b, d) {
-        const s = m().st, p = G.player, mouse = m().mouse;
-        if (d.slide > 0) d.slide--;
-        if (d.out > 0) {   // 거울 밖으로 굴러 나옴
-          d.out--; m().open = true; m().factor = 0.3; b.forceHide = false; b.forcePose = 'hurt';
-          b.x += clamp(MIRRORS[d.real] + (d.real === 2 ? -60 : 60) - b.x, -4, 4);
-          if (d.out === 0) { m().open = false; b.forceHide = true; b.forcePose = null; shuffle(d); b.x = MIRRORS[d.real]; }
-        } else {
-          m().open = false; b.forceHide = true; b.x = MIRRORS[d.real];
-          MIRRORS.forEach((x, i) => { if (i !== d.real && lit({ x, y: GROUND - 60 }, 50)) d.seen[i] = true; });
-          if (mouse.click && lit(PLATE, 34)) { d.plate = (d.plate + 1) % 3; sfx('ting'); }
-          if (--d.next <= 0) {
-            // 거울 속 라그가 혼자 움직여 쏩니다
-            const from = (d.real + 1 + Math.floor(rng() * 2)) % 3;
-            d.orbs.push({ x: MIRRORS[from], y: GROUND - 34, vx: Math.sign(p.x - MIRRORS[from] || 1) * 3.2, vy: 0, back: false, r: 13 });
-            d.next = 110; sfx('flick');
+          const g = o.give;
+          if (g.back) {
+            g.x += Math.sign(b.x - g.x) * 11;
+            g.y = lerp(g.y, GROUND - 46, 0.2);
+            if (Math.abs(g.x - b.x) < 14) { sfx('boom'); stop(6); smack(0.03); trap('ringneck', b.x, 130); say('…이 순서 누가 짰어.', 80); return true; }
+            return false;
           }
-        }
-        for (const o of d.orbs) {
-          if (o.back) {
-            const tx = o.hop ? MIRRORS[d.plate] : PLATE.x, ty = o.hop ? GROUND - 60 : PLATE.y, a = Math.atan2(ty - o.y, tx - o.x);
-            o.x += Math.cos(a) * 8; o.y += Math.sin(a) * 8;
-            if (Math.hypot(tx - o.x, ty - o.y) < 10) {
-              if (!o.hop) { o.hop = true; sfx('ting'); continue; }
-              o.dead = true; sfx('boom'); quake(12); burst(o.x, o.y, 70, '#bfe9ff');
-              if (d.plate === d.real && d.out === 0) { d.out = 110; smack(0.055); say('저건 내가 아니야! 아니, 나 맞아! 때리지 마!', 130, '#ff9db5'); }
-              else if (d.out === 0) say('거긴 그냥 유리야!', 60);
+          g.x += g.vx;
+          if (swung('ring', around(g.x, g.y + 18, 34, 36))) { g.back = true; sfx('clang'); stop(4); return false; }
+          hazard(around(g.x, g.y + 14, 26, 28), 7, g.x - g.vx * 8);
+          return g.x < -30 || g.x > 670;
+        },
+      },
+      // 톱 절단: 톱을 대시로 지나가면 추랑이가 상자를 닫으러 옵니다. 뚜껑을 올려치면 대신 갇힙니다.
+      saw: {
+        start(o) { const d = side(); Object.assign(o, { d, x: d > 0 ? 600 : 40, box: d > 0 ? 80 : 560, lid: 0 }); sfx('creak'); },
+        step(o) {
+          const b = boss();
+          if (o.t < 40) return false;
+          if (!o.closing) {
+            o.x -= o.d * 4.6;
+            if (o.t % 6 === 0) sfx('saw');
+            hazard(around(o.x, GROUND, 34, 30), 10, o.x + o.d * 20);
+            if ((o.d > 0 && o.x < -20) || (o.d < 0 && o.x > 660)) { o.closing = o.t; b.x = o.box + o.d * 46; pose('lean', 90); sfx('creak'); }
+            return false;
+          }
+          const k = o.t - o.closing;
+          o.lid = Math.min(1, k / 80);
+          if (k < 84 && swung('lid', around(o.box, GROUND, 66, 60))) { sfx('boom'); stop(8); smack(0.035); trap('boxed', o.box, 140); return true; }
+          if (k === 84) { sfx('lock'); hazard(around(o.box, GROUND, 66, 60), 8, o.box); }
+          return k > 100;
+        },
+      },
+      // 총알 잡기: 유리판 뒤에서 장담하지만 총알은 라그 쪽으로 샙니다. 되쳐서 돌려줍니다.
+      gun: {
+        start(o) { const d = side(), b = boss(); Object.assign(o, { d, gx: d > 0 ? 600 : 40, shots: [], n: 0 }); b.x = d > 0 ? 215 : 425; pose('catch', 190); },
+        step(o) {
+          const p = G.player, b = boss();
+          if (o.t === 20) say('제가 잡겠습니다.', 60);
+          if (o.t >= 60 && o.n < 3 && (o.t - 60) % 36 === 0) {
+            o.n++;
+            const x = o.gx - o.d * 30, y = GROUND - 30, q = Math.max(24, Math.abs(p.x - x) / 6);
+            o.shots.push({ x, y, vx: (p.x - x) / q, vy: (p.y - 24 - y) / q, back: false });
+            sfx('bang'); quake(4);
+          }
+          for (const s of o.shots) {
+            if (s.back) {
+              s.x += s.vx; s.y += s.vy;
+              if (Math.abs(s.x - b.x) < 22) { s.done = true; sfx('clang'); burst(b.x, GROUND - 40, 50); smack(0.02); pose('dazed', 30); }
+              continue;
             }
-            continue;
+            s.x += s.vx; s.y += s.vy;
+            if (swung('shot' + o.shots.indexOf(s), around(s.x, s.y + 14, 30, 28))) {
+              const q = Math.max(10, Math.abs(b.x - s.x) / 12);
+              s.back = true; s.vx = (b.x - s.x) / q; s.vy = (GROUND - 46 - s.y) / q;
+              sfx('clink'); stop(4);
+              continue;
+            }
+            if (hazard(around(s.x, s.y + 6, 12, 12), 7, s.x - s.vx * 6)) s.done = true;
+            if (s.x < -20 || s.x > 660 || s.y > GROUND + 10) s.done = true;
           }
-          o.x += o.vx;
-          if (struck(o)) { o.back = true; o.hop = false; sfx('clink'); }
-          else if (touching(o.x, o.y, 9)) { o.dead = true; hurt(10, o.x); }
-        }
-        d.orbs = d.orbs.filter((o) => !o.dead && o.x > -30 && o.x < W + 30);
+          o.shots = o.shots.filter((s) => !s.done);
+          if (o.n >= 3 && !o.shots.length) { bubble(p.x, p.y - 78, '입이 없잖아.', 60); return true; }
+          return false;
+        },
       },
     };
-
-    // ---------- 3막 · 시선 돌리기 ----------
-    const gaze = {
-      enter(b, d) {
-        Object.assign(d, { side: 1, fold: 0, look: 0, caught: 0, first: false, birds: [], next: 50, hop: 0 });
-        b.x = 420;
-        resetPlayer(G.player, 160);
-        m().dark = 0.66;
-        say('자, 여기! 불사조만 보세요!', 110);
-        hint('화려한 불사조 말고, 반대쪽 어두운 왼손을 비추기 → 휘파람 불 때 내려치기');
+    const names = ['cups', 'ring', 'saw', 'gun'];
+    return {
+      // d.trick 하나를 차례로 돌립니다.
+      start(d, only) {
+        const pool = only || names;
+        d.turn = (d.turn === undefined ? -1 : d.turn) + 1;
+        const id = pool[d.turn % pool.length];
+        d.trick = { id, t: 0 };
+        list[id].start(d.trick);
       },
-      hand(b, d) { return { x: clamp(b.x + d.side * 66, 30, W - 30), y: GROUND - 14 }; },
-      step(b, d) {
-        const s = m().st, p = G.player, hand = gaze.hand(b, d);
-        if (d.caught > 0) {
-          d.caught--; m().open = true; m().factor = 0.3; b.forcePose = 'bow';
-          if (!d.first && struck(bodyBox(b))) { d.first = true; sfx('clang'); smack(0.045); b.forcePose = 'hurt'; }
-          if (d.caught === 0) { m().open = false; b.forcePose = null; d.side = -d.side; d.fold = 0; }
-          return;
-        }
-        m().open = false;
-        b.x += clamp(360 + Math.sin(s * 0.012) * 150 - b.x, -1.2, 1.2);
-        b.forcePose = 'show';
-        d.fold++;
-        if (s % 45 === 0) sfx('scratch');
-        d.look = lit(hand, 46) ? d.look + 1 : Math.max(0, d.look - 2);
-        if (d.look >= 28) {
-          d.caught = 130; d.look = 0; d.first = false; d.birds = [];
-          sfx('whistle'); say('…안 했어. 아무것도 안 접었어.', 130, '#ff9db5');
-          return;
-        }
-        if (d.fold >= 520) {   // 바닥이 접힘
-          d.fold = 0; sfx('boom'); quake(20); p.invuln = 0; hurt(15, b.x); say('짠! 바닥이 접혔습니다!', 90, '#ff9db5'); d.side = -d.side;
-        }
-        if (--d.next <= 0) {
-          const x = b.x - d.side * 60;
-          const a = Math.atan2(p.y - 24 - (GROUND - 120), p.x - x);
-          d.birds.push({ x, y: GROUND - 120, vx: Math.cos(a) * 3.4, vy: Math.sin(a) * 3.4, r: 13 });
-          d.next = 66; sfx('fire');
-        }
-        for (const o of d.birds) {
-          o.x += o.vx; o.y += o.vy;
-          if (struck(o)) { o.dead = true; sfx('clink'); }
-          else if (touching(o.x, o.y, 8)) { o.dead = true; hurt(9, o.x); }
-        }
-        d.birds = d.birds.filter((o) => !o.dead && o.y < GROUND + 20 && o.x > -30 && o.x < W + 30);
+      step(d) {
+        const o = d.trick;
+        if (!o) return false;
+        o.t++;
+        if (list[o.id].step(o)) { d.trick = null; d.gap = 40; }
+        return true;
       },
     };
-
-    // ---------- 4막 · 탈출 수조 ----------
-    const TANK = { x: 390, y: 186, w: 100, h: 126 };
-    function refill(b, d) {
-      const left = rng() < 0.5;
-      d.hinge = { x: left ? TANK.x - 22 : TANK.x + TANK.w + 22, y: TANK.y + 40 + Math.floor(rng() * 3) * 34, r: 15 };
-      d.clock = 620; d.found = false; d.locked = false; d.hits = 0; d.water = 0; d.phase = 'tank';
-      b.x = TANK.x + TANK.w / 2; b.y = GROUND - 8;
-      sfx('water');
-    }
-    const tank = {
-      enter(b, d) {
-        Object.assign(d, { drops: [], next: 60, flood: 0, glass: { x: TANK.x, y: TANK.y, w: TANK.w, h: TANK.h } });
-        resetPlayer(G.player, 120);
-        m().dark = 0.5;
-        refill(b, d);
-        say('쇠사슬 탈출! 시계가 다 돌기 전에!', 110);
-        hint('손전등으로 수조 뒤 비밀 문 경첩 찾기 → 망치로 잠그기 → 수조 깨기');
-      },
-      step(b, d) {
-        const s = m().st, p = G.player;
-        if (d.phase === 'flood') {
-          d.flood--; m().open = true; m().factor = 0.42;
-          b.forcePose = 'wet'; b.y = GROUND - 14 - Math.sin(s * 0.09) * 10;
-          b.x += clamp(320 + Math.sin(s * 0.018) * 230 - b.x, -2.6, 2.6);
-          // 떠다니는 금화를 밟고 쫓아갑니다
-          G.layout.plats = [0, 1, 2].map((i) => [((s * 1.6 + i * 230) % 760) - 90, 250, 74]);
-          if (d.flood === 70) { say('(모자에서 물고기가 팔딱)', 60, '#cfd6ff'); sfx('flop'); }
-          if (d.flood <= 0) { m().open = false; b.forcePose = null; G.layout.plats = []; refill(b, d); }
-          return;
-        }
-        m().open = false;
-        d.water = Math.min(1, d.water + 0.004);
-        b.forcePose = 'cling'; b.y = GROUND - 8 - Math.sin(s * 0.07) * 6;
-        if (!d.locked) {
-          if (!d.found && lit(d.hinge, 40)) { d.found = true; sfx('click'); bubble(d.hinge.x, d.hinge.y - 24, '비밀 문!', 60); }
-          if (d.found && struck(d.hinge)) { d.locked = true; sfx('lock'); smack(0.03); say('잠깐, 문이 왜 안 열려? 문! 문!', 140, '#ff9db5'); }
-          else if (--d.clock <= 0) {   // 탈출 성공
-            sfx('splash'); quake(16); p.invuln = 0; hurt(13, b.x); say('탈출 성공! 박수!', 90, '#ff9db5'); refill(b, d);
-          }
-        } else if (struck(d.glass)) {
-          d.hits++; sfx('ting'); quake(6);
-          if (d.hits >= 3) { d.phase = 'flood'; d.flood = 260; sfx('splash'); quake(24); smack(0.045); burst(b.x, TANK.y + 60, 110, '#9fe3ff'); say('어푸푸!', 80, '#ff9db5'); d.drops = []; return; }
-        }
-        if (--d.next <= 0) { d.drops.push({ x: clamp(p.x + (rng() - 0.5) * 90, 20, W - 20), y: -20, r: 10 }); d.next = 48; sfx('drip'); }
-        for (const o of d.drops) {
-          o.y += 3.6;
-          if (struck(o)) o.dead = true;
-          else if (touching(o.x, o.y, 6)) { o.dead = true; hurt(7, o.x); }
-          if (o.y > GROUND) o.dead = true;
-        }
-        d.drops = d.drops.filter((o) => !o.dead);
-      },
-    };
-
-    // ---------- 5막 · 톱 ----------
-    const saw = {
-      enter(b, d) {
-        Object.assign(d, { upper: { x: 60 }, swing: 0, cool: 0, kick: 0, squash: 0, blades: [], next: 100, box: 100 });
-        b.x = 340;
-        resetPlayer(G.player, 560);
-        m().dark = 0.28;
-        say('조수 한 명, 반으로!', 100);
-        hint('←→ Space는 하반신 · 마우스 클릭은 상반신의 망치 · 추랑이를 사이에 끼우고 붙으면 납작');
-        sfx('saw');
-      },
-      step(b, d) {
-        const s = m().st, p = G.player, mouse = m().mouse, up = d.upper;
-        if (d.box > 0) { d.box--; if (d.box === 40) { sfx('boom'); quake(10); } return; }
-        if (d.cool > 0) d.cool--;
-        if (d.swing > 0) d.swing--;
-        if (d.squash > 0) {
-          d.squash--; m().open = true; m().factor = 0.3; b.forcePose = 'flat'; b.sq = 0.35;
-          if (d.squash === 0) { m().open = false; b.forcePose = null; b.sq = 0; up.x = b.x < 320 ? W - 60 : 60; sfx('slide'); }
-          return;
-        }
-        m().open = false;
-        // 추랑이는 상반신 쪽으로 다가갑니다
-        const to = up.x + Math.sign(p.x - up.x) * 34;
-        b.x = clamp(b.x + clamp(to - b.x, -1.3, 1.3), 40, W - 40);
-        b.dir = Math.sign(up.x - b.x) || 1;
-        b.forcePose = s % 100 > 80 ? 'tell' : null;
-        // 상반신의 망치: 마우스
-        if (mouse.click && d.cool === 0) {
-          d.cool = 34; d.swing = 14; d.face = mouse.x >= up.x ? 1 : -1; sfx('flick');
-          const reach = (b.x - up.x) * d.face;
-          if (reach > -20 && reach < 110) { sfx('clang'); burst(b.x, b.y - 40, 46, '#fff'); smack(0.022); b.x = clamp(b.x + d.face * 26, 40, W - 40); }
-        }
-        // 하반신의 발차기
-        if (struck(bodyBox(b))) { sfx('thud'); smack(0.012); b.x = clamp(b.x + (Math.sign(up.x - b.x) || 1) * 40, 40, W - 40); }
-        // 둘 사이에 끼우기
-        if ((b.x - up.x) * (p.x - b.x) > 0 && Math.abs(p.x - up.x) < 84) {
-          d.squash = 90; sfx('squash'); quake(18); smack(0.07); b.x = (up.x + p.x) / 2;
-          say('왜 둘 다 움직여?!', 110, '#ff9db5');
-        }
-        if (touching(b.x, b.y - 30, 14) && p.invuln <= 0 && b.forcePose === 'tell') hurt(9, b.x);
-        if (--d.next <= 0) { d.blades.push({ x: b.x, vx: (Math.sign(p.x - b.x) || 1) * 3.6 }); d.next = 120; sfx('saw'); }
-        for (const o of d.blades) { o.x += o.vx; if (touching(o.x, GROUND - 14, 12)) { o.dead = true; hurt(10, o.x); } }
-        d.blades = d.blades.filter((o) => !o.dead && o.x > -30 && o.x < W + 30);
-      },
-    };
-
-    return { hat, portal, mirror, gaze, tank, saw };
   }
 
-  Object.assign(acts, { HATS, ASSIST, MIRRORS, PLATE });
+  function acts(ctx) {
+    const { G, GROUND, clamp, sfx, say, bubble, hint, pose, openVote, newDeck, deckStart, stepDeck, advance, setState } = ctx;
+    const M = () => G.mg;
+    const T = tricksOf(ctx);
+
+    // 추랑이가 마술 중이 아니면 뭉치 위에 앉아 있습니다.
+    const sit = (b, deck) => {
+      const m = M(), d = m.d;
+      if (d.trick || m.stun > 0) return false;
+      b.x = deck.x;
+      if (m.poseT === 0) m.pose = 'sit';
+      return true;
+    };
+    const help = (deck) => {
+      if (M().stun > 0) return '걸렸다! 직접 때려 (Z)';
+      if (deck && deck.state === 'up') return '짧게 Z: 눌러 넣기 · 꾹 눌렀다 놓기: 터뜨리기';
+      return '카드가 올라오면 망치로!';
+    };
+
+    const intro = {
+      enter(b) { const m = M(), p = G.player; m.lock = true; p.x = 150; p.facing = 1; b.x = 420; pose('hat'); },
+      step(b, d, input) {
+        const m = M(), p = G.player, t = m.st;
+        p.x = 150;
+        p.y = GROUND;
+        p.vx = p.vy = 0;
+        if (t === 20) sfx('rain');
+        if (t === 70) { sfx('pop'); pose('show'); }
+        if (t === 90) say('라그 생방송 · 오늘 휴방입니다', 90, '#cfd6ff');
+        if (t === 150) bubble(p.x, p.y - 78, '너 내 방송 어떻게 켰어?', 60);
+        if (t === 200) { sfx('click'); say('마이크부터 끄겠습니다.', 60); }
+        const press = input.attack || (input.taps && input.taps.has('attack'));
+        if (t >= 250 || (t > 40 && press)) advance();
+      },
+    };
+
+    // ---------- 첫 번째: 맨 위로 올라오는 카드 ----------
+    const card = {
+      enter(b) {
+        const m = M();
+        m.decks = [newDeck(DECK_X)];
+        b.x = DECK_X + 110;
+        pose('fan');
+        openVote(3, 250, 3);      // 채팅은 굳이 3번을 고릅니다.
+        say('편하게 고르세요. 편하게 이거.', 130);
+      },
+      step(b, d) {
+        const m = M(), k = m.decks[0];
+        if (m.state === 'start') setState('pick');
+        if (m.state === 'pick') {
+          hint('채팅에 1·2·3 (조용하면 객석 추랑이가 고릅니다)');
+          if (m.vote.done) {
+            d.picked = m.vote.result[0];
+            d.names = m.vote.names.slice(0, 3);
+            sfx('flick');
+            setState('insert');
+          }
+        } else if (m.state === 'insert') {
+          hint('');
+          if (m.st === 50) say(d.picked === 1 ? '역시. 편한 걸 고르셨네요.' : '…그것도 연습했습니다.', 80);
+          if (m.st === 110) { sfx('snap'); pose('snap', 30); }
+          if (m.st >= 140) { m.vote = null; deckStart(k, 30); setState('loop'); say('눌러 넣을수록 세게 튀어 오릅니다. 건드리지 마세요.', 110); }
+        } else {
+          hint(help(k));
+          sit(b, k);
+          stepDeck(k);
+        }
+      },
+    };
+
+    // ---------- 카드가 내려가 있는 동안: 컵·고리·톱·총알 ----------
+    const tricks = {
+      enter(b, d) {
+        const m = M();
+        m.decks = [newDeck(DECK_X)];
+        d.gap = 30;
+        deckStart(m.decks[0], 200);
+        say('카드는 잠시 맡겨 두시고요.', 80);
+      },
+      step(b, d) {
+        const m = M(), k = m.decks[0];
+        hint(help(k));
+        sit(b, k);
+        stepDeck(k);
+        if (M() !== m || m.decks[0] !== k) return;
+        if (d.trick) T.step(d);
+        else if (m.stun === 0 && k.state === 'wait' && --d.gap <= 0) T.start(d);
+      },
+    };
+
+    // ---------- 두 번째: 어디서 올라올까요 ----------
+    function ask(d) {
+      const m = M();
+      openVote(3, 140);
+      d.asked = true;
+      if (m.decks.length) say('다음은 어디서 올라올까요?', 70);
+    }
+    const which = {
+      enter(b, d) {
+        const m = M();
+        m.decks = THREE.map(newDeck);
+        d.at = 1; d.n = 0; d.gap = 60;
+        ask(d);
+        bubble(G.player.x, G.player.y - 78, '너네 지금 어디서 단체로 왔어?', 90);
+      },
+      step(b, d) {
+        const m = M();
+        hint('표를 보고 카드가 올라올 뭉치로 달려! (채팅 1·2·3)');
+        const k = m.decks[d.at];
+        // 투표 중에는 아직 어느 뭉치에서도 올라오지 않습니다.
+        if (d.asked) {
+          if (m.vote.done) {
+            const next = m.vote.result[0];
+            const n = k.n;
+            k.n = 0; k.state = 'idle';
+            d.at = next;
+            m.decks[next].n = n;
+            deckStart(m.decks[next], 70);      // 조명이 먼저 비춥니다.
+            d.asked = false;
+            sfx('lock');
+          }
+        } else {
+          stepDeck(k);
+          if (M() !== m || m.decks[d.at] !== k) return;
+          if (k.state === 'wait' && k.t === waitTime(k.n) - 1) ask(d);   // 다음 표를 다시 받습니다.
+          if (k.state === 'wait' && k.t > 100) ask(d);
+        }
+        sit(b, m.decks[d.at]);
+        if (d.trick) T.step(d);
+        else if (m.stun === 0 && d.asked && --d.gap <= 0) T.start(d, ['gun', 'cups', 'saw']);
+      },
+    };
+    const waitTime = (n) => Math.max(84, 150 - n * 14);
+
+    return { intro, card, tricks, which };
+  }
+
+  Object.assign(acts, { tricksOf, DECK_X, THREE });
   if (typeof module !== 'undefined') module.exports = acts;
   else root.MAGICIAN_ACTS = acts;
 })(this);

@@ -100,58 +100,69 @@ const HAMMERS = {
   },
 };
 
+const EVOLUTIONS = [
+  ['반송 완료','벽에 튕긴 추랑이가 내 앞으로 돌아온다.'],
+  ['낚시 방송','답장에 걸린 첫 상대를 코앞까지 낚는다.'],
+  ['재방송','교체한 자리에 직전 한 방이 18틱 뒤 재생된다.'],
+  ['이륙 허가','달리다 막타를 꽂으면 둘이 같이 뜬다.'],
+  ['종 쳤다','착지 강타가 양쪽 바닥을 타고 알림까지 쳐낸다.'],
+  ['자석 손','모을 때 답장 하나를 챙겼다가 망치 끝에서 쏜다.'],
+  ['멀티탭','몸통끼리 부딪힌 둘을 다음 답장이 꿰뚫는다.'],
+  ['조금 이따','저스트 회피 자리에 다음 한 방이 24틱 늦게 터진다.']
+];
+const WALL_ROOMS = ['자리 좀요','답장 왔다','단체 반송'];
 const RELICS = {
   split:   { name: '단체 답장', desc: '되친 알림이 세 갈래로 갈라진다' },
-  bigback: { name: '장문 해명', desc: '되친 알림 피해 +70%' },
+  bigback: { name: '장문 해명', desc: '답장이 터져 옆 사람까지 날린다' },
   leech:   { name: '하트 후원', desc: '적을 쓰러뜨리면 생명 +3' },
   triple:  { name: '의자 스프링', desc: '3단 점프' },
   dashcut: { name: '읽씹 대시', desc: '대시에 닿은 알림을 되친다' },
   finisher:{ name: '마무리 멘트', desc: '연속기 마지막 타에 충격파' },
-  swap:    { name: '장비 가방', desc: '교체 대기 절반, 교체 공격 2배' },
-  haste:   { name: '대본 암기', desc: '스킬 대기 35% 감소' },
-  power:   { name: '금 간 숫돌', desc: '모든 피해 +25%' },
+  swap:    { name: '장비 가방', desc: '교체가 빨라지고 양쪽으로 지진파가 나간다' },
+  haste:   { name: '대본 암기', desc: '스킬이 빨리 돌아오고 시전 순간 알림을 되친다' },
+  power:   { name: '금 간 숫돌', desc: '망치에 맞으면 파편이 뒤로 튄다' },
   shield:  { name: '비공개 방', desc: '방마다 첫 피격 무효' },
   loyal:   { name: '고정 시청자', desc: '맞아도 시청자가 거의 안 빠진다' },
   encore:  { name: '앙코르 요청', desc: '쓰러져도 한 번은 생명 40%로 다시 일어난다' },
   thorn:   { name: '가시 후드', desc: '맞는 순간 주변 적에게 피해' },
   sub:     { name: '구독 알림음', desc: '시청자가 1.5배로 늘어난다' },
   clipper: { name: '요청 게시판', desc: '시청자 요청 보상이 2배' },
-  mic:     { name: '방송 시작 멘트', desc: '방에 들어갈 때마다 텐션이 조금 찬다' },
-  snack:   { name: '간식 보급', desc: '추랑이를 쓰러뜨리면 생명을 조금 회복' },
-  cushion: { name: '방석 쿠션', desc: '받는 피해가 15% 줄어든다' },
-  lastsong: { name: '앵콜 직전 곡', desc: '생명이 30% 이하면 내 공격 1.35배' },
-  thermos: { name: '보온 텀블러', desc: '새 방에 들어갈 때마다 생명 6 회복' },
+  mic:     { name: '방송 시작 멘트', desc: '입장 텐션과 함께 첫 휘두르기에 지진파' },
+  snack:   { name: '간식 보급', desc: '처치 시 생명 3 회복. 공중이면 점프도 충전' },
+  cushion: { name: '방석 쿠션', desc: '맞으면 쿠션이 튀어 주변 알림을 되친다' },
+  lastsong: { name: '앵콜 직전 곡', desc: '빈사 때 막타가 양쪽으로 퍼진다' },
+  thermos: { name: '보온 텀블러', desc: '입장 시 생명 6 회복. 첫 모아치기에 반사파' },
   ringtone: { name: '알림음 커스텀', desc: '저스트 회피 때 텐션이 12 찬다' },
   popbox:  { name: '팝콘 한 통', desc: '보스를 쓰러뜨리면 생명 25 회복' },
-  banner: { name: '응원 현수막', desc: '탄을 쳐낼 때마다 생명 2 회복' },
+  banner: { name: '응원 현수막', desc: '반송하면 생명 2 회복. 잠깐 자동 반사' },
   piggy: { name: '후원 저금통', desc: '추랑이를 쓰러뜨리면 30% 확률로 시청자 +15' },
   kettle: { name: '긴장 완화 주전자', desc: '보스 방에 들어가면 텐션 +40' },
-  spotlight: { name: '보스 전용 조명', desc: '보스에게 주는 피해 +20%' },
-  armband: { name: '관리자 완장', desc: '추랑이에게 주는 피해 +20%' },
+  spotlight: { name: '보스 전용 조명', desc: '보스 쪽으로 휘두르면 빛이 한 뼘 더 뻗는다' },
+  armband: { name: '관리자 완장', desc: '평타로도 방패를 열어 버린다' },
   cleanbadge: { name: '무결점 배지', desc: '피해 없이 방을 클리어하면 시청자 +60, 생명 +8' },
-  nightowl: { name: '올빼미 알림', desc: '체력이 절반 이하면 주는 피해 +25%' },
-  cheerbox: { name: '응원 상자', desc: '방에 들어갈 때마다 시청자 +12' },
+  nightowl: { name: '올빼미 알림', desc: '반피 아래에선 휘두르면 뒤쪽 알림도 반송' },
+  cheerbox: { name: '응원 상자', desc: '시청자 12명과 첫 공격을 따라 하는 잔상이 온다' },
   heartbeat: { name: '심장 박동 알림', desc: '저스트 회피에 성공하면 생명 5 회복' },
   tracker: { name: '시선 추적 렌즈', desc: '보스가 피하려는 확률이 반으로 줄어든다' },
   ghostlens: { name: '배경 확대경', desc: '보스가 배경에 숨어 있는 시간이 짧아진다(약 40%)' },
   earmuffs: { name: '반격 귀마개', desc: '보스의 반격 충격파 피해가 절반' },
-  firstblow: { name: '첫 타 이벤트', desc: '방마다 처음 때리는 한 번은 피해 2배' },
-  dashcoin: { name: '대시 코인', desc: '대시할 때마다 시청자 +4' },
+  firstblow: { name: '첫 타 이벤트', desc: '방마다 첫 타가 가로로 쭉 뻗는다' },
+  dashcoin: { name: '대시 코인', desc: '대시 출발점에서 알림 반송. 시청자 4명 합류' },
   overtime: { name: '연장 방송권', desc: '보스를 쓰러뜨리면 시청자 +200' },
-  lightstick: { name: '야광봉 세트', desc: '탄을 쳐낼 때마다 시청자가 8명 더 들어온다' },
+  lightstick: { name: '야광봉 세트', desc: '반송하면 근처 탄이 느려지고 시청자 8명 합류' },
   goldbell: { name: '황금 방울', desc: '황금 추랑이가 훨씬 자주 나타남' },
   sticker: { name: '스티커 북', desc: '추랑이를 쓰러뜨릴 때마다 시청자 +3' },
   bell:    { name: '기상 알람', desc: '보스 방에 들어가면 생명 15 회복' },
-  fanclub: { name: '팬클럽 응원봉', desc: '10연타마다 생명을 4 회복' },
+  fanclub: { name: '팬클럽 응원봉', desc: '10연타마다 생명 4 회복. 맞은 적 주변 알림 반송' },
   finale:  { name: '대형 이벤트 예고', desc: '보스 방에 들어가면 텐션이 크게 찬다' },
   magnet:  { name: '후원 자석', desc: '후원이 더 자주 오고 생명을 더 채운다' },
-  amp:     { name: '응원봉 증폭', desc: '텐션이 1.5배로 찬다' },
-  thick:   { name: '두꺼운 후드', desc: '최대 생명 +20 (바로 20 회복)' },
+  amp:     { name: '응원봉 증폭', desc: '텐션이 빨리 차고 답장 밑으로 충격파가 달린다' },
+  thick:   { name: '두꺼운 후드', desc: '생명 20 추가. 방마다 첫 넉백을 양쪽으로 돌려준다' },
   slow:    { name: '알림 절전', desc: '라그 근처의 알림이 느려진다' },
   boom:    { name: '짤방 폭탄', desc: '쓰러진 적이 터져 주변에 피해' },
   pogo:    { name: '점프대 의자', desc: '밟아 튀기 피해 2배, 밟으면 주변에 충격파' },
-  rush:    { name: '하이라이트 편집', desc: '돌진 일격 피해 2배, 대시 대기 절반' },
-  combo:   { name: '클립 각', desc: '20연타 이상이면 모든 피해 +30%' },
+  rush:    { name: '하이라이트 편집', desc: '대시가 빨리 돌아오고 돌진 일격을 잔상이 따라 친다' },
+  combo:   { name: '클립 각', desc: '20연타부터 막타가 한 번 더 재생된다' },
   ground:  { name: '바닥 쿵', desc: '내리꽂혀 튕긴 적이 주변에 충격을 준다' },
   mirror:  { name: '잔상 편집', desc: '저스트 회피하면 잔상이 터져 주변 적을 띄운다' },
 };
@@ -231,11 +242,9 @@ const BOSSES = {
 };
 
 const CHAPTERS = [
-  { name: '바람받이 성벽', bg: 'gate',  pool: ['guard', 'bow', 'runner', 'shieldy'], boss: ['sponsor'], hpMul: 1, dmgMul: 1 },
-  // boss는 차례대로 나오는 보스 방입니다(2026-12-14 사용자 배치). 안쪽 배열은 한 방에서 이어 싸우는 조. 목록에 없는 보스 정의와 그림은 보관만 합니다.
-  { name: '범람한 수로',   bg: 'locks', pool: ['guard', 'bow', 'runner', 'bomber', 'pillow', 'mega', 'shieldy', 'medic', 'mic', 'cotton', 'bell', 'party', 'balloon', 'zzz', 'donor', 'titan'], boss: [['circus', 'gambler']], hpMul: 1.2, dmgMul: 1.2 },
-  { name: '불 꺼진 방송실', bg: 'studio', pool: ['runner', 'bomber', 'pillow', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'bell', 'party', 'laser', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['gamer', 'sns'], hpMul: 1.4, dmgMul: 1.4 },
-  { name: '새벽 전의 옥상', bg: 'roof', pool: ['runner', 'bomber', 'dusk', 'roller', 'bow', 'mega', 'medic', 'cam', 'glow', 'cotton', 'bell', 'party', 'laser', 'shieldy', 'balloon', 'zzz', 'caller', 'bystander', 'blink', 'mage', 'donor', 'titan'], boss: ['magician', 'wilds', 'bard'], hpMul: 1.6, dmgMul: 1.6 },
+  { name: '바람받이 성벽', bg: 'gate',  pool: ['guard', 'bow', 'runner', 'shieldy'], boss: ['wilds'], hpMul: 1, dmgMul: 1 },
+  // 2026-12-20 사용자: 2~4장을 지움. 1장의 와일즈 추랑이를 잡으면 엔딩입니다.
+  // boss는 차례대로 나오는 보스 방입니다. 안쪽 배열은 한 방에서 이어 싸우는 조. 목록에 없는 보스 정의와 그림은 보관만 합니다.
 ];
 const ROOMS_PER_CHAPTER = 3;
 // 추랑이 난이도 등급(tier)은 FOES에 있습니다. 진행할수록 쉬운 추랑이는 빠지고 어려운 추랑이가 늘어납니다.
@@ -317,10 +326,10 @@ const TALK = {
   critic: [['악플러', 'ㅋㅋ 아직도 방송해? 석 달 쉬었으면 접지 그랬어.'], ['라그', '그 말풍선, 되받아쳐 줄게.'], ['악플러', '어디 해 보든가. 내 말은 안 맞아야 정상이거든!']],
   report: [['신고', '방송 정지 사유 접수. 석 달 미접속 및 무단 복귀입니다.'], ['라그', '내 방송인데 무단이 어딨어.'], ['신고', '심의 중에는 말씀 금지! 신고 도장 찍겠습니다!']],
   sponsor: [['큰손', '라그 너... 내가 얼마나 후원을 했는데, 지금까지 안 나타났다고?'], ['라그', '석 달 쉰 건 미안한데, 그게 후원이랑 무슨...'], ['큰손', '무슨 상관이냐고? 전부 상관있지! 알림 47개 중 절반이 내 거야!'], ['큰손', '됐어! 후원 맛 좀 받아봐!']],
-  sns: [['SNS', '라그야! 여기 서 봐! 내가 자리 다 잡아 놨어!'], ['라그', '무슨 자리?'], ['SNS', '오늘은 꼭 같이 찍은 사진 올린다고 했단 말이야!']],
-  wilds: [['헌터', '여기 게시판 보여? 오늘 토벌 대상이 너래.'], ['라그', '누가 올렸는데.'], ['헌터', '나!']],
+  sns: [['SNS', '왔어? 잠깐 나가 있어 봐. 너 없는 사진이 필요해.'], ['라그', '거기 내 의자야.'], ['SNS', '어제 안 켰더라. 덕분에 나 오늘 출근했어.']],
+  wilds: [['헌터', '이 대검 보이지? 방금 할부로 긁었어.'], ['라그', '들 수는 있고?'], ['헌터', '24개월이야. 그 안에는 들겠지.']],
   bard: [['음유시인', '선술집에서 잘 팔리려면 영웅담에 악당이 있어야 하거든.'], ['라그', '내가 악당이야?'], ['음유시인', '오늘부터!']],
-  magician: [['마술사', '방송을 안 켰네? 그럼 오늘은 내 조수야.'], ['라그', '무슨 조수?'], ['마술사', '반으로 자를 조수!']],
+  magician: [['마술사', '오늘 방송 안 켜셨죠? 조수 좀 해 주세요.'], ['라그', '얼마 줘?'], ['마술사', '노출이 많이 됩니다.']],
   circus: [['서커스', '방송을 안 켠 애가 너지? 오늘 공연의 광대로 모셔 왔어!'], ['라그', '광대 지원한 적 없는데.'], ['서커스', '지원 안 해도 돼. 잡아 왔으니까!']],
   gamer: [['게이머', '…'], ['라그', '저기, 사람이 왔으면 화면에서 눈 좀 떼지?'], ['게이머', '사람? 너는 내가 하는 게임의 캐릭터잖아.']],
   gambler: [['겜블러', '어서 와. 네 판돈은 받아 뒀어. 석 달 치 알림 전부.'], ['라그', '내 알림을 걸고 뭘 하겠다는 건데?'], ['겜블러', '네 다음 행동을 맞히는 거지. 자, 걸 준비 됐어?']],
@@ -478,7 +487,15 @@ const DONOR = {
   ],
 };
 
-const DATA = { HEIRS, SPONSOR, DONOR, JUST, HARD,SUPER, BOSS_RAGE, ELITE, PAD, STREAM_CHAT, HAMMERS, RELICS, FOES, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, MISSIONS, CONCEPTS, foeTierRange, GROUND, LAYOUTS, BOSS_LAYOUT, MESSAGES, TALK, TENSION, FAN, MASTERY, HAMMER_QUOTE, CHAT, TAUNT, HITS };
+const CURSES = [
+  ['가시 보험','그물 회복 없음','포획하면 별 둘'],
+  ['묶음 배송','두 별 이하 강타는 헛방','세 별부터 한 번 더 쾅'],
+  ['동전 앞면','첫 정면 약타 차단','첫 뒤치기 별 셋'],
+  ['급발진','대시 끝에 쭉 미끄러짐','그때 맞히면 대시 충전'],
+  ['무사고 특약','맞고 첫 약타는 빈손','연계 무사 통과 시 별 둘'],
+  ['방패 반납','교체 무적 없음','교체로 낙마 후 자동 강타']
+];
+const DATA = { CURSES, EVOLUTIONS, WALL_ROOMS, HEIRS, SPONSOR, DONOR, JUST, HARD,SUPER, BOSS_RAGE, ELITE, PAD, STREAM_CHAT, HAMMERS, RELICS, FOES, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, MISSIONS, CONCEPTS, foeTierRange, GROUND, LAYOUTS, BOSS_LAYOUT, MESSAGES, TALK, TENSION, FAN, MASTERY, HAMMER_QUOTE, CHAT, TAUNT, HITS };
 if (typeof module !== 'undefined') module.exports = DATA;
 else root.DATA = DATA;
 })(this);

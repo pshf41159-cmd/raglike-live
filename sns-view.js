@@ -1,4 +1,4 @@
-/* SNS 보스전의 그림, 댓글 입력칸, 효과음. 그림은 규칙의 상태(G.sx)를 읽기만 합니다. */
+/* SNS 보스전의 그림과 효과음. 그림은 규칙의 상태(G.sx)를 읽기만 합니다. */
 (function (root) {
   'use strict';
 
@@ -39,209 +39,248 @@
     c.bezierCurveTo(x + r * 0.9, y - r * 1.1, x + r * 1.5, y, x, y + r * 0.9);
     c.fillStyle = fill; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
   }
-  function art(c, V, name, x, y, s, rot) {
-    const im = V.img('foes/' + name);
-    if (!V.ready(im)) return;
-    const w = im.width * s, h = im.height * s;
-    c.save(); c.translate(x, y); c.rotate(rot || 0); c.drawImage(im, -w / 2, -h + 2, w, h); c.restore();
+  // ---------- 그림 조각 ----------
+  const pic = (V, name) => { const im = V.img('foes/sn2-' + name); return V.ready(im) ? im : null; };
+  // 바닥 가운데를 기준으로 그립니다. flip은 좌우 뒤집기.
+  function put(c, V, name, x, y, o) {
+    const im = pic(V, name);
+    if (!im) return;
+    const q = o || {}, w = q.w || im.width * (q.s || 1), h = q.h || im.height * (q.s || 1);
+    c.save(); c.translate(x, y); c.rotate(q.rot || 0); if (q.flip) c.scale(-1, 1);
+    if (q.alpha !== undefined) c.globalAlpha = q.alpha;
+    c.drawImage(im, -w / 2, -h, w, h); c.restore();
   }
-  // 폴라로이드 사진 한 장
-  function photo(c, V, x, y, w, h, pose) {
-    box(c, x - w / 2, y, w, h, CREAM, INK, 3, 3);
-    box(c, x - w / 2 + 6, y + 6, w - 12, h - 24, '#2b2350', null, 0, 2);
-    art(c, V, pose, x, y + h - 20, Math.min(0.9, (h - 30) / 70));
+  const shadow = (c, x, r, a) => { c.beginPath(); c.ellipse(x, ground() - 1, r, 5, 0, 0, TAU); c.fillStyle = 'rgba(14,6,26,' + (a === undefined ? 0.35 : a) + ')'; c.fill(); };
+
+  // 게시물 한 장: 두꺼운 종이, 사진, 좋아요 줄
+  function card(c, V, x, y, n, rot) {
+    c.save(); c.translate(x, y); c.rotate(rot || 0);
+    c.fillStyle = 'rgba(20,8,36,0.35)'; c.fillRect(-18, -32, 40, 35);
+    box(c, -20, -34, 40, 34, CREAM, INK, 2, 3);
+    const im = pic(V, 'photo' + (1 + (n % 4)));
+    if (im) c.drawImage(im, -16, -31, 32, 22);
+    heartShape(c, -12, -5, 3, PINK);
+    line(c, -5, -6, 12, -6, '#b7aecb', 2);
+    c.restore();
+  }
+  // 남은 시간: 테두리를 한 바퀴 도는 빨간 불
+  function ring(c, x, y, w, h, q, t) {
+    const pts = [[x, y], [x + w / 2, y], [x + w / 2, y + h], [x - w / 2, y + h], [x - w / 2, y], [x, y]];
+    let left = q * 2 * (w + h);
+    c.save(); c.lineCap = 'round';
+    c.strokeStyle = q > 0.7 && t % 12 < 6 ? '#fff2a8' : '#ff3552'; c.lineWidth = 3.5;
+    c.beginPath(); c.moveTo(x, y);
+    for (let i = 1; i < pts.length && left > 0; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay), k = Math.min(1, left / len);
+      c.lineTo(ax + (bx - ax) * k, ay + (by - ay) * k);
+      left -= len;
+    }
+    c.stroke(); c.restore();
+  }
+  function stack(c, V, s, t) {
+    const g = ground(), n = s.n;
+    shadow(c, s.x, 24);
+    for (let i = 0; i < n; i++) card(c, V, s.x + ((i * 7 + s.id * 3) % 7) - 3, g - i * 9, s.id + i, (((i * 5 + s.id) % 5) - 2) * 0.045);
+    const top = g - 34 - (n - 1) * 9;
+    ring(c, s.x, top - 3, 48, g - top + 4, 1 - s.t / 420, t);
+    label(c, n + '장 · ' + Math.ceil(s.t / 60), s.x, top - 13, 11, s.t < 120 ? '#ff6b7d' : n >= 3 ? GOLD : '#fff');
   }
 
+  const POSES = { idle: 'idle', type: 'type', cover: 'cover', hit: 'hit', walk: 'walk', dizzy: 'dizzy', bucket: 'bucket', bucketidle: 'bucket', buckethead: 'buckethead', coffee: 'coffee', sip: 'coffee', cupko: 'cupko', second: 'second', dual: 'dual', face: 'face', wall: 'wall', rush: 'rush', broken: 'broken', dead: 'dead' };
+  function churang(c, V, m, b, p) {
+    const g = ground(), name = POSES[m.pose] || 'idle';
+    const flip = m.pose === 'walk' ? b.dir > 0 : p.x > b.x;     // 그림은 왼쪽을 봅니다.
+    let dx = 0, dy = 0;
+    if (m.pose === 'walk') dy = -Math.abs(Math.sin(m.t * 0.2)) * 3;
+    else if (m.pose === 'bucket' || m.pose === 'bucketidle') dx = Math.sin(m.t * 0.9) * 1.2;
+    else if (m.pose === 'type' || m.pose === 'dual') dy = -(m.t % 10 < 5 ? 1 : 0);
+    if (b.flash > 0) dx += b.flash % 2 ? 4 : -4;
+    shadow(c, b.x, 30);
+    put(c, V, name, b.x + dx, g + dy + (name === 'dizzy' || name === 'cupko' ? 3 : 0), { flip });
+    if (m.guard === false && m.pose === 'sip') { label(c, '지금!', b.x, g - 96, 14, GOLD); put(c, V, 'phone', b.x + (flip ? -38 : 38), g, { s: 0.8, rot: 1.3 }); }
+    if (m.stun > 0) {
+      for (let i = 0; i < 3; i++) {   // 기절: 알림 아이콘이 빙글빙글
+        const a = m.t * 0.12 + i * TAU / 3, x = b.x + Math.cos(a) * 30, y = g - 86 + Math.sin(a) * 8;
+        box(c, x - 8, y - 8, 16, 16, ['#ff5d8f', '#6a8bff', '#ffc53d'][i], INK, 1.5, 4);
+        heartShape(c, x, y, 4, '#fff');
+      }
+    }
+  }
+
+  function girl(c, V, q, p) {
+    const g = ground();
+    if (q.warn > 0) {
+      const x = q.dir > 0 ? 24 : 616;
+      if (q.warn % 10 < 6) { label(c, q.dir > 0 ? '▶' : '◀', x, g - 30, 22, '#ff6b7d'); label(c, q.low ? '낮게!' : '높게!', x, g - 56, 12, GOLD); }
+      return;
+    }
+    const near = Math.abs(q.x - p.x) < 130;
+    const name = near ? (q.low ? 'girllow' : 'girlhigh') : (Math.floor(q.t / 8) % 2 ? 'girl1' : 'girl2');
+    shadow(c, q.x, 22);
+    put(c, V, name, q.x, g + 1, { flip: q.dir > 0 });
+  }
+
+  // 지금 진행 중인 공격들. 1·2페이즈가 같은 조각을 씁니다.
+  function hazards(c, G, V, m, b) {
+    const d = m.d, g = ground(), t = m.t, p = G.player, Mv = A();
+    if (ACT(m).id === 'fine') for (const x of Mv.SOCKETS) put(c, V, 'strip', x, g + 3, { w: 34, h: 24 });
+    if (d.snap) {
+      const q = d.snap.t / Mv.SNAP_WARN, r = 46 - q * 22, x = d.snap.x;
+      shadow(c, x, 10 + q * 14, 0.5);
+      for (const sx of [-1, 1]) for (const sy of [0, 1]) {
+        const cx = x + sx * r, cy = g - 6 - sy * r * 1.4;
+        line(c, cx, cy, cx - sx * 10, cy, GOLD, 2.5); line(c, cx, cy, cx, cy + (sy ? 10 : -10), GOLD, 2.5);
+      }
+    }
+    if (d.water) {
+      const w = d.water;
+      if (w.t >= 20 && w.t < 40) put(c, V, 'drop', p.x, 40 + (w.t - 20) * 9);
+      if (w.x !== null) {
+        if (w.t < 82) { c.fillStyle = 'rgba(90,190,255,' + (0.14 + (t % 10 < 5 ? 0.08 : 0)) + ')'; c.fillRect(w.x - 44, 0, 88, g); shadow(c, w.x, 44, 0.5); put(c, V, 'drop', w.x, 40 + (w.t - 52) * 8); }
+        else put(c, V, 'pour', w.x, g + 6, { w: 100, h: g + 6 });
+      }
+    }
+    for (const q of d.cubes || []) put(c, V, 'ice', q.x, g + 2, { rot: q.x * 0.02 });
+    if (d.fire) {
+      const f = d.fire;
+      f.list.forEach((x, i) => {
+        const spark = 10 + i * 34, up = spark + 56, out = up + 34;
+        if (ACT(m).id !== 'fine') put(c, V, 'strip', x, g + 3, { w: 34, h: 24 });
+        if (f.t >= spark && f.t < up) {
+          c.fillStyle = 'rgba(255,90,60,' + (0.08 + 0.12 * (f.t - spark) / 56) + ')'; c.fillRect(x - 25, 0, 50, g);
+          label(c, String(i + 1), x, g - 46, 16, f.t % 8 < 4 ? GOLD : '#ff8b5c');
+          for (let k = 0; k < 4; k++) line(c, x, g - 10, x + Math.cos(t * 1.7 + k * 1.6) * 18, g - 14 - Math.abs(Math.sin(t * 2.3 + k)) * 16, '#ffe45c', 2);
+        } else if (f.t >= up && f.t < out) put(c, V, 'flame', x, g + 8, { w: 64 + Math.sin(t) * 6, h: g - 4 + Math.sin(t * 0.7) * 10 });
+        else if (f.t >= out) put(c, V, 'scorch', x, g + 6);
+      });
+    }
+    if (d.line) {
+      const q = d.line, live = q.t >= 80, hx = q.x, hy = g - (live ? 40 : 30);
+      line(c, b.x, g - 44, hx, hy, '#f1e6d0', 1.5);
+      shadow(c, q.x, 18);
+      for (let i = 0; i < Math.min(5, q.sheets); i++) card(c, V, q.x - q.dir * (26 + i * 12), g, i, -q.dir * 0.3);
+      put(c, V, live ? 'hooked' : 'phone', q.x, g + 2, { rot: live ? q.dir * 0.25 : 0 });
+      if (!live) label(c, q.t < 74 ? '▶ 라그 어제 몰래 방송 켬' : '…', q.x, g - 58, 11, '#fff');
+      else if (Math.abs(q.x - p.x) < 130) label(c, '쳐!', q.x, g - 58, 13, GOLD);
+    }
+    if (d.girl) girl(c, V, d.girl, p);
+  }
+  const ACT = (m) => list()[m.act];
+
+  // 마지막 더미
+  function pile(c, V, x, t) {
+    const g = ground();
+    shadow(c, x, 52, 0.5);
+    for (let i = 0; i < 46; i++) {
+      const row = Math.floor(i / 6), k = i % 6;
+      card(c, V, x - 30 + k * 12 + ((i * 13) % 9) - 4, g - row * 17 + ((i * 7) % 5), i, (((i * 11) % 9) - 4) * 0.07);
+    }
+  }
+
+  // 처음 나오는 동작이 한순간 비지 않게 미리 불러 둡니다.
+  const ALL = 'idle type cover hit walk dizzy bucket buckethead coffee cupko second dual face wall rush broken dead girl1 girl2 girllow girlhigh table cup strip phone cracked hooked ice pour drop flame scorch mint pizza bread mintpop pizzapop breadpop photo1 photo2 photo3 photo4'.split(' ');
+  let warmed = false;
   function under(c, G, V) {
     const m = G.sx, b = m && find(G);
     if (!b) return;
-    const d = m.d, id = list()[m.act].id, g = ground();
+    if (!warmed) { warmed = true; for (const n of ALL) V.img('foes/sn2-' + n); }
+    const d = m.d, id = ACT(m).id, g = ground(), t = m.t, p = G.player;
     c.save();
-    if (id === 'shot' || id === 'live') {   // 링 조명과 삼각대
-      disc(c, 320, 150, 54, null, 'rgba(255,240,200,0.55)', 12);
-      for (const dx of [-22, 0, 22]) line(c, 320, 204, 320 + dx, g, '#4a4366', 4);
-    } else if (id === 'algo') {   // 거대한 눈알
-      const t = m.t;
-      c.beginPath(); c.ellipse(320, 100, 80, 46, 0, 0, TAU); c.fillStyle = CREAM; c.fill(); c.strokeStyle = INK; c.lineWidth = 4; c.stroke();
-      const ex = clamp((G.player.x - 320) / 10, -30, 30);
-      disc(c, 320 + ex, 104, 24, d.pick && d.pick.fooled ? '#2f9e6b' : '#6a4bd6', INK, 3); disc(c, 320 + ex, 104, 10, INK); disc(c, 312 + ex, 96, 5, '#fff');
-      label(c, '추천 알고리즘', 320, 158 + Math.sin(t * 0.05) * 2, 11, '#cfd6ff');
-    }
-    if (id === 'photo') for (const st of d.stands) {
-      c.save();
-      c.translate(st.x + (st.fall ? st.fall * 40 : 0), g); c.rotate((st.ang || 0) * (st.fall || 0)); c.translate(st.fall ? -st.fall * 40 : 0, 0);
-      photo(c, V, 0, -96, 80, 96, 'sns-cheer');
-      c.restore();
-    }
+    if (id === 'fine' && !m.cine) { put(c, V, 'table', b.x + 46, g + 2); if (m.pose !== 'sip' && m.pose !== 'coffee') put(c, V, 'cup', b.x + 46, g - 38); }
+    if (m.cine && m.cine.name === 'phase2') put(c, V, 'cracked', b.x - 46, g + 2, { rot: -1.2 });
+    if (!(m.cine && m.cine.name === 'ending' && m.cine.t >= 90)) churang(c, V, m, b, p);
+    if (id === 'final' && !(m.cine && m.cine.t > 34)) pile(c, V, m.cine ? m.cine.d.x || d.x : d.x, t);
+    if (!m.cine) for (const s of m.stacks) stack(c, V, s, t);
     c.restore();
   }
 
   function over(c, G, V) {
     const m = G.sx, b = m && find(G);
     if (!b) return;
-    const d = m.d, id = list()[m.act].id, g = ground(), p = G.player, t = m.t;
+    const d = m.d, id = ACT(m).id, g = ground(), t = m.t, p = G.player, Mv = A();
     c.save();
-    if (id === 'photo') {
-      const f = d.focus, locked = f.t >= 70 * (m.likes.boss > m.likes.me ? 0.85 : 1);   // 따라오기를 멈춘 때부터 초록
-      if (!d.drop) { const s = locked ? 26 : 30 + Math.sin(t * 0.3) * 4; c.strokeStyle = locked ? '#5dff8f' : '#fff'; c.lineWidth = 3; c.strokeRect(f.x - s, p.y - 24 - s, s * 2, s * 2); }
-      else photo(c, V, d.drop.x, d.drop.y, 80, 96, 'sns-aim');
-      if (d.shot) photo(c, V, d.shot.x, b.y - 100 + Math.max(0, d.shot.t - 24) * -6, 80, 96, 'sns-squeeze');
-    } else if (id === 'feed' && d.post) {
-      const q = d.post;
-      box(c, q.x, q.y, q.w, q.h, CREAM, INK, 3, 8);
-      disc(c, q.x + 18, q.y + 16, 9, PINK, INK, 2); label(c, '추랑이_official', q.x + 34, q.y + 16, 10, '#fff', 'left');
-      box(c, q.x + 8, q.y + 30, q.w - 16, q.h - 92, '#2b2350', null, 0, 4);
-      art(c, V, 'sns-cheer', q.x + q.w / 2, q.y + q.h - 68, 1.1);
-      label(c, '▲ 쓸어 올리기', q.x + q.w / 2, q.y + 48, 11, GOLD);
-      if (q.save) { box(c, q.save.x, q.save.y, q.save.w, q.save.h, q.saved ? '#2f9e6b' : '#3b4a7c', '#fff', 2.5, 7); label(c, q.saved ? '저장됨' : '저장', q.save.x + q.save.w / 2, q.save.y + 16, 13, '#fff'); }
-    } else if (id === 'tag') {
-      for (const o of d.mob) art(c, V, 'sns-run', o.x, g - Math.abs(Math.sin(o.t * 0.3)) * 5, 0.55);
-      for (const q of d.tags) { c.font = '900 13px sans-serif'; const w = c.measureText(q.text).width + 16; box(c, q.x - w / 2, q.y - 11, w, 22, q.back ? '#8be8a8' : '#5aa8ff', INK, 2, 11); label(c, q.text, q.x, q.y + 1, 12, '#fff'); }
-      if (d.onMe > 0) label(c, '#태그됨', p.x, p.y - 62, 12, '#5aa8ff');
-    } else if (id === 'challenge') {
-      for (const o of d.slams) if (d.clock - o.at >= 0 && d.clock - o.at < 41) box(c, o.x - 48, g - 6, 96, 6, 'rgba(226,75,95,0.8)', null, 0, 2);
-    } else if (id === 'algo') {
-      for (const a of d.ads) {
-        const y = a.high ? g - 120 : g - 40, h = a.high ? 60 : 40;
-        if (a.t > 0) { box(c, a.x - 56, g - 6, 112, 6, a.fooled ? 'rgba(139,232,168,0.85)' : 'rgba(226,75,95,0.85)', null, 0, 2); box(c, a.x - 56, y - a.t * 3, 112, h, 'rgba(255,255,255,0.3)', '#fff', 2, 6); }
-        else { box(c, a.x - 58, y, 116, h, GOLD, INK, 3, 6); label(c, a.kind === 'jump' ? '천장 광고' : '바닥 광고', a.x, y + h / 2, 14, '#fff'); }
+    if (!m.cine) {
+      if (id !== 'intro' && id !== 'final') hazards(c, G, V, m, b);
+      for (const s of m.falling) { shadow(c, s.x, 8 + 14 * Math.max(0, Math.min(1, s.y / g))); card(c, V, s.x, s.y, 1, Math.sin(s.y * 0.04) * 0.2); }
+      for (const f of m.flying) {
+        for (let i = 0; i < Math.min(6, f.n); i++) card(c, V, f.x - Math.sign(b.x - f.x) * i * 11, f.y + Math.sin(t * 0.6 + i) * 6, i, t * 0.4 + i);
+        if (f.lv > 1) { c.strokeStyle = f.lv === 3 ? '#ffb03a' : '#fff2a8'; c.lineWidth = f.lv; for (let i = -1; i <= 1; i++) line(c, f.x - Math.sign(b.x - f.x) * 20, f.y - 16 + i * 11, f.x - Math.sign(b.x - f.x) * (46 + f.lv * 12), f.y - 16 + i * 11, c.strokeStyle, f.lv); }
       }
-    } else if (id === 'live') {
-      for (const q of d.items) {
-        if (q.kind === 'photo') { if (q.t > 0) box(c, q.x - 34, g - 6, 68, 6, 'rgba(226,75,95,0.8)', null, 0, 2); else photo(c, V, q.x, q.y - 40, 68, 80, 'sns-aim'); }
-        else if (q.kind === 'post') { box(c, q.x - 22, q.y - 30, 44, 56, CREAM, INK, 3, 5); disc(c, q.x, q.y - 4, 11, PINK); }
-        else if (q.kind === 'tag') { box(c, q.x - 22, q.y - 10, 44, 20, '#5aa8ff', INK, 2, 10); label(c, '#노잼', q.x, q.y + 1, 11, '#fff'); }
-        else { box(c, q.x - 44, g - 6, 88, 6, 'rgba(226,75,95,0.8)', null, 0, 2); art(c, V, 'sns-butt', q.x, g - q.t * 6, 0.8); }
+      for (const f of m.foods) {
+        const name = ['mint', 'pizza', 'bread'][f.kind], swell = 0.62 + 0.38 * (1 - f.t / 180), sq = f.hurtT > 0 ? 1 - f.hurtT * 0.018 : 1;
+        const im = pic(V, name);
+        shadow(c, f.x, 46 * swell);
+        if (im) put(c, V, name, f.x + (f.t < 60 ? Math.sin(t * 1.4) * 3 : 0), g - 2, { w: im.width * swell * (2 - sq), h: im.height * swell * sq });
+        box(c, f.x - 36, g - 112, 72, 9, '#1b0f2c', INK, 1.5, 3);
+        box(c, f.x - 34, g - 110, 68 * Math.max(0, f.t / 180), 5, f.t < 60 ? '#ff3552' : GOLD, null, 0, 2);
+        label(c, '해명 ' + Math.min(3, f.pts) + '/3', f.x, g - 122, 12, '#fff');
       }
-      if (d.block) { disc(c, d.block.x, d.block.y, 20, d.block.back ? '#2f9e6b' : '#e24b5f', '#fff', 3); label(c, '차단', d.block.x, d.block.y + 1, 12, '#fff'); }
-      if (d.shield > 0) disc(c, p.x, p.y - 24, 30 + Math.sin(t * 0.4) * 3, 'rgba(139,232,168,0.18)', '#8be8a8', 3);
-    } else if (id === 'heart' && !m.cine) {
-      const h = d.heart;
-      heartShape(c, h.x, h.y, 50 + Math.sin(t * 0.15) * 3, h.flip ? '#8be8a8' : PINK);
-      label(c, '♥ 좋아요', h.x, h.y - 6, 14, '#fff');
-      if (h.flip && (t >> 3) % 2) label(c, '지금 쳐 올려!', h.x, h.y + 58, 13, GOLD);
+      for (const s of m.splat) {
+        const q = Math.min(1, s.t / 12), x = s.x + (b.x - s.x) * q, name = ['mintpop', 'pizzapop', 'breadpop'][s.kind];
+        put(c, V, name, x, g - 4 - Math.sin(q * Math.PI) * 50, { s: 0.7 + q * 0.3, alpha: s.t > 22 ? (30 - s.t) / 8 : 1 });
+      }
+      if (id === 'final') ring(c, d.x, g - 140, 100, 142, 1 - Math.min(1, d.t / d.max), t);
+      if (m.charge > 4) {   // 모으기 3단계
+        const C = root.SNS ? root.SNS.CHARGE : [0, 28, 56], lv = m.charge >= C[2] ? 3 : m.charge >= C[1] ? 2 : 1;
+        const col = ['#cfe9ff', '#ffe45c', '#ff8a2a'][lv - 1];
+        c.beginPath(); c.arc(p.x, p.y - 26, 26 + lv * 2 + (t % 6 < 3 ? 1 : 0), -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, m.charge / C[2])); c.strokeStyle = col; c.lineWidth = 2 + lv; c.stroke();
+        for (let i = 0; i < lv * 3; i++) { const a = t * 0.2 + i * TAU / (lv * 3), r = 34 - (t * 2 + i * 7) % 16; line(c, p.x + Math.cos(a) * r, p.y - 26 + Math.sin(a) * r, p.x + Math.cos(a) * (r + 7), p.y - 26 + Math.sin(a) * (r + 7), col, 2); }
+        label(c, lv + '단', p.x, p.y - 66, 11, col);
+      }
+    } else if (m.cine.name === 'ending') {
+      const k = m.cine.t;
+      if (k > 34 && k < 100) pile(c, V, 590, t);
+      if (k >= 100) for (let i = 0; i < 14; i++) {   // 사진이 팔랑팔랑 내려앉습니다.
+        const y = 90 + (k - 100) * 3 - (i * 37) % 90, down = y >= g;
+        card(c, V, 440 + (i * 31) % 100, Math.min(g, y), i, down ? ((i % 5) - 2) * 0.2 : i + k * 0.1);
+      }
+      if (k >= 90) { churang(c, V, m, b, p); put(c, V, 'cracked', 500, g + 2, { rot: 0.2 }); }
+      if (k >= 180 && k < 420) { const q = Math.min(1, (k - 180) / 20); card(c, V, 500, g - 30 - q * 46, 1, 0); label(c, '예약 게시', 500, g - 90 - q * 20, 11, GOLD); }
+    } else if (m.cine.name === 'phase2') {
+      if (m.cine.t > 80 && m.cine.t < 260) label(c, '…', b.x, g - 98, 16, '#fff');
     }
     c.restore();
   }
 
   function screen(c, G, V) {
     const m = G.sx, b = m && find(G);
-    if (!b) return;
-    const d = m.d, id = list()[m.act].id;
+    if (!b || !m.cine || m.cine.name !== 'ending') return;
+    const k = m.cine.t;
+    if (k < 2 || k > 80) return;
     c.save();
-    if (id === 'shot') {
-      if (d.photo) { photo(c, V, 320, 70, 170, 190, 'sns-cheer'); label(c, '(라그, 눈 감음)', 320, 248, 12, PINK); label(c, '♥ ' + m.likes.boss, 320, 276, 20, PINK); }
-      if (d.flash > 0) { c.fillStyle = 'rgba(255,255,255,' + d.flash / 16 + ')'; c.fillRect(0, 0, 640, 360); }
-    }
-    if (id === 'live' && d.black > 0 && !m.cine) {
-      c.fillStyle = 'rgba(0,0,0,' + clamp(d.black / 30, 0, 0.88) + ')'; c.fillRect(0, 0, 640, 360);
-      label(c, '추랑이님이 추랑이님을 차단했습니다', 320, 150, 18, '#ff6b7d');
-      disc(c, b.x - 8, b.y - 36, 3, '#fff'); disc(c, b.x + 8, b.y - 36, 3, '#fff');
-    }
-    if (m.cine && m.cine.name === 'ending') {
-      const k = m.cine.t, st = d.stage, g = ground();
-      c.fillStyle = 'rgba(8,4,18,' + clamp(k / 60, 0, 0.82) + ')'; c.fillRect(0, 0, 640, 360);
-      const n = Math.floor(st.tiles * 60);
-      for (let i = 0; i < n; i++) {
-        const x = 14 + (i * 149) % 610, y = -40 + Math.min(st.tiles * 500, 300 - (i % 6) * 22) + (i * 17) % 30;
-        c.save(); c.translate(x, y); c.rotate(((i % 7) - 3) * 0.14); box(c, -20, -24, 40, 48, CREAM, INK, 2, 2); box(c, -16, -20, 32, 30, ['#2b2350', '#6a4bd6', '#d8414f'][i % 3], null, 0, 1); c.restore();
-      }
-      art(c, V, st.dead ? 'sns-down' : st.pull ? 'sns-tap' : 'sns-squeeze', b.x, g, 1.5);
-      if (st.pull) { disc(c, 320, 40 + (k % 40), 9, null, '#fff', 3); label(c, '♥ ' + (m.likes.me + m.likes.boss + k * 37), 320, 110, 30, PINK); }
-      if (st.dead) for (const side of [-12, 12]) { const x = b.x + side, y = g - 54; line(c, x - 4, y - 4, x + 4, y + 4, '#fff', 3); line(c, x - 4, y + 4, x + 4, y - 4, '#fff', 3); }
-    }
+    const s = k < 10 ? 2.4 - (k - 2) * 0.17 : 1;
+    c.translate(320, 150); c.rotate(-0.12); c.scale(s, s);
+    box(c, -130, -42, 260, 84, 'rgba(255,248,236,0.93)', '#e0294a', 6, 10);
+    box(c, -120, -32, 240, 64, null, '#e0294a', 2, 6);
+    c.font = '900 42px "Malgun Gothic", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#e0294a'; c.fillText('해명 완료', 0, 2);
     c.restore();
   }
 
   function top(c, G, V) {
     const m = G.sx, b = m && find(G);
     if (!b) return;
-    const d = m.d, id = list()[m.act].id, Ac = A(), Pl = P();
     c.save();
-    if (!m.cine) {
-      if (id !== 'shot') {
-        box(c, 236, 30, 168, 20, 'rgba(16,11,32,0.85)', PINK, 2, 10);
-        label(c, '라그 ♥' + m.likes.me, 278, 40, 11, m.likes.me > m.likes.boss ? GOLD : '#fff');
-        label(c, '추랑이 ♥' + m.likes.boss, 362, 40, 11, m.likes.boss >= m.likes.me ? GOLD : '#fff');
-      }
-      if (id === 'photo' && d.frame) { c.strokeStyle = GOLD; c.lineWidth = 3; c.strokeRect(Math.min(d.frame.x, m.mouse.x), Math.min(d.frame.y, m.mouse.y), Math.abs(m.mouse.x - d.frame.x), Math.abs(m.mouse.y - d.frame.y)); }
-      if (id === 'challenge') {
-        const r = Ac.BAR;
-        box(c, r.x - 6, r.y - 6, r.w + 12, r.h + 12, 'rgba(16,11,32,0.9)', PINK, 2, 8);
-        box(c, r.x, r.y + 4, r.w, 6, '#3b2a5c', null, 0, 3);
-        const at = clamp(d.clock / 360, 0, 1);
-        box(c, r.x, r.y + 4, Math.max(1, r.w * at), 6, m.state === 'reverse' ? '#5aa8ff' : '#e24b5f', null, 0, 3);
-        for (const k of d.marks) label(c, '★', r.x + r.w * k.at / 360, r.y + 7, 14, GOLD);
-        disc(c, r.x + r.w * at, r.y + 7, 8, '#fff', INK, 2);
-        label(c, m.state === 'record' ? '● 녹화 중' : m.state === 'reverse' ? '◀◀ 거꾸로 재생 (' + d.loops + '/6)' : '셋, 둘, 하나…', 320, r.y + 30, 12, m.state === 'record' ? '#ff6b7d' : '#cfd6ff');
-      }
-      if (id === 'live') {
-        for (const [r, text, cool] of [[Pl.BTN_CHEER, '힘내!', d.shieldCool], [Pl.BTN_TAUNT, '노잼', d.tauntCool]]) { box(c, r.x, r.y, r.w, r.h, cool > 0 ? '#3a3654' : '#7a3a8c', GOLD, 2, 8); label(c, text, r.x + r.w / 2, r.y + 14, 13, cool > 0 ? '#8d87ac' : '#fff'); }
-        const q = Pl.CHAT;
-        box(c, q.x, q.y, q.w, q.h, 'rgba(16,11,32,0.82)', PINK, 2, 8);
-        label(c, '● LIVE 댓글', q.x + q.w / 2, q.y + 11, 11, '#ff6b7d');
-        d.comments.forEach((o, i) => label(c, (o.who + ': ' + o.text).slice(0, 14), q.x + 6, q.y + 28 + i * 15, 10, o.good ? '#8be8a8' : o.bad ? '#ff9db5' : '#fff', 'left'));
-      }
-      if (id === 'photo' || id === 'feed' || id === 'heart' || id === 'challenge' || id === 'live') disc(c, m.mouse.x, m.mouse.y, 4, '#fff', INK, 1.5);
-      if (id === 'heart') { c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; c.strokeRect(b.x - 34, b.y - 78, 68, 76); if (m.d.heart && !m.d.heart.flip) label(c, '📷 클릭', b.x, b.y - 88, 11, '#fff'); }
-    }
-    if (m.line && !(m.cine && m.cine.name === 'ending' && d.stage.stamp)) {
+    if (m.line) {
       c.font = 'bold 14px "Malgun Gothic", sans-serif';
-      const w = Math.min(600, c.measureText(m.line.text).width + 36), y = id === 'challenge' ? 112 : 96;
-      if (!(id === 'shot' && d.photo)) { box(c, 320 - w / 2, y - 13, w, 26, 'rgba(21,10,31,0.92)', PINK, 1.5, 8); label(c, m.line.text, 320, y, 14, m.line.color); }
+      const w = Math.min(624, c.measureText(m.line.text).width + 36), y = 64;
+      box(c, 320 - w / 2, y - 13, w, 26, 'rgba(21,10,31,0.92)', PINK, 1.5, 8);
+      label(c, m.line.text, 320, y, w > 600 ? 12 : 14, m.line.color);
     }
-    for (const o of m.bubbles) { c.font = 'bold 12px sans-serif'; const w = c.measureText(o.text).width + 16; box(c, o.x - w / 2, o.y - 11, w, 22, '#fff', INK, 2, 10); label(c, o.text, o.x, o.y + 1, 12, '#fff'); }
-    if (m.hint && !m.cine) {
+    for (const o of m.bubbles) { c.font = 'bold 12px sans-serif'; const w = c.measureText(o.text).width + 16, x = clamp(o.x, w / 2 + 4, 636 - w / 2); box(c, x - w / 2, o.y - 11, w, 22, '#fff', INK, 2, 10); c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(o.text, x, o.y + 1); }
+    if (m.hint) {
       c.font = 'bold 11px "Malgun Gothic", sans-serif';
       const w = Math.min(636, c.measureText(m.hint).width + 18);
       box(c, 320 - w / 2, 340, w, 18, 'rgba(10,8,28,0.82)', null, 0, 8);
       c.fillStyle = '#aef7e6'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.hint, 320, 349.5);
     }
-    if (m.cine && m.cine.name === 'ending' && d.stage.stamp) {
-      const k = m.cine.t - d.stage.stamp, s = k < 8 ? 2.4 - k * 0.175 : 1;
-      c.translate(320, 160); c.rotate(-0.16); c.scale(s, s);
-      box(c, -110, -34, 220, 68, 'rgba(255,240,230,0.14)', '#ff3d52', 7, 10);
-      label(c, '계 정  삭 제', 0, 2, 30, '#ff3d52');
-    }
     c.restore();
   }
 
-  // ---------- 댓글 입력칸 ----------
-  let input = null;
-  function chatBox(G, cv) {
-    if (!root.document) return false;
-    const m = G.sx, want = !!(m && !m.cine && m.typingOn && G.state === 'play' && !G.paused);
-    if (!want) {
-      if (input && input.style.display !== 'none') { input.style.display = 'none'; input.value = ''; input.blur(); }
-      return false;
-    }
-    if (!input) {
-      input = root.document.createElement('input');
-      input.id = 'sx-chat';
-      input.maxLength = 30;
-      input.autocomplete = 'off';
-      input.placeholder = '댓글 달기… (Enter)';
-      input.style.cssText = 'position:fixed;z-index:30;box-sizing:border-box;border:2px solid #ff5d8f;border-radius:8px;background:#161022;color:#fff;font:13px "Malgun Gothic",sans-serif;padding:2px 8px;outline:none';
-      input.addEventListener('keydown', (e) => {
-        e.stopPropagation();
-        if (e.key === 'Escape') { input.blur(); return; }
-        if (e.key !== 'Enter' || e.isComposing) return;
-        e.preventDefault();
-        if (input.value.trim() && G.sns) G.sns.chat(input.value.trim(), '나');
-        input.value = '';
-        input.blur();   // 바로 다시 움직일 수 있게
-      });
-      input.addEventListener('keyup', (e) => e.stopPropagation());
-      input.addEventListener('focus', () => root.dispatchEvent(new root.Event('blur')));
-      root.document.body.appendChild(input);
-    }
-    const r = cv.getBoundingClientRect(), k = r.width / 640;
-    input.style.display = 'block';
-    input.style.left = r.left + 500 * k + 'px';
-    input.style.top = r.top + 230 * k + 'px';
-    input.style.width = 134 * k + 'px';
-    input.style.height = 24 * k + 'px';
-    return root.document.activeElement === input;
+  // 댓글 입력칸은 없습니다. 예전 입력칸이 남아 있으면 지웁니다.
+  function chatBox() {
+    const el = root.document && root.document.getElementById && root.document.getElementById('sx-chat');
+    if (el && el.remove) el.remove();
+    return false;
   }
 
   // ---------- 효과음 ----------
@@ -293,6 +332,22 @@
     const notes = (seq, vol, type) => seq.forEach(([f, at, dur]) => tone(f, f, dur, vol, type || 'triangle', at, 0.008));
 
     switch (e.fx) {
+      case 'snip': noise(6400, 0.05, 0.4); tone(2400, 900, 0.09, 0.14, 'square'); noise(5200, 0.04, 0.3, 0.06); break;
+      case 'tick': tone(1900, 1800, 0.03, 0.14, 'square'); break;
+      case 'creak': tone(150, 190, 0.18, 0.1, 'sawtooth'); noise(2100, 0.12, 0.07); break;
+      case 'charge': tone(260 * (e.n || 2), 340 * (e.n || 2), 0.16, 0.16, 'triangle'); noise(3200 + (e.n || 2) * 600, 0.1, 0.12); break;
+      case 'stack': noise(1400, 0.05, 0.35); tone(300 + (e.n || 1) * 130, 280 + (e.n || 1) * 130, 0.08, 0.2, 'square'); break;
+      case 'alarm': for (let i = 0; i < 6; i++) tone(980 + (i % 2) * 340, 980 + (i % 2) * 340, 0.06, 0.12, 'square', i * 0.07); break;
+      case 'pop': noise(900, 0.09, 0.4); tone(420, 150, 0.1, 0.25, 'sine'); break;
+      case 'heels': noise(3800, 0.025, 0.25); noise(3000, 0.025, 0.18, 0.11); break;
+      case 'drop': tone(1500, 500, 0.09, 0.2, 'sine'); break;
+      case 'splash': noise(2600, 0.45, 0.4); noise(900, 0.5, 0.3, 0.05); break;
+      case 'spark': noise(5600, 0.06, 0.3); noise(4200, 0.05, 0.22, 0.09); break;
+      case 'fire': noise(600, 0.55, 0.35); noise(1500, 0.4, 0.2, 0.05); tone(90, 60, 0.4, 0.2, 'sawtooth'); break;
+      case 'cut': tone(700, 90, 0.07, 0.3, 'square'); break;
+      case 'clip': tone(520, 660, 0.12, 0.14, 'triangle'); tone(660, 880, 0.14, 0.14, 'triangle', 0.13); break;
+      case 'reel': noise(4800, 0.04, 0.16); tone(2100, 1700, 0.04, 0.07, 'square'); break;
+      case 'flutter': for (let i = 0; i < 9; i++) noise(2400 + (i % 3) * 700, 0.05, 0.2 - i * 0.015, i * 0.055); break;
       case 'beep': tone(1560, 1560, 0.08, 0.12, 'square'); break;
       case 'shutter': noise(5200, 0.035, 0.4); noise(2600, 0.06, 0.35, 0.07); break;
       case 'ding': tone(1760, 1760, 0.35, 0.16); break;

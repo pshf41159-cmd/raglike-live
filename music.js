@@ -461,6 +461,74 @@
     'F6:4 D6:2 Bb5:6', 'C6:4 A5:2 F5:6', 'Bb5:2 D6:2 G6:2 D6:6', 'F6:4 E6:2 D6:4 A5:2',
     'D6:4 F6:2 Bb5:4 D6:2', 'G6:4 D6:2 Bb5:6', 'A5:2 B5:2 C#6:2 E6:6', 'C#6:4 A5:2 E5:6',
   ]);
+  // 테스트창 와일즈. 저음 류트가 3+3+2로 달리고 두 번째 여덟 마디에 피리가 붙는다.
+  const ridgeBand = wet => ({
+    sing(b,t,m,d) {
+      b.fiddle(t,m,d*.91,.105,.13);
+      if(wet) b.reed(t,m-12,d*.82,.032,-.16);
+    },
+    answer: (b,t,m,d) => b.flute(t,m,d*.85,.08,-.4),
+    backing(b,t,c,i,spb,at) {
+      const j=i%8, root=c.r+12, accent=j===0||j===3||j===6;
+      if(!i) {
+        b.drone(t,c.r,spb*15,.024);
+        if(at.n%8===0) b.crash(t,.053);
+      }
+      if(accent) {
+        b.frame(t,j===0 ? .41 : j===3 ? .23 : .29);
+        b.lute(t,root+(j===3?7:0),.28,-.23,.26);
+      } else if(i%2===0 || wet&&j===5) {
+        b.lute(t,j===5?root+7:root,.15,.18,.16);
+      }
+      if(i===4||i===12) {
+        strum(b,t,c,.054);
+        b.tabor(t,.105);
+      }
+      if(wet) {
+        if(j===0||i===14) b.timp(t,root,.21);
+        if(j===2||j===7) b.tabor(t,.056);
+        if(j===1||j===5) b.lute(t,c.v[(at.n+j)%3],.085,.4,.17);
+      }
+      if(at.fill&&i>=10) b.tabor(t,.045+(i-10)*.014);
+      if(accent||wet&&i%2===0) b.tamb(t,.021);
+    }
+  });
+  const ridgeRun = tune(16,'Dm Dm Bb A Dm Gm Bb A Dm C Bb Gm Dm Bb A A',[
+    'D5:3 A4:1 D5:2 F5:2 E5:3 D5:1 A4:4',
+    'D5:3 A4:1 D5:2 F5:2 G5:2 F5:2 E5:2 D5:2',
+    'F5:4 D5:2 Bb4:2 F4:3 Bb4:1 D5:4',
+    'E5:3 D5:1 C#5:2 A4:2 C#5:4 -:2 A4:2',
+    'D5:3 A4:1 D5:2 F5:2 A5:4 G5:2 F5:2',
+    'G5:3 F5:1 D5:2 Bb4:2 G4:2 Bb4:2 D5:4',
+    'F5:3 D5:1 Bb4:2 D5:2 F5:4 G5:2 F5:2',
+    'E5:4 C#5:4 A4:2 -:2 A4:2 C#5:2',
+    'A5:4 F5:2 E5:2 D5:3 E5:1 F5:4',
+    'G5:4 E5:2 D5:2 C5:3 D5:1 E5:4',
+    'F5:3 D5:1 Bb4:4 D5:2 F5:2 G5:2 F5:2',
+    'D5:4 Bb4:2 G4:2 A4:2 Bb4:2 D5:4',
+    'F5:2 E5:2 D5:2 A4:2 D5:3 E5:1 F5:4',
+    'Bb5:4 A5:2 F5:2 D5:4 Bb4:2 D5:2',
+    'E5:3 F5:1 E5:2 C#5:2 A4:4 C#5:4',
+    'E5:4 A5:2 G5:2 E5:2 C#5:2 -:2 A4:2'
+  ]);
+  const ridgeSquall = tune(16,'Dm Bb Gm A Dm C Bb A Gm Dm Bb A Dm Gm A A',[
+    'D5:3 A4:1 D5:2 F5:2 A5:2 G5:1 F5:1 E5:2 D5:2',
+    'Bb4:2 D5:1 F5:1 Bb5:2 A5:2 F5:3 D5:1 Bb4:2 D5:2',
+    'G5:3 F5:1 D5:2 Bb4:2 G4:2 Bb4:1 D5:1 G5:2 F5:2',
+    'E5:2 D5:1 C#5:1 A4:2 C#5:2 E5:3 F5:1 E5:2 C#5:2',
+    'D5:2 F5:1 A5:1 D6:4 A5:3 G5:1 F5:2 E5:2',
+    'C5:2 E5:1 G5:1 C6:4 G5:3 F5:1 E5:2 D5:2',
+    'Bb4:2 D5:1 F5:1 Bb5:4 A5:2 F5:2 D5:2 Bb4:2',
+    'C#5:3 E5:1 A5:4 -:2 A4:2 C#5:2 E5:2',
+    'G5:4 D5:2 Bb4:2 G5:2 F5:1 E5:1 D5:2 Bb4:2',
+    'F5:4 D5:2 A4:2 F5:2 E5:1 D5:1 A4:2 D5:2',
+    'Bb5:3 A5:1 F5:2 D5:2 Bb4:2 D5:2 F5:2 D5:2',
+    'A5:3 G5:1 E5:2 C#5:2 A4:4 C#5:2 E5:2',
+    'D5:2 A4:1 D5:1 F5:2 E5:2 D5:2 F5:1 A5:1 D6:4',
+    'Bb5:2 A5:1 G5:1 D5:2 Bb4:2 G4:2 Bb4:2 D5:2 G5:2',
+    'A5:3 G5:1 F5:2 E5:2 C#5:2 E5:1 A5:1 G5:2 E5:2',
+    'C#5:2 A4:2 C#5:2 E5:2 A5:3 -:1 E5:2 C#5:2'
+  ]);
   const huntTune = tune(16, 'Dm Dm C C Dm Dm G A Bb C Dm Dm Bb C A A', [
     'D5:3 D5:1 F5:4 A5:4 G5:2 F5:2', 'D5:6 C5:2 D5:8', 'E5:3 E5:1 G5:4 C6:4 B5:2 G5:2', 'G5:6 E5:2 C5:8',
     'D5:3 D5:1 A5:4 D6:4 C6:2 A5:2', 'A5:6 F5:2 A5:8', 'B5:4 G5:4 D6:4 B5:4', 'C#6:8 A5:4 E5:4',
@@ -501,6 +569,8 @@
     sns1: make('광장의 소문', 'SNS 1페이즈', 184, snsTune, battle),
     sns2: make('광장의 소문 · 생중계', 'SNS 2페이즈', 196, snsTune, siege),
     magician: make('요술사의 원무', '마술사', 178, magicTune, battle),
+    wildsHunt: make('말발굽', '와일즈 · 초원', 150, ridgeRun, ridgeBand(false)),
+    wildsHunt2: make('빗속의 추격', '와일즈 · 폭우', 166, ridgeSquall, ridgeBand(true)),
     hunt: make('사냥의 북', '와일즈 1페이즈', 134, huntTune, battle),
     hunt2: make('사냥의 북 · 폭풍', '와일즈 2페이즈', 146, huntTune, siege),
     bbq: make('화톳불 콧노래', '와일즈 고기 굽기', 120, cookTune, cookfire),
@@ -529,10 +599,25 @@
     band.delay.delayTime.value = 45 / track.bpm;   // 점8분음표 메아리
     let n = 0, next = ctx.currentTime + 0.06;
     return {
-      pump(ahead, rate, rage) {
+      pump(ahead, rate, rage, layer) {
         const spb = 60 / (track.bpm * (rate || 1)) / 4;
         if (next < ctx.currentTime) next = ctx.currentTime + 0.02;   // 탭이 잠들었다 깨면 밀린 음은 건너뜀
-        while (next < ctx.currentTime + ahead) { schedule(band, track, n++, next, spb, rage); next += spb; }
+        while (next < ctx.currentTime + ahead) {
+          const len=track.steps||16, i=n%len, c=track.chords[Math.floor(n/len)%16];
+          if(layer!=='intro') schedule(band,track,n,next,spb,rage);
+          if(layer==='intro'||layer==='tension') {
+            if(i%4===0) band.frame(next,layer==='intro' ? .14+.012*i : .19);
+            if(i%4===2) band.lute(next,c.r+12,.13,-.43,.32);
+            if(i===0) band.fiddle(next,c.r+19,spb*len*.88,.042,.35);
+          } else if(layer==='storm') {
+            if(i%4===2) band.fiddle(next,c.v[(i>>2)%3],spb*1.7,.049,-.42);
+            if(i===3||i===11||i===15) band.frame(next,.17);
+          } else if(layer==='loot') {
+            band.lute(next,c.v[i%3]+12,.15,(i%3-1)*.35,.48);
+            if(i%4===0) band.flute(next,c.v[2]+12,spb*3,.11,.28);
+          }
+          n++; next+=spb;
+        }
       },
       stop() { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); setTimeout(() => gain.disconnect(), 400); },
     };

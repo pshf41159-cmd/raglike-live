@@ -1,0 +1,324 @@
+{
+  "hz": 60,
+  "origin": "왼쪽 위, 0부터 행 우선. 0틱은 정적 또는 상태 지정. 행별 기준점은 pivot보다 우선.",
+  "sheets": [
+    {
+      "file": "assets/remake/greatsword.png",
+      "size": [
+        500,
+        528
+      ],
+      "grid": [
+        5,
+        6
+      ],
+      "cells": 30,
+      "cellSize": [
+        100,
+        88
+      ],
+      "pivot": [
+        47,
+        77
+      ],
+      "ticksPerFrame": 0,
+      "use": "강탈 후 라그, 방송 연장",
+      "usable": 28,
+      "reservedTransparent": [
+        28,
+        29
+      ],
+      "clips": {
+        "idle": [
+          0
+        ],
+        "run": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "ready": [
+          6
+        ],
+        "jump": [
+          7,
+          8,
+          9
+        ],
+        "land": [
+          10
+        ],
+        "dash": [
+          11
+        ],
+        "cut": [
+          12,
+          13,
+          14
+        ],
+        "thrust": [
+          15,
+          16,
+          17
+        ],
+        "slam": [
+          18,
+          19
+        ],
+        "lift": [
+          20,
+          21,
+          22
+        ],
+        "hurt": [
+          23
+        ],
+        "fall": [
+          24,
+          25,
+          26
+        ],
+        "down": [
+          27
+        ]
+      },
+      "runTicks": 5,
+      "attackTicks": [
+        4,
+        3,
+        6
+      ],
+      "slamTicks": [
+        9,
+        6
+      ],
+      "fallTicks": 5
+    },
+    {
+      "file": "assets/remake/wilds-link.png",
+      "size": [
+        216,
+        216
+      ],
+      "grid": [
+        3,
+        3
+      ],
+      "cells": 9,
+      "cellSize": [
+        72,
+        72
+      ],
+      "pivot": [
+        36,
+        68
+      ],
+      "ticksPerFrame": 4,
+      "use": "추랑이 자세 연결, 휘청, 격파",
+      "rows": [
+        "웅크림→젖힘→내밀기",
+        "뒤로 휘청→한 발→앞으로 휘청",
+        "뜸→뒤집힘→납작"
+      ],
+      "rowTicks": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          3,
+          4,
+          5
+        ],
+        [
+          9,
+          18,
+          26
+        ]
+      ]
+    },
+    {
+      "file": "assets/remake/hammer.png",
+      "size": [
+        520,
+        624
+      ],
+      "grid": [
+        5,
+        6
+      ],
+      "cells": 30,
+      "cellSize": [
+        104,
+        104
+      ],
+      "pivot": [
+        52,
+        52
+      ],
+      "ticksPerFrame": [
+        2,
+        3,
+        2,
+        3,
+        5
+      ],
+      "use": "성벽과 사냥판의 망치",
+      "rows": [
+        "타격",
+        "휘두르기",
+        "모으기 1",
+        "모으기 2",
+        "모으기 3",
+        "날린 적 충돌"
+      ],
+      "rowPivots": {
+        "5": [
+          52,
+          99
+        ]
+      }
+    },
+    {
+      "file": "assets/remake/steel.png",
+      "size": [
+        520,
+        624
+      ],
+      "grid": [
+        5,
+        6
+      ],
+      "cells": 30,
+      "cellSize": [
+        104,
+        104
+      ],
+      "pivot": [
+        52,
+        52
+      ],
+      "ticksPerFrame": [
+        2,
+        3,
+        2,
+        3,
+        5
+      ],
+      "use": "대검과 사냥 마무리",
+      "rows": [
+        "베기",
+        "감전 번짐",
+        "모아치기",
+        "교체",
+        "강탈 빛기둥",
+        "격파"
+      ],
+      "rowPivots": {
+        "2": [
+          52,
+          99
+        ],
+        "4": [
+          52,
+          95
+        ],
+        "5": [
+          52,
+          99
+        ]
+      }
+    },
+    {
+      "file": "assets/remake/cards.png",
+      "size": [
+        256,
+        192
+      ],
+      "grid": [
+        2,
+        1
+      ],
+      "cells": 2,
+      "cellSize": [
+        128,
+        192
+      ],
+      "pivot": [
+        64,
+        96
+      ],
+      "ticksPerFrame": 0,
+      "use": "선택 카드",
+      "frames": [
+        "진화",
+        "저주 계약"
+      ]
+    },
+    {
+      "file": "assets/remake/icons.png",
+      "size": [
+        144,
+        144
+      ],
+      "grid": [
+        4,
+        4
+      ],
+      "cells": 16,
+      "cellSize": [
+        36,
+        36
+      ],
+      "pivot": [
+        18,
+        18
+      ],
+      "ticksPerFrame": 0,
+      "use": "카드 그림과 무기 칸",
+      "frames": [
+        "반송 완료",
+        "낚시 방송",
+        "재방송",
+        "이륙 허가",
+        "종 쳤다",
+        "자석 손",
+        "멀티탭",
+        "조금 이따",
+        "가시 보험",
+        "묶음 배송",
+        "동전 앞면",
+        "급발진",
+        "무사고 특약",
+        "방패 반납",
+        "망치 칸",
+        "대검 칸"
+      ]
+    },
+    {
+      "file": "assets/foes/mw-sword.png",
+      "size": [
+        360,
+        65
+      ],
+      "grid": [
+        1,
+        1
+      ],
+      "cells": 1,
+      "cellSize": [
+        360,
+        65
+      ],
+      "pivot": [
+        34,
+        33
+      ],
+      "ticksPerFrame": 0,
+      "use": "기존 대검 단독, 손잡이 회전축과 강탈"
+    }
+  ]
+}

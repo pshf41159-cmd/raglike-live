@@ -22,7 +22,7 @@
   D.CHAPTERS.forEach((c, i) => $('tr-chapter').appendChild(new Option((i + 1) + '장 ' + c.name, i)));
   const ACT_BOSS = { gambler: window.GAMBLER, gamer: window.GAMER, circus: window.CIRCUS, magician: window.MAGICIAN, sns: window.SNS, wilds: window.WILDS, bard: window.BARD, sponsor: window.SPONSOR_BOSS };   // 막을 고를 수 있는 보스
   function fillActs() {
-    const def = ACT_BOSS[$('tr-boss').value], sel = $('tr-act'), keep = sel.value;
+    const def = $('tr-boss').value === 'wilds' ? window.WILDS_HUNT : ACT_BOSS[$('tr-boss').value], sel = $('tr-act'), keep = sel.value;
     sel.textContent = '';
     if (def) def.ACTS.forEach((a, i) => sel.appendChild(new Option(a.name, i)));
     if (def && keep && keep < def.ACTS.length) sel.value = keep;
@@ -31,16 +31,37 @@
 
   // 고른 것은 새로고침해도 남겨 둡니다.
   const saved = JSON.parse(sessionStorage.getItem('testroom') || '{}');
-  $('tr-chapter').value = saved.chapter || 2;
+  $('tr-chapter').value = D.CHAPTERS[saved.chapter] ? saved.chapter : 0;
   for (const id of ['tr-boss', 'tr-hammer']) if (saved[id] && [...$(id).options].some((o) => o.value === saved[id])) $(id).value = saved[id];
   for (const id of ['tr-god', 'tr-skip']) if (saved[id] !== undefined) $(id).checked = saved[id];
   fillActs();
   if (saved.act && $('tr-act').querySelector('option[value="' + saved.act + '"]')) $('tr-act').value = saved.act;
   const remember = () => sessionStorage.setItem('testroom', JSON.stringify({ chapter: $('tr-chapter').value, 'tr-boss': $('tr-boss').value, 'tr-hammer': $('tr-hammer').value, 'tr-god': $('tr-god').checked, 'tr-skip': $('tr-skip').checked, act: $('tr-act').value }));
 
+  // 시험방 전용. 본편에서 쓰는 팩토리와 전투 입력은 그대로 두고 이 방의 인스턴스만 다룬다.
+  // 규칙은 wilds-hunt.js, 그림·소리는 wilds-hunt-view.js. 본편과 같은 사냥을 쓰고 장면 바로 가기만 별도로 둔다.
+  if (location.hash === '#wilds') {
+    $('tr-boss').value = 'wilds'; fillActs(); $('tr-act').value = '0';
+  }
+  // 다른 보스로 돌아가면 원래 무적 설정을 돌려준다.
+  let inHunt = false, previousGod, huntGod = false;
+  const huntFooter = document.querySelectorAll('footer')[0];
+  const previousFooter = huntFooter?.hidden;
+  window.addEventListener('keydown', e => {
+    if (inHunt && e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) $('tr-act').value = '0';
+  });
+  $('tr-boss').addEventListener('change', () => {
+    if (inHunt || $('tr-boss').value === 'wilds') $('tr-act').selectedIndex = 0;
+    if (inHunt && $('tr-boss').value !== 'wilds') {
+      huntGod = $('tr-god').checked; $('tr-god').checked = previousGod; inHunt = false;
+      if (huntFooter) huntFooter.hidden = previousFooter;
+    }
+  });
+  const resetHunt = window.WILDS_HUNT.install(G);
+  window.WILDS_HUNT_VIEW.install(G);
   let ended = 0;
   function begin() {
-    remember(); ended = 0;
+    remember(); ended = 0; G.paused = false;   // 멈춘 채 다시 시작해도 바로 움직인다
     const key = $('tr-boss').value, ch = +$('tr-chapter').value;
     if (!D.TALK[key]) D.TALK[key] = [[D.BOSSES[key].name, '…']];
     G.openPick(); G.start($('tr-hammer').value); G.advanceTalk(true);
@@ -51,6 +72,17 @@
     D.CHAPTERS[ch].boss = keep;
     fillActs();
     if ($('tr-skip').checked) { G.skipScene(); G.advanceTalk(true); }
+    if (key === 'wilds') {
+      // 처음부터 입장할 때는 본편과 동일한 계약 선택을 거친다.
+      if (huntFooter) huntFooter.hidden = true;
+      if (!inHunt) { previousGod = $('tr-god').checked; $('tr-god').checked = huntGod; inHunt = true; }
+      G.skipScene(); G.advanceTalk(true);
+      const jump = +$('tr-act').value;
+      if (jump) G.wilds.jump(jump);
+      else { resetHunt(); G.offerContract(true); }
+      if (jump >= 10) $('tr-act').value = '0';  // 미리보기 뒤 처음부터 다시 도전
+      return;
+    }
     if (ACT_BOSS[key] && +$('tr-act').value) { G.advanceTalk(true); G[key].jump(+$('tr-act').value); }
     else if (key === 'sponsor' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.sponsor.jump(1); }   // 개막 건너뛰기
     else if (key === 'magician' && $('tr-skip').checked) { G.step(window.SIM.NO_INPUT); G.magician.jump(1); }
@@ -64,10 +96,10 @@
   for (const id of ['tr-god', 'tr-skip']) $(id).onchange = () => { $(id).blur(); remember(); };
   // 버튼에 초점이 남으면 Space(점프)가 버튼을 다시 누르므로, 초점을 주지 않습니다.
   for (const b of document.querySelectorAll('#tr button')) b.addEventListener('mousedown', (e) => e.preventDefault());
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) begin(); });
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey && !(inHunt && e.repeat)) begin(); });
 
   setInterval(() => {
-    if (!G.player) return;
+    if (!G.player || G.practiceContract || (G.wx && G.wx.hunt && G.wx.ending)) return;  // 정산서는 R을 누를 때까지 유지
     if ($('tr-god').checked && G.state === 'play') G.player.hp = G.player.max;
     // 보스를 잡으면 보상 화면 대신 같은 보스로 다시 시작합니다.
     if (G.state === 'reward' || G.state === 'win') { if (++ended > 30) begin(); }
