@@ -1527,12 +1527,18 @@ function drawDonation(e) {
   ctx.strokeText(head, tx, base); ctx.fillStyle = col; ctx.fillText(head, tx, base);
   ctx.font = '11px sans-serif'; const msg = '"' + e.msg + '"';
   ctx.strokeText(msg, tx, base + 15); ctx.fillStyle = '#fff'; ctx.fillText(msg, tx, base + 15);
+  if (e.count > 1) {                                        // 같은 후원이 이어지면 글 뒤에 x2, x3. 늘어날 때마다 톡 커집니다
+    const end = tx + ctx.measureText(msg).width + 6, fits = end < x + cw - 50;
+    ctx.font = 'bold ' + (16 + Math.max(0, Math.min(8, e.t - e.life * 0.85 + 8))) + 'px sans-serif';
+    ctx.strokeText('x' + e.count, fits ? end : tx, base + (fits ? 17 : 32)); ctx.fillStyle = col; ctx.fillText('x' + e.count, fits ? end : tx, base + (fits ? 17 : 32));
+  }
   if (e.label) { ctx.font = 'bold 10px sans-serif'; const lb = (e.good ? '버프! ' : '벌칙! ') + e.label; ctx.strokeText(lb, tx, base + 29); ctx.fillStyle = col; ctx.fillText(lb, tx, base + 29); }
   ctx.restore();
 }
 function drawHUD() {
   if (G.wx && G.wx.hunt) {
     window.WILDS_VIEW.fieldHUD(ctx,G);
+    for (const e of G.fx) if (e.type === 'donation') drawDonation(e);
     if(G.state==='play' && !G.wx.paper) {
       if(G.player.curse>=0 && !G.wx.ending) slotIcon(8+G.player.curse,586,43,29);
       if(G.player.ownsSteel || G.wx.ending) steelSlot(G.player,244,46);

@@ -13,7 +13,17 @@
   const rand = (a) => a[Math.floor(Math.random() * a.length)];
   const clampX = (x) => Math.max(30, Math.min(G.layout.width - 30, x));
   const boss = () => G.foes.find((f) => f.boss && f.hp > 0);
-  const shout = (text, color) => banner('이벤트 발생! ' + text, color || '#c9b8ff');
+  // 조종판에서 일으킨 일은 위쪽 후원창으로 알립니다. 창이 떠 있는 동안 같은 것을 또 누르면 글 뒤에 x2, x3이 붙습니다.
+  let sender = {}, running = '';                           // 마지막으로 누른 사람의 이름·금액, 지금 실행 중인 명령
+  function donation(msg, key, good) {
+    const amount = [1000, 10000, 100000].includes(sender.amount) ? sender.amount : 1000, name = clean(sender.name, 12) || '익명';
+    key = [key, name, amount].join('|');
+    const old = G.fx.find((e) => e.type === 'donation' && e.key === key);
+    if (old) { old.count++; old.msg = msg; old.t = Math.round(old.life * 0.85); return; }
+    G.fx = G.fx.filter((e) => e.type !== 'donation' || !e.key);   // 다른 일이면 먼저 뜬 창과 바꿔 겹치지 않게
+    G.fx.push({ type: 'donation', key, count: 1, name, amount, msg, label: '', good, t: 210, life: 210 });
+  }
+  const shout = (text, color) => donation(text, running || text, color !== '#ff8b9f');
 
   // 화면 장난은 게임 화면(#frame)의 모양만 잠깐 바꿉니다. 게임 규칙에는 손대지 않습니다.
   const frame = document.getElementById('frame');
@@ -40,6 +50,8 @@
   function roomMod(id) {
     const m = G.roomMods.find((x) => x.id === id);
     G.debug.applyRoomMod(m);
+    G.fx = G.fx.filter((e) => !(e.type === 'banner' && e.text.startsWith('방송 사고: ') && e.t === e.life));   // 자막 대신 후원창
+    shout('방송 사고: ' + m.name + '!');
   }
 
   // ---------- 보스 기술 ----------
@@ -128,13 +140,23 @@
   // 조종판의 키로 움직이는 적 추랑이. 보통 추랑이보다 생명이 조금 많습니다.
   let keys = {}, keysAt = 0;
   const mine = () => G.foes.find((f) => f.drive && f.hp > 0);
-  function pad(m) { keys = { left: !!m.left, right: !!m.right, jump: !!m.jump || keys.jump, hit: !!m.hit || keys.hit, shot: !!m.shot || keys.shot }; keysAt = Date.now(); }
+  function pad(m) { keys = { left: !!m.left, right: !!m.right, jump: !!m.jump || keys.jump, hit: !!m.hit || keys.hit, shot: !!m.shot || keys.shot, dash: !!m.dash || keys.dash }; keysAt = Date.now(); }
   function drive(f) {
     if (Date.now() - keysAt > 1200) keys = {};   // 소식이 끊기면 멈춥니다
     const p = G.player, move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (move) f.dir = move;
+    if (f.dashCd > 0) f.dashCd--;
+    if (keys.dash && !f.dashCd) {                          // 대시: 길이·빠르기·쉬는 시간이 라그와 같습니다
+      f.dashT = 11; f.dashCd = 38;
+      G.fx.push({ type: 'dust', x: f.x, y: f.y, t: 14, life: 14, big: true });
+    }
     f.vx = move * 3;
-    if (keys.jump && f.onGround) { f.vy = -9.5; f.onGround = false; }
+    if (f.onGround) f.airJump = 0;
+    if (keys.jump && (f.onGround || !f.airJump)) {         // 땅에서 한 번, 공중에서 한 번 더
+      if (f.onGround) f.vy = -9.5; else { f.vy = -8.5; f.airJump = 1; }
+      f.onGround = false; f.dashT = 0;
+    }
+    if (f.dashT > 0) { f.dashT--; f.vx = f.dir * 8.4; f.vy = 0; }
     if (f.swing > 0) f.swing--;
     if (f.reload > 0) f.reload--;
     if (keys.hit && !f.swing) {
@@ -147,7 +169,7 @@
       const a = Math.atan2(p.y - 20 - (f.y - 20), p.x - f.x);
       G.debug.shoot(f.x, f.y - 20, Math.cos(a) * 3, Math.sin(a) * 3, { dmg: 10, text: f.words || '자니?' });
     }
-    keys.jump = keys.hit = keys.shot = false;   // 한 번 누른 것은 한 번만
+    keys.jump = keys.hit = keys.shot = keys.dash = false;   // 한 번 누른 것은 한 번만
     f.state = f.swing > 14 ? 'tell' : 'move';
   }
 
@@ -229,7 +251,7 @@
       shout('추랑이 싹쓸이!', '#ffe45c');
     },
     bosshit() { const b = boss(); if (!b) return '지금은 보스가 없어요'; b.hp = Math.max(1, b.hp - Math.round(b.max * 0.1)); shout('하늘에서 일격!', '#ffe45c'); },
-    gift() { const d = rand(G.donations); d.apply(); G.fx.push({ type: 'banner', text: d.text, t: 80, life: 80, color: '#ffd36b' }); G.events.push({ type: 'donate' }); },
+    gift() { const d = rand(G.donations); d.apply(); shout(d.text); G.events.push({ type: 'donate' }); },
     mod_blackout() { roomMod('blackout'); },
     mod_donor() { roomMod('donor'); },
     mod_goldrush() { roomMod('goldrush'); G.clearTimer = 0; },
@@ -244,8 +266,8 @@
       for (let i = 0; i < 6; i++) G.fx.push({ type: 'burst', x: clampX(G.player.x + (i - 2.5) * 80), y: 90 + (i % 3) * 45, r: 70, t: 30, life: 30, color: ['#ffe45c', '#ff9de6', '#9ff3ff'][i % 3], spokes: 16 });
     },
     donate(c) {
-      const amount = [1000, 10000, 100000].includes(c.amount) ? c.amount : 1000;
-      G.fx.push({ type: 'donation', name: clean(c.name, 12) || '익명', amount, msg: clean(c.text, 28) || '힘내라!', label: '', good: true, t: 210, life: 210 });
+      const msg = clean(c.text, 28) || '힘내라!';
+      donation(msg, 'donate ' + msg, true);
       G.events.push({ type: 'donate' });
     },
     say(c) {
@@ -270,7 +292,8 @@
   function run(c) {
     if (!Object.prototype.hasOwnProperty.call(ACTIONS, c.cmd)) return '모르는 명령';
     if (c.cmd !== 'block' && (G.state !== 'play' || G.paused)) return '지금은 안 돼요 (메뉴·대화·일시정지 중)';
-    return ACTIONS[c.cmd](c) || '';
+    sender = c; running = c.cmd;
+    try { return ACTIONS[c.cmd](c) || ''; } finally { running = ''; }
   }
 
   const status = () => ({
