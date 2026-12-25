@@ -294,7 +294,7 @@
   setInterval(() => { if (held.left || held.right) sendPad(); }, 400);   // 누르고 있는 동안 계속 알립니다
 
   // ---------- 게임에서 온 소식 ----------
-  const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
+  const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', inbox: '알림 고르는 중', shop: '상점', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
   function onData(m) {
     if (m.type === 'status') {
       connected = true; playing = m.state === 'play' && !m.paused; boss = !!m.boss; me = !!m.me;

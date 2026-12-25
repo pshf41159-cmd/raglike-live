@@ -335,7 +335,7 @@
           if (t > 170) { d.pole = null; d.next = 100; setState('walk'); }
         } else if (m.state === 'run') {
           // 제자리에서 죽어라 달리며 버티다가, 박수가 터지자 인사하려고 허리를 숙입니다.
-          b.y = d.y + Math.sin(m.t * 0.9) * 4;
+          b.y = d.y;
           b.forcePose = 'kick';
           if (t % 8 === 0) sfx('patter');
           if (t === 60) { sfx('cheer', 4); d.clap = 60; say('박수를 왜 거기서 쳐! 나 박수 받으면 인사하는 거 알면서!', 100); }

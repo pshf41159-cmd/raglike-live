@@ -172,7 +172,7 @@
     } else if (id === 'cheese' && !m.cine) {
       for (const o of d.chunks) { poly(c, [[o.x - o.r, o.y + 8], [o.x - 4, o.y - o.r], [o.x + o.r, o.y - 2], [o.x + 8, o.y + o.r - 4]], '#f6c94b', INK, 2.5); disc(c, o.x + 3, o.y, 4, '#d79c2b'); }
       for (const o of d.minis) {
-        actor(c, V, 'sponsor-normal', o.x, g - Math.abs(Math.sin(o.t * 0.18)) * 5, 0.62, 0, o.dir < 0, o.gold ? null : 'brightness(0.8)');
+        actor(c, V, 'sponsor-normal', o.x, g, 0.62, 0, o.dir < 0, o.gold ? null : 'brightness(0.8)');
         if (o.gold) { oval(c, o.x, g - 30, 12, 6, 'rgba(255,226,60,0.95)', '#a96b00', 2); if ((t >> 3) % 2) label(c, '▲', o.x, g - 46, 10, GOLD); }
       }
     } else if (id === 'end') {

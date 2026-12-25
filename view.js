@@ -1,7 +1,7 @@
 // 화면, 소리, 입력. 규칙은 sim.js에만 있습니다.
 (function () {
 'use strict';
-const { HAMMERS, RELICS, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, GROUND, FOES, DONOR } = window.DATA;
+const { HAMMERS, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, GROUND } = window.DATA;
 const W = 640, H = 360;
 const cv = document.getElementById('game');
 const display = cv.getContext('2d');
@@ -27,20 +27,26 @@ function drawHunt(){
 }
 const ui = document.getElementById('ui');
 const G = window.SIM.createGame();
+// 소리 크기, 흔들림, 느려짐은 방송 설정에서 온다. 설정 파일을 읽기 전에는 기본값.
+const PLAIN = { bgm: .8, sfx: 1, shake: 1, slow: true };
+const opt = () => window.SHOW_SAVE?.data.opts || PLAIN;
+// 예전 보스들(테스트창에만 있다)은 원래 화면 그대로 쓴다
+const classic = () => !window.SHOW_HUD || !!(G.sp || G.gm || G.gx || G.cx || G.mg || G.sx || G.bd);
 
 // ---------- 그림 ----------
-const images = {};
-function img(path) {
-  if (!images[path]) { images[path] = new Image(); images[path].src = 'assets/' + path + '.png'; }
-  return images[path];
-}
+const img = path => window.ENGINE.loadImage(ASSET_BASE_URL + path + '.png');
 // 사냥 중 동작이 바뀔 때 빈 프레임이 생기지 않게 미리 읽는다.
 for(const pose of ['normal','note','look','cheer','lunge','windup','focus','swing','pant','flop','down','hurt']){
   img('foes/wilds-'+pose);
 }
 img('fx/donate-alert'); img('fx/bottle-giant');
-for (const id of ['blade', 'reed', 'storm', 'bastion']) img('rag/' + id); // 옛 그림은 원래 네 해머만 있음
-const classicRag=id=>img('rag/'+(['blade','reed','storm','bastion'].includes(id)?id:'blade'));
+img('skins/blade');
+for(const item of ['rag','rag-moves','maul','fx','core']) img('master/hammer/'+item);
+function ragSkin(id,maul) {
+  if(!maul) return window.SKINS.pick(id);
+  return {image:img('master/hammer/rag'),own:true,
+    layout:{cols:5,rows:6,width:100,height:88,footX:47,footY:77}};
+}
 for (const art of ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'warden-wall', 'boss', 'churang', 'bigsword', 'parcel', 'sound', 'mega', 'hose', 'editor', 'fish', 'shieldy', 'rider', 'ringlight', 'medic', 'sluice', 'cam', 'dawn', 'tower', 'glow', 'coin', 'pop', 'mic', 'sub', 'sun', 'cotton', 'aud', 'thumb', 'gold', 'subbtn', 'bell', 'glitch', 'party', 'ramen', 'bard', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic']) for (const s of ['normal', 'tell', 'down']) img('foes/' + art + '-' + s);
 // 전용 피격 그림이 있는 적만. 없는 적은 평상시 그림을 젖혀서 씁니다.
 const HAS_HURT = ['guard', 'runner', 'bow', 'bomber', 'pillow', 'dusk', 'roller', 'churang', 'warden-wall', 'boss', 'bigsword', 'parcel', 'sound', 'hose', 'editor', 'fish', 'rider', 'ringlight', 'sluice', 'dawn', 'tower', 'coin', 'pop', 'sub', 'sun', 'aud', 'thumb', 'subbtn', 'glitch', 'ramen', 'mega', 'medic', 'cam', 'glow', 'mic', 'cotton', 'shieldy', 'bell', 'slate', 'laser', 'caption', 'balloon', 'roulette', 'zzz', 'fanart', 'caller', 'blink', 'mage', 'donor', 'titan', 'sponsor', 'bystander', 'critic', 'gambler', 'gamer', 'circus', 'magician'];
@@ -58,15 +64,16 @@ const ready = (i) => i.complete && i.naturalWidth > 0;
 // ---------- 소리 ----------
 let audio = null, muted = false;
 try { muted = localStorage.getItem('rag-remix-muted') === '1'; G.hard = localStorage.getItem('rag-remix-hard') === '1'; } catch (e) { /* 저장소를 못 쓰면 기본값 */ }
-// 고인물 모드 켜고 끄기(시작·선택 화면에서만. 결과 화면을 다시 그리면 기록이 두 번 남습니다).
+// 매운맛 켜고 끄기. 방송을 시작하기 전에만 되고, 해골 소스를 놓아야 켜진다(테스트창은 언제나).
 function toggleHard() {
   if (!['title', 'pick'].includes(G.state)) return;
+  if (!G.hard && !window.SHOW_SAVE?.has('sauce') && !document.getElementById('tr')) return;
   G.hard = !G.hard;
   try { localStorage.setItem('rag-remix-hard', G.hard ? '1' : '0'); } catch (e) { /* 무시 */ }
-  shownKey = '';
 }
 function tone(freq, dur, type, vol, slide, delay) {
-  if (muted || !audio) return;
+  vol *= opt().sfx;
+  if (muted || !audio || vol <= 0) return;
   const t = audio.currentTime + (delay || 0);
   const o = audio.createOscillator(), g = audio.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -82,15 +89,31 @@ function tone(freq, dur, type, vol, slide, delay) {
 const BGM_FOR_CHAPTER = [['gate', 'gate2', 'gate3'], ['locks', 'locks2', 'locks3'], ['studio', 'studio2', 'studio3'], ['roof', 'roof2', 'roof3']];
 const BOSS_SONG = { sponsor: 'sponsor', circus: 'circus', gambler: 'gambler', gamer: 'gamer', sns: 'sns1', magician: 'magician', wilds: 'hunt' };
 // 후원 추랑이: 화면 조작형 새 판의 개막 '준비 중'과 잔액 정산 때는 곡이 멎습니다.
-let bgmGain = null, bgmSong = null, bgmPlayer = null;
+let bgmGain = null, bgmSong = null, bgmPlayer = null, bgmNext = '';
+const BGM = window.BGM;
+// 다음에 나올 곡을 미리 읽는다. 보스 방 앞에서는 보스 곡과 등장 도입곡까지
+function readyBgm(now) {
+  const ch = CHAPTERS[G.chapter], key = [G.chapter, G.room, now].join();
+  if (key === bgmNext || !ch) return;
+  bgmNext = key;
+  const list = G.player ? [ch.song || BGM_FOR_CHAPTER[G.chapter]?.[(G.room + 1) % 3]] : ['gate'];
+  const name = [].concat(ch.boss)[0], boss = BOSSES[name], tune = boss?.duel ? window.DATA.DUEL[boss.duel].song : name === 'wilds' ? 'wildsHunt' : null;
+  if (tune && G.player && G.room >= ROOMS_PER_CHAPTER - 1) { list.push(tune); BGM.prepareCue(audio, boss?.duel ? boss.duel + '_in' : 'gate_in', tune); }
+  if (now === 'wildsHunt') list.push('wildsHunt2');
+  if (now === 'wildsHunt2') list.push('wildsHunt3');
+  BGM.prepare(audio, list.filter(id => id && id !== now));
+}
 function updateBgm() {
   if (G.bgmOff) return;   // 생방송 이벤트가 따로 곡을 트는 동안
   if (!audio) return;
   if (!bgmGain) { bgmGain = audio.createGain(); bgmGain.connect(audio.destination); }
-  bgmGain.gain.value = muted ? 0 : 0.32*impact.gain();   // 효과음이 묻히지 않는 크기
-  const playing = G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'vote';
-  const boss = G.player && G.foes.find((f) => f.boss);
-  let want = !G.player ? 'gate' : !playing ? null : G.isBossRoom() ? (boss ? BOSS_SONG[boss.kind] || 'boss' : 'boss') : BGM_FOR_CHAPTER[G.chapter][G.room % 3];
+  bgmGain.gain.value = muted ? 0 : 0.4*opt().bgm*(paused ? .45 : 1)*impact.gain();   // 효과음이 묻히지 않는 크기
+  const playing = G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'inbox' || G.state === 'shop' || G.state === 'vote';
+  // 싸움 밖의 곡: 방송실은 화톳불, 망치를 고를 때는 성벽의 춤, 다시보기는 촛불, 광고는 광대 행진곡
+  const replay = !!G.vod && !!window.SHOW_UI?.covers && ['dead', 'over', 'win'].includes(G.state);
+  const calm = G.state === 'pick' ? 'gate' : !G.player || G.state === 'title' ? 'lobby' : replay ? 'replay' : G.state === 'shop' ? 'shop' : null;
+  const boss = !calm && G.foes.find((f) => f.boss);
+  let want = calm || !playing ? calm : G.isBossRoom() ? (boss ? BOSS_SONG[boss.kind] || 'boss' : 'boss') : CHAPTERS[G.chapter].song || BGM_FOR_CHAPTER[G.chapter][G.room % 3];
   if (G.scene) want = G.scene.step === 'look' ? 'empty' : G.scene.step === 'fly' ? (G.scene.t < 66 ? null : 'sponsor') : 'sponsor';   // 후원이 날아오는 동안은 침묵
   if (G.cx && G.cx.song && want) want = G.cx.song;   // 서커스: 2페이즈 곡
   if (G.cx && G.cx.hush) want = null;   // 서커스: 박수와 북이 멎는 순간
@@ -99,24 +122,44 @@ function updateBgm() {
   if (G.sx && (G.sx.hush || G.sx.paused)) want = null;
   if (G.wx && G.wx.song && want) want = G.wx.song;   // 와일즈: 고기 굽기 곡·폭풍 곡
   const intro=G.wx?.hunt && G.wx.stage==='tension' && G.state==='play';
-  if (G.wx && G.wx.hush && !intro) want = null;
+  const cued = G.wx?.scene?.cue && BGM.on(want);   // 등장 장면의 도입곡이 있으면 침묵 대신 도입곡
+  if (G.wx && G.wx.hush && !intro && !cued) want = null;
   if (boss && boss.kind === 'bard') want = null;   // 음유시인: 곡을 박자에 맞춰 bard-view.js가 직접 연주
   if (G.mg && G.mg.hush) want = null;
-  if (want !== bgmSong) {
+  if (calm) want = calm;   // 보스 앞에서 방송을 껐어도 방송실에서는 방송실 곡
+  readyBgm(want);
+  const fresh = !!want && BGM.on(want), song = fresh ? 'new/' + want : BGM.OLD[want] || want;
+  if (song !== bgmSong) {
     if (bgmPlayer) bgmPlayer.stop();
-    bgmSong = want;
-    bgmPlayer = want === 'magician' ? window.MAGICIAN_VIEW.player(audio, bgmGain, G) : want ? window.MUSIC.player(audio, bgmGain, want) : null;
+    bgmSong = song;
+    bgmPlayer = !want ? null : fresh ? BGM.player(audio, bgmGain, want, G) : song === 'magician' ? window.MAGICIAN_VIEW.player(audio, bgmGain, G) : window.MUSIC.player(audio, bgmGain, song);
   }
   if (!bgmPlayer || muted) return;
-  const rage = !!(boss && boss.hp < boss.max / 2 && G.state !== 'scene');
-  const m=G.wx;
-  const layer=intro?'intro':m?.hunt?
-    (m.flightAt && m.ending-m.flightAt<30?'loot':m.ending?null:m.phase?'storm':m.stage==='wind'?'tension':null):
-    (G.state==='play' && G.chapter===0 && !boss && (G.hype || G.tension>=70 || G.foes.some(f=>f.state==='tell'))?'tension':null);
+  const rage = !!(boss && (G.wx?.hunt ? G.wx.phase : boss.hp < boss.max / 2) && G.state !== 'scene');
+  if (fresh) { bgmPlayer.pump({ hype: G.hype > 0, rage, calm: !!calm, drag: slow.left > 0, still: paused }); return; }
+  const m=calm?null:G.wx;
+  const layer=intro && !calm?'intro':m?.duel?null:m?.hunt?
+    (m.flightAt && m.ending-m.flightAt<30?'loot':m.ending?null:m.phase?'storm':m.stage==='prepare'?'tension':null):
+    (G.state==='play' && !boss && (G.hype || G.tension>=70 || G.foes.some(f=>f.state==='tell'))?'tension':null);
   bgmPlayer.pump(0.15, (G.hype > 0 ? 1.15 : 1) * (rage ? 1.07 : 1), rage,layer);
 }
 
-const impact=window.createImpact(G,tone,img,ready);
+const sfx=window.ENGINE.createSfx(SFX_MANIFEST,()=>audio,()=>muted,()=>opt().sfx);
+const impact=window.createImpact(G,tone,img,ready,sfx);
+// 사건을 소리 열 가지에 잇는다. 여기서 재생되면 합성음은 내지 않는다.
+const SFX_EVENT={
+  dash:['dodge',1], swap:['weapon_swap',1],
+  swing:e=>e.heavy||e.maul?['swing_heavy',e.maul?1:.8]:null,
+  hit:e=>e.heavy?['hit_heavy',.8]:['hit_light',.9],
+  heavy:e=>['rag_'+e.part,1],
+  clash:e=>[e.sfx,e.volume??1],
+  boom:['ground_slam',1], bossdown:['groggy',1], rage:['phase2_awaken',1]
+};
+function playEvent(e) {
+  let entry=SFX_EVENT[e.type];
+  if(typeof entry==='function') entry=entry(e);
+  return !!entry && sfx.play(entry[0],entry[1]);
+}
 const SOUNDS = {
   gamer: (e) => { if (window.GAMER_VIEW) window.GAMER_VIEW.sound(e, G, audio, muted); },
   gambler: (e) => { if (window.GAMBLER_VIEW) window.GAMBLER_VIEW.sound(e, G, audio, muted); },
@@ -173,7 +216,12 @@ const SOUNDS = {
   pogo: () => { tone(520, 0.06, 'square', 0.07, 1.6); tone(780, 0.1, 'triangle', 0.05, 1.4, 0.04); },
   bounce: () => { tone(70, 0.18, 'square', 0.1, 0.5); tone(180, 0.08, 'triangle', 0.06, 1.5, 0.05); },
   hits: () => { tone(660, 0.07, 'square', 0.06); tone(990, 0.07, 'square', 0.06, 1, 0.06); tone(1320, 0.16, 'square', 0.06, 1, 0.12); },
-  swing: (e) => tone(e.heavy ? 160 : 240, 0.08, 'triangle', 0.05, 0.5),
+  swing: (e) => {
+    if(e.maul) {
+      tone(e.heavy?116:154,.15,'triangle',.078,.34);
+      tone(620,.06,'sine',.026,.43,.025);
+    } else tone(e.heavy ? 160 : 240, 0.08, 'triangle', 0.05, 0.5);
+  },
   ridgeImpact: e=>{
     tone(e.strong?146:192,.105,'triangle',.19,.27);
     tone(700,.045,'square',.035,.28);
@@ -223,6 +271,15 @@ const tapped = new Set();   // 마지막 프레임 뒤에 한 번이라도 눌�
 const blocked = new Set();  // 메뉴에서 눌러, 뗄 때까지 전투에 쓰지 않는 키
 const MOVES = ['left', 'right', 'down'];
 let paused = false;
+// 각성, 클리어, 계약 카드, 사망 직후 0.6초 동안은 새로 누른 키를 받지 않는다.
+const inputLock = window.ENGINE.createLock();
+function guardInput() {
+  const m = G.wx?.hunt ? G.wx : null;
+  const moment = G.state === 'dead' ? 'dead' : G.state === 'win' ? 'win' : G.state === 'reward' ? (G.practiceContract ? 'contract' : 'reward')
+    : G.state === 'inbox' ? 'inbox'+G.mail.opened : G.state === 'shop' ? 'shop' : m?.scene ? 'awaken' : m?.ending ? 'clear' : '';
+  inputLock.watch(moment, !!moment);
+}
+Object.defineProperty(G, 'inputLocked', { get: () => inputLock.active });
 // ---------- 마우스·터치(화면 안 좌표 640×360) ----------
 const mouse = { x: 320, y: 180, down: false, wheel: 0 };
 function mouseAt(e) {
@@ -265,12 +322,14 @@ function readInput() {
 function press(code) {
   const action = KEYMAP[code];
   if (!action) return;
+  if (inputLock.active) { blocked.add(code); return; }
   if (G.state === 'play' && !paused) tapped.add(action);
   else if (!MOVES.includes(action)) blocked.add(code);
 }
 function wake() {
   if (!audio) { const C = window.AudioContext || window.webkitAudioContext; if (C) audio = new C(); }
   if (audio && audio.state === 'suspended') audio.resume();
+  sfx.unlock();
 }
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.altKey) return;
@@ -279,9 +338,9 @@ window.addEventListener('keydown', (e) => {
     if(e.code==='Enter'&&!e.repeat)window.DAY200.finish();
     e.preventDefault();return;
   }
-  // 초점이 간 버튼은 브라우저의 클릭에 맡깁니다(두 번 처리 방지).
-  if (e.target.closest && e.target.closest('#ui button') && (e.code === 'Enter' || e.code === 'Space')) return;
-  if (KEYMAP[e.code] || e.code === 'Space') e.preventDefault();
+  // Tab은 넘기기로 쓴다. 테스트창의 고르는 칸에서는 원래대로 둔다.
+  const typing = e.target.closest?.('input, select, textarea, #tr');
+  if (KEYMAP[e.code] || e.code === 'Space' || e.code === 'Tab' && !typing) e.preventDefault();
   if (G.wx && G.wx.hunt && !G.wx.story && e.code === 'KeyR' && !e.ctrlKey) {
     held.clear(); tapped.clear(); blocked.clear();
     mouse.down = false; mouse.wheel = 0;
@@ -291,19 +350,30 @@ window.addEventListener('keydown', (e) => {
   held.add(e.code);
   press(e.code);
   if (e.code === 'KeyM') { muted = !muted; try { localStorage.setItem('rag-remix-muted', muted ? '1' : '0'); } catch (err) { /* 무시 */ } }
+  if (window.DAY200?.active) return;   // 축하방 뒤에 있는 메뉴는 키를 받지 않는다
+  const browser = /^F\d+$/.test(e.code) || e.ctrlKey && !e.code.startsWith('Control') && G.state !== 'play';   // 새로고침, 전체 화면
+  if (!browser && !typing && window.SHOW_UI?.key(e.code)) { e.preventDefault(); return; }   // 메뉴가 쓴 키는 싸움에 넘기지 않는다
   if (G.wx && G.wx.hunt && !G.wx.story && G.state !== 'play' && !G.practiceContract) return; // 정산서 아래의 보상·대사·망치 선택 입력 차단
   const stoppable = G.state === 'play' || G.state === 'scene' || G.state === 'talk';
   // 게이머 보스전에서 Esc는 보스의 설정창(게임 일시정지는 P), F5·F9는 저장·불러오기입니다.
   const inGamer = G.gx && G.state === 'play' && !paused;
   if (inGamer && (e.code === 'Escape' || e.code === 'F5' || e.code === 'F9')) { e.preventDefault(); tapped.add({ Escape: 'menu', F5: 'save', F9: 'load' }[e.code]); }
   else if ((e.code === 'Escape' || e.code === 'KeyP') && stoppable) paused = !paused;
-  if (e.code === 'Tab' && (G.state === 'scene' || G.state === 'talk' || G.state==='reward')) e.preventDefault();
   menuKey(e.code);
 });
 window.addEventListener('keyup', (e) => { held.delete(e.code); blocked.delete(e.code); });
 // 창을 벗어나도 멈추지 않습니다(멈춤은 Esc·P). 눌린 채로 남는 키만 풉니다.
 window.addEventListener('blur', () => { held.clear(); tapped.clear(); blocked.clear(); });
 window.addEventListener('pointerdown', wake);
+// 탭이 가려지면 시간과 소리를 함께 멈추고, 돌아오면 그 순간부터 다시 센다.
+let tabHidden = document.hidden;
+document.addEventListener('visibilitychange', () => {
+  tabHidden = document.hidden;
+  held.clear(); tapped.clear(); blocked.clear(); mouse.down = false;
+  if (tabHidden) { if (audio && audio.state === 'running') audio.suspend(); return; }
+  last = performance.now(); acc = 0;
+  if (audio && audio.state === 'suspended') audio.resume();
+});
 
 for (const b of document.querySelectorAll('#touch button')) {
   const code = b.dataset.code;
@@ -314,180 +384,46 @@ for (const b of document.querySelectorAll('#touch button')) {
   b.addEventListener('pointerleave', up);
 }
 
-// ---------- 메뉴(HTML) ----------
-let shownKey = '';
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function best() {
-  const blank = { viewers: 0, wins: 0 };
+// ---------- 메뉴와 싸움 중 화면에 넘기는 것 ----------
+// 메뉴는 show/ui.js, 싸움 중 화면은 show/hud.js가 그린다. 둘은 여기 적힌 것만 빌려 쓴다.
+// 마지막으로 연 알림함. 새로고침해도 거기서부터 이어서 할 수 있다.
+const SAVE='rag-remix-chapter';
+function savedChapter() {
   try {
-    const b = JSON.parse(localStorage.getItem('rag-remix-best') || 'null');
-    // 저장값이 깨졌거나 객체가 아니면 처음 상태로 돌아갑니다.
-    if (!b || typeof b !== 'object' || Array.isArray(b)) return blank;
-    if (!Array.isArray(b.bosses)) delete b.bosses;
-    return b;
-  } catch (e) { return blank; }
+    const s=JSON.parse(localStorage.getItem(SAVE)||'null');
+    const whole=s && s.kept && Array.isArray(s.kept.hammers) && s.kept.hammers.every(id=>HAMMERS[id]) && CHAPTERS[s.chapter];
+    return whole && !s.run?.over && (s.chapter>0 || s.boss || s.run)?s:null;
+  } catch(e) { return null; }
 }
-// 쓰러뜨려 본 보스를 도감에 적어 둡니다.
-function noteBoss(kind) {
-  if (!kind || !BOSSES[kind]) return;
-  const b = best();
-  b.bosses = b.bosses || [];
-  if (!b.bosses.includes(kind)) b.bosses.push(kind);
-  try { localStorage.setItem('rag-remix-best', JSON.stringify(b)); } catch (e) { /* 저장 실패는 무시 */ }
+function keepChapter() {
+  if(document.getElementById('tr')) return;   // 테스트창의 기록은 본편의 이어하기를 건드리지 않는다
+  try {
+    if(G.checkpoint) localStorage.setItem(SAVE,JSON.stringify(G.checkpoint)); else localStorage.removeItem(SAVE);
+  } catch(e) { /* 저장 실패는 무시 */ }
 }
-function bossBook(b) {
-  const all = Object.keys(BOSSES), got = (b.bosses || []).filter((k) => all.includes(k));
-  if (!got.length) return '';
-  return '<p class="dim">추랑이 도감 ' + got.length + '/' + all.length + ' · ' + got.map((k) => esc(BOSSES[k].name)).join(', ') + '</p>';
-}
-function record(win) {
-  const b = best();
-  b.viewers = Math.max(b.viewers, G.peakViewers);
-  b.hits = Math.max(b.hits || 0, G.bestHits);
-  if (win) b.wins++;
-  try { localStorage.setItem('rag-remix-best', JSON.stringify(b)); } catch (e) { /* 저장 실패는 무시 */ }
-}
-const clock = (t) => { const s = Math.floor((t === undefined ? G.time : t) / 60); return Math.floor(s / 60) + '분 ' + (s % 60) + '초'; };
-
-let lineAt = 0;
+G.host={
+  root:ui,
+  // 소리 파일을 아직 읽는 중이면 조금 뒤에 다시 낸다(첫 입력 때)
+  sfx(name,gain=1,tries=6) {
+    if(!sfx.play('show_'+name,gain) && audio && tries>0) setTimeout(()=>G.host.sfx(name,gain,tries-1),70);
+  },
+  saved:savedChapter,
+  paused:()=>paused,
+  pause(on) { paused=!!on; tapped.clear(); },
+  locked:()=>inputLock.active,
+  reduced:()=>impact.reduced(),
+  hard:toggleHard
+};
+// 메뉴가 쓰지 않은 키 가운데 싸움과 옛 장면에서 쓰는 것
 function menuKey(code) {
-  const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code];
-  const go = code === 'Enter' || code === 'KeyZ' || code === 'KeyJ' || code === 'Space';
-  if (paused) return;
-  if(G.state==='play' && (n===0 || n===1)) {
-    tapped.add(n===0?'mainSlot':'steelSlot'); return;
-  }
-  if (code === 'KeyH') toggleHard();
-  if (G.state === 'title' && go) G.openPick();
-  else if (G.state === 'pick' && n !== undefined) G.start(G.offer[n]);
-  else if (G.state === 'scene' && code === 'Tab') G.skipScene();
-  else if (G.state === 'talk' && go) { if (performance.now() - lineAt > 350) G.advanceTalk(false); }
-  else if (G.state === 'talk' && code === 'Tab') G.advanceTalk(true);
-  else if (G.state === 'reward' && code==='Tab') G.skipChoice();
-  else if (G.state === 'reward' && n !== undefined) G.chooseReward(n);
-  else if (G.state === 'vote' && n !== undefined) G.chooseVote(n);
-  else if (G.state === 'win' && code === 'KeyE') G.goEndless();
-  else if ((G.state === 'dead' || G.state === 'win') && (code === 'KeyR' || code === 'Enter')) G.openPick();
+  if(paused || inputLock.active) return;
+  const slot={Digit1:'mainSlot',Numpad1:'mainSlot',Digit2:'maulSlot',Numpad2:'maulSlot'}[code];
+  if(G.state==='play' && slot) tapped.add(slot);
+  else if(G.state==='scene' && code==='Tab') G.skipScene();
 }
-
-function card(i, kind, name, desc, note, color) {
-  return '<button class="card" data-pick="' + i + '" style="--c:' + color + '"><small>' + (i + 1) + ' · ' + esc(kind) + '</small><b>' + esc(name) + '</b><span>' + esc(desc) + '</span>' + (note ? '<em>' + esc(note) + '</em>' : '') + '</button>';
-}
-function renderUI() {
-  const key = [G.state, G.chapter, G.room, G.talk && G.talk.at, G.talk && G.talk.lines[0][1], paused,G.rewards?.[0]?.type,G.practiceContract?G.rewards.map(r=>r.id).join(','):''].join('|');
-  if (key === shownKey) return;
-  shownKey = key;
-  lineAt = performance.now();
-  let html = '';
-  if (G.wx && G.wx.hunt) {
-    if (!G.wx.story && G.wx.ending && G.state !== 'play') { ui.innerHTML = ''; return; }
-    if (paused) {
-      const p = G.player, h = HAMMERS[p.hammers[p.active]];
-      ui.innerHTML = '<section class="huntPause" style="position:absolute;inset:10% 13% auto;padding:3.5%;box-sizing:border-box;background:#15222df5;color:#b4c2c6;border-top:1px solid #dec698;text-align:left;font:1.9cqw/2.15 Malgun Gothic,sans-serif">' +
-        '<div style="font-size:2.7cqw;color:#fff3d6;border-bottom:1px solid #41505b;margin-bottom:1cqw">일시정지</div>' +
-        '← → 이동　 Space 점프　 Ctrl 대시　 ↓ 숙이기<br>' +
-        'Z 별 모으기　 ↓+Z 강타　 빈틈에 Z 유지 후 놓기<br>' +
-        '1 처음 해머　 2 대검　 V 순환<br>' +
-        (p.curse>=0?window.DATA.CURSES[p.curse].join(' · ')+'<br>':'') +
-        'X ' + esc(h.skill.name) + '　 C ' + esc(h.skill2.name) + '<br>' +
-        '<div style="border-top:1px solid #41505b;margin-top:1.4cqw;padding-top:1cqw">' + (G.wx.story ? '별 다섯 개로 홈런 · M 소리<br>진화　 '+((p.evolutions||[]).map(i=>window.DATA.EVOLUTIONS[i][0]).join(' · ')||'아직 없음')+'<br>유물　 ' + (p.relics.map((id) => esc(RELICS[id].name)).join(', ') || '아직 없음') : 'R　다시 도전') +
-        '<button style="all:unset;float:right;cursor:pointer;color:#dec698;pointer-events:auto" data-act="resume">Esc　계속</button></div></section>';
-      return;
-    }
-    if (G.state === 'dead' && !G.wx.story) {
-      ui.innerHTML = '<button data-act="hunt-retry" style="all:unset;position:absolute;right:21.4%;top:68%;cursor:pointer;pointer-events:auto;' +
-        'font:bold 1.9cqw Malgun Gothic,sans-serif;color:#dec698">다시 도전</button>';
-      return;
-    }
-  }
-  if (paused) {
-    const items = G.player.relics.map((id) => '<li><b>' + esc(RELICS[id].name) + '</b> ' + esc(RELICS[id].desc) + '</li>').join('') || '<li>아직 없음</li>';
-    const moves = [['← → / Space','이동 · 두 번 점프 · ↓+Space 내려가기'],['Z','연타 · 되치기 · 길게 모았다 놓기 3단계'],['X / C / V','스킬 · 보조 스킬 · 무기 순환'],['1 / 2','처음 해머 · 대검'],['Esc / M','일시정지 · 소리'],['1~3 / Tab','보상 선택 · 건너뛰기'],['Ctrl 대시 중 Z','돌진 일격'],['공중 ↓+Z','내리꽂기 · 밟아 튀기'],['맞기 직전 Ctrl','저스트 회피'],['하이라이트 중 X·C','필살기']]
-      .map((m) => '<li><b>' + m[0] + '</b> ' + m[1] + '</li>').join('');
-    const upgrades=(G.player.evolutions||[]).map(i=>'<li><b>'+window.DATA.EVOLUTIONS[i][0]+'</b> '+window.DATA.EVOLUTIONS[i][1]+'</li>').join('');
-    html='<section class="screen pause"><h3>일시정지</h3><div class="inventory"><div><p>조작</p><ul>'+moves+'</ul></div><div><p>진화 · 유물</p><ul>'+upgrades+items+'</ul></div></div><button class="main" data-act="resume">계속 (Esc)</button></section>';
-  } else if (G.state === 'title') {
-    const b = best();
-    html = '<section class="screen title"><h1>라그라이크</h1><h2>부재중 알림 47건</h2>' +
-      '<p>하루만 쉰다던 방송, 석 달째. 날아오는 알림을 <strong>망치로 되받아치며</strong> 방송실까지.</p>' +
-      '<button class="main" data-act="go">시작 (Enter)</button>' +
-      '<p><button data-act="hard">고인물 모드: ' + (G.hard ? '켜짐 🔥' : '꺼짐') + ' (H)</button></p>' +
-      '<p class="dim">' + (G.hard ? '두 번째 무리에 사수가 끼어든다. 정예도 더 자주 온다.' : '익숙해지면 켜 보세요') + '</p>' +
-      (b.viewers ? '<p class="dim">최고 시청자 ' + b.viewers + '명 · 방송 켜기 ' + b.wins + '회' + (b.hits ? ' · 최고 ' + b.hits + ' HIT' : '') + '</p>' : '') + bossBook(b) + '</section>';
-  } else if (G.state === 'pick') {
-    html = '<section class="screen"><h3>어떤 망치를 들고 갈까</h3><div class="cards">' +
-      G.offer.map((id, i) => { const h = HAMMERS[id]; return card(i, '해머', h.name, h.tag, '스킬: ' + h.skill.name + ' — ' + h.skill.desc, h.color); }).join('') + '</div></section>';
-  } else if (G.state === 'reward') {
-    const evolution=G.rewards[0]?.type==='evolution', curse=G.rewards[0]?.type==='curse';
-    html='<section class="screen rewards"><h3>'+(curse?'저주 계약 · 사인은 신중히':evolution?'망치 진화':G.isBossRoom()?'보스 격파':G.roomTitle+' · 완료')+'</h3><div class="cards">'+
-      G.rewards.map((r,i)=>{
-        const t=G.rewardText(r);
-        const button=card(i,t.kind,t.name,t.desc,t.note,t.color);
-        if(curse) {
-          const id=r.id+8;
-          return '<button class="card curse" data-pick="'+i+'"><i class="evoIcon" style="background-position:'+((id%4)*100/3)+'% '+(Math.floor(id/4)*100/3)+'%"></i><b>'+(i+1)+' · '+esc(t.name)+'</b><span>− '+esc(t.desc)+'</span><em>＋ '+esc(t.note)+'</em></button>';
-        }
-        if(!evolution) return button;
-        const icon='<i class="evoIcon" style="background-position:'+((r.id%4)*100/3)+'% '+(Math.floor(r.id/4)*100/3)+'%"></i>';
-        return button.replace('class="card"','class="card evolution"').replace('<small>',icon+'<small>');
-      }).join('')+'</div><button data-pick="-1">'+(curse?'거절':'건너뛰기')+'</button></section>';
-  } else if (G.state === 'vote') {
-    html = '<section class="screen"><h3>관객 투표 — 채팅이 갈렸다!</h3><div class="cards">' +
-      G.voteOpts.map((o, i) => card(i, '투표 ' + o.pct + '%', o.name, o.desc, '', o.color)).join('') + '</div></section>';
-  } else if (G.state === 'scene') {
-    html = '<div class="skiphint" style="position:absolute;right:14px;bottom:10px;color:#fff;font:12px sans-serif;opacity:.8">Tab 건너뛰기 · Esc 일시정지</div>';
-  } else if (G.state === 'talk') {
-    const [who, line] = G.talk.lines[G.talk.at];
-    const face = who === '라그' ? 'rag-portrait-pixel' : who === '추랑이' ? 'churang-portrait-pixel' : who === '큰손' ? 'foes/sponsor-normal' : null;
-    html = '<section class="talk">' + (face ? '<img alt="" src="assets/' + face + '.png">' : '') +
-      '<div><b>' + esc(who) + '</b><p>' + esc(line) + '</p><button data-act="next">다음 (Enter)</button> <button data-act="skip">건너뛰기 (Tab)</button></div></section>';
-  } else if (G.state === 'dead' || G.state === 'win') {
-    const win = G.state === 'win';
-    record(win);
-    const items = G.player.relics.map((id) => RELICS[id].name).join(', ') || '없음';
-    const used = G.player.hammers.map((id) => HAMMERS[id].name).join(', ');
-    // 오늘 방송의 칭호와 추랑이의 마지막 한마디.
-    const title = G.bestHits >= 50 ? '망치의 신' : G.bestHits >= 30 ? '와일즈 해머 장인' : G.reflects >= 60 ? '답장 장인' : G.kills >= 60 ? '추랑이 사냥꾼' : '해머 입문자';
-    const last = win ? '추랑이: …망치도 나쁘지 않네. 아주 조금.' : G.bestHits >= 20 ? '추랑이: 콤보는 인정. 근데 망치는 여전히 쓰레기야.' : '추랑이: 거봐, 대검 들었으면 깼잖아.';
-    html = '<section class="screen"><h1>' + (win ? 'ON AIR' : '방송 실패') + '</h1><p>' + (win ? '석 달 만에 방송이 켜졌다.' : '오늘도 휴방이 되었다…') + '</p>' +
-      '<p><b>오늘의 칭호: ' + esc(title) + '</b>' + (G.hard ? ' · 고인물 모드' : '') + '</p>' +
-      '<table><tr><th>도달</th><td>' + esc(CHAPTERS[G.chapter].name) + ' ' + (G.isBossRoom() ? '보스' : (G.room + 1) + '번 방') + '</td></tr>' +
-      '<tr><th>최대 연타</th><td>' + G.bestHits + ' HIT</td></tr><tr><th>필살기</th><td>' + (G.supers || 0) + '번</td></tr><tr><th>저스트 회피</th><td>' + (G.justs || 0) + '번</td></tr><tr><th>처치</th><td>' + G.kills + '</td></tr>' +
-      '<tr><th>쓴 해머</th><td>' + esc(used) + '</td></tr>' +
-      '<tr><th>최고 시청자</th><td>' + G.peakViewers + '명</td></tr><tr><th>되친 알림</th><td>' + G.reflects + '건</td></tr>' +
-      '<tr><th>시간</th><td>' + clock() + '</td></tr><tr><th>아이템</th><td>' + esc(items) + '</td></tr></table>' +
-      ((G.clips && G.clips.length) ? '<p><b>오늘의 하이라이트 클립</b></p><ul>' + G.clips.map((c) => '<li>' + clock(c.at) + ' ' + esc(c.text) + '</li>').join('') + '</ul>' : '') +
-      '<p><small>' + esc(last) + '</small></p>' +
-      (win ? '<button data-act="endless">방송 연장 — 적이 더 강해짐 (E)</button> ' : '') +
-      '<button class="main" data-act="go">다시 도전 (R)</button></section>';
-  }
-  ui.innerHTML = html;
-}
-ui.addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  b.blur();
-  if (G.wx && G.wx.hunt && b.dataset.act === 'hunt-retry') {
-    held.clear(); tapped.clear(); blocked.clear();
-    mouse.down = false; mouse.wheel = 0;
-    document.getElementById('tr-act').value = '0';
-    document.getElementById('tr-start').click();
-    return;
-  }
-  if (b.dataset.pick !== undefined) {
-    const i = Number(b.dataset.pick);
-    if (G.state === 'pick') G.start(G.offer[i]); else G.chooseReward(i);
-  } else if (b.dataset.act === 'go') G.openPick();
-  else if (b.dataset.act === 'endless') G.goEndless();
-  else if (b.dataset.act === 'hard') toggleHard();
-  else if (b.dataset.act === 'next') G.advanceTalk(false);
-  else if (b.dataset.act === 'skip') G.advanceTalk(true);
-  else if (b.dataset.act === 'resume') paused = false;
-});
 
 // ---------- 그리기 ----------
 let camX = 0, shake = 0;
-let slowmo = 0, slowMax = 1, focus = { x: 0, y: 0 }; // 마무리 느린 장면
 
 // ---------- 방송 채팅창 ----------
 // 시청자(하늘색)와 추랑이(분홍)가 게임 속 일에 반응합니다. 너무 시끄럽지 않게 간격을 둡니다.
@@ -520,7 +456,7 @@ function streamChat(e) {
     case 'mission': say1('viewer', SC.mission, 1); break;
     case 'donate': say1('viewer', SC.donate, 1); break;
     case 'vote': say1('viewer', SC.vote, 1); break;
-    case 'bossdown': noteBoss(e.kind); say1('viewer', SC.bossdown, 1); say1('churang', SC.bossTaunt, 1); break;
+    case 'bossdown': say1('viewer', SC.bossdown, 1); say1('churang', SC.bossTaunt, 1); break;
   }
 }
 function drawChat() {
@@ -564,26 +500,9 @@ function drawStage() {
     ctx.fillStyle = '#e0c084'; ctx.fillRect(x, y, w, 3);
     ctx.fillStyle = 'rgba(20,16,36,0.35)'; ctx.fillRect(x + 4, y + 10, w - 8, 4);
   }
-  // 점프 패드: 민트색 스프링 받침과 위로 흐르는 화살표. 방금 밟았으면 눌렸다 튀어나옵니다.
-  const p = G.player;
-  for (const x of G.layout.pads || []) {
-    const pressed = p.padT > 30 && Math.abs(p.x - x) < 60 ? 4 : 0;
-    ctx.fillStyle = '#2f5a55'; ctx.fillRect(x - 15, GROUND - 6 + pressed, 30, 6 - pressed);
-    ctx.fillStyle = '#aef7e6'; ctx.fillRect(x - 14, GROUND - 9 + pressed, 28, 3);
-    ctx.fillStyle = '#5fd3bc';
-    for (let i = -2; i <= 2; i++) ctx.fillRect(x + i * 6 - 1, GROUND - 6 + pressed, 2, 6 - pressed);
-    for (let k = 0; k < 3; k++) {
-      const t = ((G.frame + k * 20) % 60) / 60, yy = GROUND - 16 - t * 40;
-      ctx.globalAlpha = 0.6 * (1 - t);
-      ctx.fillStyle = '#aef7e6';
-      ctx.beginPath(); ctx.moveTo(x - 6, yy + 5); ctx.lineTo(x, yy); ctx.lineTo(x + 6, yy + 5); ctx.lineTo(x + 6, yy + 7); ctx.lineTo(x, yy + 2); ctx.lineTo(x - 6, yy + 7); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
 }
 
 // 전용 스킨이 없는 해머는 기본 스킨의 색을 돌려 구별합니다.
-const HUE = { ember: -25, frost: 160, wilds: 60, gong: 40 };
 let ghosts = [];
 let visualTick=0, previous=new Map(), camera=0, oldCamera=0, sceneToken=null;
 const traces=new WeakMap();
@@ -591,15 +510,15 @@ function hammerArt(x,y,row,age,size,dir=1) {
   const sheet=img('remake/hammer');
   if(!ready(sheet)) return;
   const col=age<2?0:age<5?1:age<7?2:age<10?3:4;
-  ctx.save(); ctx.translate(x,y); ctx.scale(dir*size/104,size/104);
-  ctx.drawImage(sheet,col*104,row*104,104,104,-52,row===5?-99:-52,104,104);
+  ctx.save(); ctx.translate(x,y); ctx.scale(dir,1);
+  ctx.drawImage(sheet,col*104,row*104,104,104,-size/2,row===5?-99*size/104:-size/2,size,size);
   ctx.restore();
 }
 function slotIcon(i,x,y,size) {
   const sheet=img('remake/icons');
   if(ready(sheet)) ctx.drawImage(sheet,i%4*36,Math.floor(i/4)*36,36,36,x,y,size,size);
 }
-img('remake/hammer'); img('remake/icons');
+img('remake/hammer'); img('remake/icons'); img('master/bow-fx'); img('master/lettering');
 function cameraGoal() {
   if(!G.player || !G.layout) return 0;
   const star=G.scene?.step==='climb' && G.foes.find(f=>f.boss);
@@ -608,15 +527,20 @@ function cameraGoal() {
 }
 function capture() {
   previous.clear();
-  for(const o of [G.player,G.player?.attack,G.wx,G.wx?.bat,G.wx?.mount,...(G.wx?.props||[]),...G.foes,...G.shots,...G.waves,...(G.wx?.loose||[])]) {
+  for(const o of [G.player,G.player?.attack,G.wx,G.wx?.ally,G.wx?.bat,G.wx?.mount,...(G.wx?.props||[]),...G.foes,...G.shots,...G.waves,...(G.wx?.loose||[]),...(G.gadgets||[]),...(G.now?.food||[]),...(G.now?.balls||[]),...(G.now?.sings||[]),...(G.now?.coins||[]),G.job?.box]) {
     if(!o) continue;
     const pose={};
-    for(const key of ['x','y','rot','angle','vx','vy']) if(Number.isFinite(o[key])) pose[key]=o[key];
+    for(const key of ['x','y','rot','angle','vx','vy','cx','cy','roll']) if(Number.isFinite(o[key])) pose[key]=o[key];
     if(o===G.player?.attack || o===G.wx?.bat) pose.t=o.t;
+    if(o.motion && typeof o.motion==='object' && o!==G.wx) pose.weight=o.motion;
     if(o===G.wx && o.hunt) {
       pose.age=o.age; pose.left=o.left; pose.ending=o.ending;
     }
     previous.set(o,pose);
+  }
+  const m=G.wx;
+  if(m?.hunt && m.field) {
+    previous.set('hunt',{field:m.field,motion:m.motion,zone:m.zones[0]});
   }
   oldCamera=camera;
 }
@@ -630,17 +554,30 @@ function advanceVisuals() {
   for(const f of G.foes) {
     f._a=f._st===f.state?(f._a||0)+1:0; f._st=f.state;
     const history=(traces.get(f)||[]).filter(s=>visualTick-s.at<8);
-    const speed=Math.hypot(f.vx||0,f.vy||0);
+    const before=previous.get(f);
+    const hunt=G.wx?.hunt && f.kind==='wilds'?G.wx:null;
+    const speed=before?Math.hypot(f.x-before.x,f.y-before.y):Math.hypot(f.vx||0,f.vy||0);
+    if(hunt?.scene) history.length=0;
+    if(hunt && !hunt.scene && !impact.reduced() && !hunt.ending && !hunt.cancelled) {
+      const swing=hunt.stage==='attack' && (hunt.motion?.speed>0 || hunt.sprite?.smear);
+      if((speed>5 || swing) && speed<90) {
+        history.push({at:visualTick,x:f.x,y:f.y,dir:f.dir,onGround:f.onGround,
+          strength:Math.min(1,speed/16+(swing ? .6:0)),
+          hunt:{sprite:hunt.sprite,phase:hunt.phase,motion:hunt.motion,stage:hunt.stage,move:hunt.move,weapon:hunt.weapon,pose:hunt.pose,
+            t:hunt.t,age:hunt.age,span:hunt.span,left:hunt.left,active:hunt.active,field:hunt.field,trace:true}});
+      }
+    }
     if(!impact.reduced() && !f.boss && (f.flight || f.state==='act' || f.stun>0) && speed>2 && visualTick%(speed>8?1:2)===0) {
-      history.push({strength:Math.min(1,speed/9),x:f.x,y:f.y,dir:f.dir,at:visualTick,pose:f.state==='down'?'down':f.flight && HAS_HURT.includes(f.art)?'hurt':'tell'});
+      history.push({strength:Math.min(1,speed/9),motion:f.motion,x:f.x,y:f.y,dir:f.dir,at:visualTick,pose:f.state==='down'?'down':f.flight && HAS_HURT.includes(f.art)?'hurt':'tell'});
     }
     traces.set(f,history.slice(-3));
   }
   ghosts=ghosts.filter(g=>visualTick-g.at<8);
   const p=G.player,a=G.wx?.bat||p?.attack;
-  const speed=p?Math.hypot(p.vx||0,p.vy||0):0;
-  if(!impact.reduced() && p && G.state==='play' && visualTick%(speed>7?1:2)===0 &&
-      (p.dash || p.plunge || (p.hurtPose && Math.abs(p.vx)>1) || (a && a.t>=a.def.wind && a.t<a.def.wind+a.def.active))) {
+  const prev=previous.get(p);
+  const speed=p && prev?Math.hypot(p.x-prev.x,p.y-prev.y):0;
+  if(!impact.reduced() && p && G.state==='play' && visualTick%(speed>7 || a?1:2)===0 &&
+      (p.dash || p.plunge || (p.hurtPose && Math.abs(p.vx)>1) || (a && !a.landed && a.t>=a.def.lift && a.t<a.def.wind+a.def.active))) {
     const step=G.wx?.bat?(a.heavy?HAMMERS[p.hammers[p.active]].combo.length-1:0):a?.step;
     ghosts.push({strength:Math.min(1,.46+speed/14),at:visualTick,pose:{...p,hammers:p.hammers.slice(),facing:a?.dir||p.facing,
       invuln:0,attack:a?{...a,step}:null,trace:true}});
@@ -652,12 +589,27 @@ function paintWorld(alpha) {
   camX=oldCamera+(camera-oldCamera)*alpha;
   const restore=[];
   try {
-    if(alpha<1) for(const [o,before] of previous) {
+    function blend(o,before) {
+      if(!o || !before) return;
       for(const key in before) {
+        if(key==='weight' || key==='fixed') continue;
         const value=o[key],delta=value-before[key];
         if(!Number.isFinite(delta) || !delta || Math.abs(delta)>90) continue;
         if((key==='age'||key==='left'||key==='ending') && Math.abs(delta)>1) continue;
         restore.push([o,key,value]); o[key]=before[key]+delta*alpha;
+      }
+    }
+    if(alpha<1) {
+      const m=G.wx, last=previous.get('hunt');
+      const fixed=m?.field?.planted && !m.field.homer;
+      for(const [o,before] of previous) {
+        if(o==='hunt' || o.motion?.fixed || (o===G.player.attack && G.player.motion?.fixed) || (fixed && o.kind==='wilds')) continue;
+        blend(o,before);
+        if(o.motion && before.weight && o.motion!==before.weight) blend(o.motion,before.weight);
+      }
+      if(last && last.field===m?.field) {
+        if(!fixed) blend(m.motion,last.motion);
+        if(!fixed || m.field.echo || m.field.style==='high') blend(m.zones[0],last.zone);
       }
     }
     if(G.wx) drawHunt(); else draw();
@@ -667,201 +619,85 @@ function paintWorld(alpha) {
 }
 let hitsSeen = 0, hitPop = 0; // 연타 수 튀어 오름
 
-img('remake/steel'); img('remake/greatsword'); img('foes/mw-sword');
-function steelArt(row,t,x,y,w,h=w,dir=1) {
-  const sheet=img('remake/steel');
+function maulArt(row,t,x,y,w,h=w,dir=1) {
+  const sheet=img('master/hammer/fx');
   if(!ready(sheet)) return;
-  const col=t<2?0:t<5?1:t<7?2:t<10?3:4;
-  ctx.save(); ctx.translate(x,y); ctx.scale(dir*w/104,h/104);
-  ctx.drawImage(sheet,col*104,row*104,104,104,-52,row===2||row===5?-99:row===4?-95:-52,104,104);
+  const col=t<2?0:t<7?1:2;
+  ctx.save(); ctx.translate(x,y); ctx.scale(dir,1);
+  ctx.drawImage(sheet,col*256,row*256,256,256,-w/2,row===2?-h*.93:-h/2,w,h);
   ctx.restore();
 }
-function steelSlot(p,x,y) {
+function maulSlot(p,x,y) {
   ctx.save();
-  ctx.globalAlpha=p.steel?1:.62;
+  ctx.globalAlpha=p.maul?1:.62;
   slotIcon(15,x,y,32);
-  if(p.ownsSteel && !(G.wx?.ending && !G.wx.freeAt)) {
-    const blade=img('foes/mw-sword');
-    if(ready(blade)) {
-      ctx.save(); ctx.translate(x+16,y+16); ctx.rotate(-.78);
-      ctx.drawImage(blade,-16,-3,32,6); ctx.restore();
+  if(p.ownsMaul && !(G.wx?.ending && !G.wx.freeAt)) {
+    const icon=img('master/hammer/maul');
+    if(ready(icon)) {
+      ctx.drawImage(icon,x+1,y+2,30,28);
     }
-    text('와일즈 대검',x+35,y+20,10,p.steel?'#92f8ff':'#cac3da');
+    text('뇌각추',x+35,y+20,10,p.maul?'#aedacf':'#cac3da');
     if(p.boostUntil>G.frame) huntCell('glint',G.frame%10,x+25,y+6,1,.32,56,48);
   }
   ctx.restore();
 }
-function drawSteel(p,clock) {
-  const a=(p===G.player && G.wx?.bat)||p.attack, d=a?.def;
-  const dir=a?.dir||p.facing, stage=p.charge>=72?3:p.charge>=42?2:p.charge>=18?1:0;
-  const age=a?a.t-d.wind:0;
-  let frame=0;
-  if(G.state==='dead') frame=27;
-  else if(p.dash) frame=11;
-  else if(p.hurtPose) frame=23;
-  else if(a) {
-    const base=({slam:18,rise:20,thrust:15})[d.motion]||12;
-    frame=base+(age<0?0:base===18||age<d.active?1:2);
-  } else if(p.plunge) frame=19;
-  else if(stage || G.wx?.parry) frame=6;
-  else if(!p.onGround) frame=p.vy<-4?7:p.vy<0?8:9;
-  else if(Math.abs(p.vx)>.6) frame=1+Math.floor(clock/5)%5;
-  const speed=Math.min(.19,Math.abs(p.vx)*.012+(a && age>=0?.1*Math.exp(-age*.25):0));
-  if(!p.trace) {
-    ctx.save(); ctx.globalAlpha=.37;
-    steelArt(2,clock%15,p.x,p.y,72,65,dir);
-    ctx.globalAlpha=.92;
-    for(let i=0;i<stage;i++) steelArt(2,(p.charge+5*i)%15,p.x,p.y,82+i*27,85+i*16,dir);
-    ctx.restore();
-  }
-  ctx.save(); ctx.translate(p.x,p.y);
-  ctx.scale(dir*(1+speed),(G.wx?.duck?20/38:1)/(1+speed));
-  if(p.invuln && !p.dash && Math.floor(clock/4)%2===0) ctx.globalAlpha*=.62;
-  ctx.drawImage(img('remake/greatsword'),frame%5*100,Math.floor(frame/5)*88,100,88,-47,-77,100,88);
-  ctx.restore();
-  if(!p.trace && a && age>=-2 && age<13) {
-    ctx.save(); ctx.translate(p.x+dir*d.reach*.46,p.y-24);
-    ctx.rotate(dir*(d.motion==='rise'?-.84:d.motion==='slam'?.98:0));
-    steelArt(0,age+2,0,0,d.reach*1.56,d.motion==='thrust'?64:122,dir);
-    ctx.restore();
-  }
-}
-function drawRag(p = G.player, clock = G.frame) {
-  if(p.steel && !p.hidden && !p.cast && ready(img('remake/greatsword'))) {
-    drawSteel(p,clock); return;
-  }
-  if(!p.trace && !p.attack && !p.cast && p.charge>=18 && !G.wx?.bat) {
-    const combo=HAMMERS[p.hammers[p.active]].combo;
-    p={...p,attack:{t:0,step:combo.length-1,def:combo[combo.length-1]}};
-  }
-  if (p.hidden) return;   // 마술사의 상자 안
-  if (G.wx && G.wx.hunt && p === G.player && G.wx.bat) {
-    const a = G.wx.bat, n = HAMMERS[p.hammers[p.active]].combo.length;
-    p = { ...p, facing:a.dir, attack:{...a, step:a.heavy ? n-1 : 0} };
-  }
-  const at = p;
-  const id = p.hammers[p.active];
-  const skin = window.SKINS.pick(id);
-  const sheet = skin ? skin.image : classicRag(id);
-  let frame = 0;
-  if (G.state === 'dead') frame = 26;
-  else if (G.wx && G.wx.hunt && G.wx.parry) frame = 12;
-  else if (p.dash > 0) frame = 11;
-  else if (p.hurtPose > 0) frame = 23;
-  else if (p.attack) {
-    const a = p.attack;
-    const frames=a.def.frames||[0,1,2];
-    frame = a.t < a.def.wind ? frames[0] : a.t < a.def.wind + a.def.active + 3 ? frames[1] : frames[2];
-  } else if (p.cast) frame = id === 'bastion' ? 12 : p.cast.t < HAMMERS[id].skill.wind ? 18 : 19;
-  else if (p.plunge) frame = p.vy < 0 ? 7 : 19;
-  else if (!p.onGround) frame = p.vy < -4 ? 7 : p.vy < 0 ? 8 : 9;
-  else if (Math.abs(p.vx) > 0.6) frame = 1 + Math.floor(clock / 5) % 5;
-  // 해머 전용 동작 시트: 칸 0 대기, 콤보 단계마다 3칸(준비·타격·거두기), 끝에 스킬 3칸.
-  const moves = img('skins/' + id + '-moves');
-  let useMoves = false;
-  if (ready(moves) && G.state !== 'dead' && !p.dash && !p.hurtPose) {
-    const n = HAMMERS[id].combo.length, sk = 1 + n * 3;
-    if (p.attack) {
-      const at = p.attack, d = at.def;
-      frame = 1 + at.step * 3 + (at.t < d.wind ? 0 : at.t < d.wind + d.active + 3 ? 1 : 2); useMoves = true;
-    } else if (p.cast) {
-      const s = HAMMERS[id].skill;
-      frame = sk + (p.cast.t < s.wind ? 0 : p.cast.t < s.wind + 10 ? 1 : 2); useMoves = true;
-    } else if (p.plunge && id === 'reed') { frame = sk + (p.vy < 0 ? 1 : 2); useMoves = true; }
-  }
-  const blink = p.invuln > 0 && p.dash === 0 && Math.floor(G.frame / 4) % 2 === 0 && G.state === 'play';
-  // 해머별 몸짓: 회전, 공중제비, 찌르기, 미끄러지기, 짓눌림을 그림 변형으로 보여 줍니다.
-  const a = p.attack;
-  let rot = 0, sx = 1, sy = 1, flick = false;
-  if (a) {
-    const d = a.def, k = Math.max(0, Math.min(1, (a.t - d.wind) / Math.max(1, d.active)));
-    const on = a.t >= d.wind && a.t < d.wind + d.active;
-    const after = a.t >= d.wind + d.active && a.t < d.wind + d.active + 6;
-    const wave = Math.sin(k * Math.PI), pre = a.t < d.wind ? a.t / Math.max(1, d.wind) : 0;
-    switch (d.motion) {
-      case 'spin': if (on) rot = k * Math.PI * 2; break;
-      case 'spin2': if (on) rot = k * Math.PI * 4; break;
-      case 'flip': if (on) rot = -k * Math.PI * 2; break;
-      case 'thrust': sx = 1 + 0.3 * wave; sy = 1 - 0.12 * wave; break;
-      case 'slide': if (on || after) { sx = 1.22; sy = 0.84; rot = 0.22; } break;
-      case 'rise': rot = -0.4 * wave; sy = 1 + 0.18 * wave; break;
-      case 'hop': sy = 1 + 0.22 * wave; sx = 1 - 0.1 * wave; break;
-      case 'dive': if (on) rot = 0.5 + k * 0.4; break;
-      case 'blink': flick = on && a.t % 2 === 0; break;
-      case 'grab': if (on) { sx = 1.15; rot = 0.25 * k; } break;
-      case 'quake': case 'slam':
-        if (a.t < d.wind) { rot = -0.3 * pre; sy = 1 + 0.08 * pre; } else if (after) { sx = 1.25; sy = 0.78; }
-        break;
-      default: if (a.t < d.wind) rot = -0.15 * pre;
-    }
-  } else if (p.cast) {   // 스킬: 그림 몇 장이 뚝뚝 바뀌지 않게, 움츠렸다가 뻗으며 출렁이는 탄력을 얹습니다.
-    const w = HAMMERS[id].skill.wind || 1, ct = p.cast.t;
-    if (ct < w) { const q = Math.sin(ct / w * Math.PI / 2); sy = 1 - 0.1 * q; sx = 1 + 0.07 * q; }
-    else { const wob = Math.cos((ct - w) * 0.55) * Math.max(0, 1 - (ct - w) / 16); sy = 1 + 0.16 * wob; sx = 1 - 0.1 * wob; }
-  } else if (p.plunge) rot = 0.7;
-  // 전용 동작 그림은 기울기를 이미 담고 있어, 한 바퀴 도는 회전만 얹습니다.
-  if (useMoves && !(a && ['spin', 'spin2', 'flip'].includes(a.def.motion))) rot = 0;
-  const swing=a && a.t>=a.def.wind && a.t<a.def.wind+a.def.active?a.def.reach/a.def.active:0;
-  const stretch=Math.min(.12,(Math.abs(p.vx)+swing)*.009);
-  sx=Math.max(.89,Math.min(1.12,sx+stretch));
-  sy=1/sx;
-  if(!a && Math.abs(p.vy)>Math.abs(p.vx)) { sy=1+Math.min(.12,Math.abs(p.vy)*.01); sx=1/sy; }
-  // 기본 시트는 100x88 칸, 발이 (47,77)에 있습니다. 스킨은 layout.js로 바꿀 수 있습니다.
-  const l = skin ? skin.layout : { cols: 5, rows: 6, width: 100, height: 88, footX: 47, footY: 77 };
-  const blit = (fr, mv) => {
-    if (mv) {
-      const rows = Math.round(moves.naturalHeight / 176) || 1, cw = moves.naturalWidth / 5, ch = moves.naturalHeight / rows;
-      ctx.drawImage(moves, (fr % 5) * cw, Math.floor(fr / 5) * ch, cw, ch, -47, -77, 100, 88);
-      return;
-    }
-    const cell = l.frames && l.frames[fr] !== undefined ? l.frames[fr] : fr;
-    const cw = sheet.naturalWidth / l.cols, ch = sheet.naturalHeight / l.rows;
-    ctx.drawImage(sheet, (cell % l.cols) * cw, Math.floor(cell / l.cols) * ch, cw, ch, -l.footX, -l.footY, l.width, l.height);
-  };
-  // 몸 중심(발에서 22px 위)을 축으로 돌리고 늘립니다.
-  const pose = (x, y, facing, r, ax, ay) => {
-    ctx.translate(x,y); ctx.scale(facing, 1);
-    ctx.translate(0, -22); ctx.rotate(r); ctx.scale(ax, ay); ctx.translate(0, 22);
-  };
-  if (ready(sheet)) {
-    const filt = HUE[id] && !(skin && skin.own) ? 'hue-rotate(' + HUE[id] + 'deg)' : 'none';
-    if (!p.trace && p.justT>0) hammerArt(p.x,p.y-20,2,G.frame%15,72);
-    const body = (x, y, facing, clipY, clipH) => {
-      ctx.save();
-      if (clipY !== undefined) { ctx.beginPath(); ctx.rect(x - 80, clipY, 160, clipH); ctx.clip(); }
-      pose(x, y, facing, rot, sx, sy);
-      if (blink || flick) ctx.globalAlpha *= 0.45;
-      if (G.wx && G.wx.hunt) {
-        if (G.wx.duck && G.state === 'play') {
-          // 발은 바닥에 고정한 채 판정 높이 38 → 20에 맞춰 몸을 숙인다.
-          ctx.transform(1.1, 0, -.16, 20 / 38, 0, 0);
+// 스킨별 보행 칸의 중앙 발바닥을 한 번만 읽는다. 로컬 파일 제한 시 시트 기준점을 쓴다.
+const soles=new WeakMap();
+function soleY(sheet,l,cell,cw,ch) {
+  if(!soles.has(sheet)) soles.set(sheet,new Map());
+  const cache=soles.get(sheet);
+  if(cache.has(cell)) return cache.get(cell);
+  let y=l.footY;
+  try {
+    const tile=document.createElement('canvas');
+    tile.width=cw; tile.height=ch;
+    const c=tile.getContext('2d');
+    c.drawImage(sheet,cell%l.cols*cw,Math.floor(cell/l.cols)*ch,cw,ch,0,0,cw,ch);
+    const pixels=c.getImageData(0,0,cw,ch).data;
+    const mid=cw*l.footX/l.width, radius=cw*GAME_CONFIG.motion.footBand;
+    outer: for(let row=ch-1;row>=ch/2;row--) {
+      for(let x=Math.max(0,Math.floor(mid-radius));x<Math.min(cw,mid+radius);x++) {
+        if(pixels[(row*cw+x)*4+3]>=GAME_CONFIG.motion.alpha) {
+          y=(row+1)*l.height/ch;
+          break outer;
         }
-        blit(frame, useMoves); ctx.restore(); return;
       }
-      ctx.filter = useMoves ? 'none' : filt; blit(frame, useMoves); ctx.filter = 'none';
-      ctx.restore();
-    };
-    body(p.x, p.y, p.facing);
-  }
-  if(p.trace) return;
+    }
+  } catch { /* file:// 원화는 지정된 발 기준점을 유지 */ }
+  cache.set(cell,y);
+  return y;
+}
+// 발밑 그림자는 한 장의 그림으로 통일한다. 서 있는 바닥에 놓고 뜬 높이만큼 옅게 한다.
+function footShadow(actor,width) {
+  let floor=GROUND;
+  for(const [x,y,w] of G.layout.plats||[]) if(actor.x>=x && actor.x<=x+w && y>=actor.y) floor=Math.min(y,floor);
+  window.WILDS_HUNT_VIEW.groundShadow(ctx,actor.x,floor,width,Math.max(0,floor-actor.y));
+}
+function drawRag(p = G.player, part) {
+  if(p.hidden) return;
+  window.WILDS_HUNT_VIEW.maulBody(ctx,p,part);
+  if(p.trace || part && part!=='front') return;
   if(p.guardAura>0) hammerArt(p.x,p.y-20,3,G.frame%15,82);
   if(p.shieldUp) slotIcon(13,p.x-8,p.y-65,16);
-  if(p.charge>=6) {
-    const stage=p.charge>=72?3:p.charge>=42?2:p.charge>=18?1:0;
-    const age=(p.charge-[6,18,42,72][stage])%15;
-    hammerArt(p.x+p.facing*13,p.y-24,stage?stage+1:2,age,stage?54+stage*16:32,p.facing);
-    if(p.stored) slotIcon(5,p.x-10,p.y-74,20);
+  if(p.stored) slotIcon(5,p.x-10,p.y-74,20);
+}
+// 직접 DEBUG_MODE를 켰을 때만 몸 판정, 망치 머리, 피벗을 선으로 보인다.
+function drawDebug() {
+  if(!GAME_CONFIG.DEBUG_MODE) return;
+  ctx.save(); ctx.lineWidth=1;
+  for(const o of [G.player,...G.foes]) {
+    ctx.strokeStyle='#4ade80'; ctx.strokeRect(o.x-o.w/2,o.y-o.h,o.w,o.h);
+    ctx.fillStyle='#f472b6'; ctx.fillRect(o.x-1,o.y-1,3,3);
   }
-  if(a && a.t>=a.def.wind-2 && a.t<a.def.wind+13) {
-    const reach=a.def.reach;
-    hammerArt(at.x+at.facing*reach*.48,at.y-22,1,a.t-a.def.wind+2,reach*1.55,at.facing);
-  }
+  const head=G.player.attack?.head;
+  if(head) { ctx.strokeStyle='#f87171'; ctx.beginPath(); ctx.arc(head.x,head.y,head.r,0,Math.PI*2); ctx.stroke(); }
+  for(const z of G.wx?.zones||[]) { ctx.strokeStyle='#fbbf24'; ctx.strokeRect(z.x,z.y,z.w,z.h); }
+  ctx.restore();
 }
 
-const AD_TEXT = [['지금 가입하면', '₩100 쿠폰!'], ['클릭 금지', '(진짜 아님)'], ['오늘만 특가!', '구독 99%↓']];
 // 겜블러 4막: 지난 시간의 라그(반투명 분신)
 function drawEcho(e) {
-  const id = G.player.hammers[G.player.active], skin = window.SKINS.pick(id), sheet = skin ? skin.image : classicRag(id);
+  const id = G.player.hammers[G.player.active], skin = ragSkin(id,G.player.maul), sheet = skin ? skin.image : img('skins/blade');
   if (!ready(sheet)) return;
   const l = skin ? skin.layout : { cols: 5, rows: 6, width: 100, height: 88, footX: 47, footY: 77 };
   const fr = e.dash ? 11 : e.swing ? HAMMERS[id].combo[0].frames[1] : 0, cell = l.frames && l.frames[fr] !== undefined ? l.frames[fr] : fr;
@@ -872,11 +708,61 @@ function drawEcho(e) {
   ctx.restore();
 }
 // 보스 전용 그림(gambler-view.js)에 넘기는 도구
-const bossArt = (part) => { for (const a of [window.SPONSOR_VIEW, window.GAMBLER_VIEW, window.GAMER_VIEW, window.CIRCUS_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW, window.BARD_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, echo: drawEcho }); };
+const bossArt = (part) => { for (const a of [window.SPONSOR_VIEW, window.GAMBLER_VIEW, window.GAMER_VIEW, window.MAGICIAN_VIEW, window.SNS_VIEW, window.WILDS_VIEW, window.BARD_VIEW]) if (a && a[part]) a[part](ctx, G, { W, H, text, img, ready, soleY, echo: drawEcho }); };
 
-function drawFoe(f) {
+function laneCue(f) {
+  const k=Math.min(1,Math.max(0,1-f.t/(f.tellTotal||40)));
+  const runner=f.kind==='runner', [vx,vy]=runner?[f.dir,0]:f.aimLock||[f.dir,0];
+  const length=runner?f.laneLength??GAME_CONFIG.motion.advance.runner:342;
+  const ink=img('master/lettering');
+  ctx.save();
+  ctx.translate(runner?f.x:f.launchX??f.x,f.y-(runner?7:f.h-6));
+  ctx.rotate(Math.atan2(vy,vx));
+  // 겨눈 길은 어두운 먹 자국으로만 알린다. 금빛 줄기는 쓰지 않는다.
+  ctx.globalAlpha=.2+.4*k;
+  if(ready(ink)) ctx.drawImage(ink,0,0,1024,300,0,-8,length,16);
+  ctx.globalAlpha=.34+.6*k;
+  if(runner) huntCell('ride',k*12,8,4,1,.44+.28*k,174,80);
+  else {
+    const bow=img('master/bow-fx'),size=combatSize('projectile');
+    if(ready(bow)) ctx.drawImage(bow,0,0,480,448,5,-size/2,size*1.5,size);
+  }
+  ctx.restore();
+}
+function drawFoe(f,part) {
+  const show=classic()?null:window.SHOW_HUD, mark=()=>{ if(show && !f.boss && (!part || part==='front')) show.tag(ctx,f); };
+  if(f.brain || G.wx?.duel && f.boss) {
+    if(!part || part==='body') {
+      if(show?.owns(f)) show.foe(ctx,f); else window.CHAPTER_VIEW[f.boss?'boss':'foe'](ctx,G,f);
+    }
+    mark(); return;
+  }
   if (f.forceHide) return;   // 게이머 5막: 화면 밖에서 조작 중
   const down = f.state === 'down';
+  if(G.wx?.hunt && f.kind==='wilds'){
+    if(!part || part==='back') for(const past of traces.get(f)||[]){
+      const age=visualTick-past.at;
+      if(!past.hunt || age<=0 || G.wx.ending || impact.reduced()) continue;
+      ctx.save(); ctx.translate(past.x,past.y);
+      ctx.globalAlpha=GAME_CONFIG.trail*past.strength*Math.exp(-.46*(age-1));
+      ctx.filter='blur('+(GAME_CONFIG.huntFX.blur*past.strength)+'px)';
+      window.WILDS_HUNT_VIEW.link(ctx,past.hunt,past);
+      ctx.restore();
+    }
+    ctx.save(); ctx.translate(f.x,f.y);
+    window.WILDS_HUNT_VIEW.link(ctx,G.wx,f,part);
+    ctx.restore();
+    return;
+  }
+  const armed=!f.boss && GAME_CONFIG.sprites.gear[f.kind];
+  if(part==='back' && !armed) return;
+  ctx.save();
+  if(armed){
+    if(down) ctx.globalAlpha*=Math.min(1,f.t/15);
+    if(f.state==='spawn') ctx.globalAlpha*=.55;
+    if(f.scale && f.scale!==1) { ctx.translate(f.x,f.y); ctx.scale(f.scale,f.scale); ctx.translate(-f.x,-f.y); }   // 정예와 왕관 쓴 애는 몸집이 크다
+    window.WILDS_HUNT_VIEW.actorBody(ctx,f,'churang',GAME_CONFIG.actorTiming.troop,part);
+  } else if(part!=='front') {
   let pose = down ? 'down' : f.state === 'tell' || f.bg || f.state === 'counter' || (f.state === 'act' && f.kind !== 'bow') ? 'tell' : 'normal';
   // 맞는 중: 전용 피격 그림이 있으면 쓰고, 몸을 뒤로 젖히고 찌그러뜨립니다.
   const hurt = !down && (f.hurt > 0 || (f.stun > 0 && !f.onGround));
@@ -887,7 +773,6 @@ function drawFoe(f) {
   if ((f.kind === 'sponsor' || f.kind === 'circus' || f.kind === 'magician' || f.kind === 'sns' || f.kind === 'wilds' || f.kind === 'bard') && !down && f.forcePose) pose = f.forcePose;
   let sprite = img('foes/' + f.art + '-' + pose);
   if (f.kind==='wilds'&&!ready(sprite)) sprite=img('foes/wilds-normal');
-  ctx.save();
   for(const past of traces.get(f)||[]) {
     const art=img('foes/'+f.art+'-'+past.pose);
     if(!ready(art)) continue;
@@ -895,13 +780,12 @@ function drawFoe(f) {
     ctx.translate(past.x,past.y); ctx.scale(past.dir*f.scale,f.scale);
     ctx.drawImage(art,-art.width/2,2-art.height); ctx.restore();
   }
-  ctx.translate(f.x+impact.recoil(f),f.y);
+  ctx.translate(f.x,f.y);
   if(!f.boss && (f.flight || f.stun>0)) {
     const k=1+Math.min(.12,Math.abs(f.vx)*.012);
     ctx.scale(k,1/k);
   }
   if (G.wx && f.kind === "wilds") {
-    if(G.wx.hunt && window.WILDS_HUNT_VIEW.link(ctx,G.wx,f)) { ctx.restore(); return; }
     window.WILDS_VIEW.stance(ctx,G,f,pose);
   }
   if (f.rot) { ctx.translate(0, -f.h * f.scale * 0.5); ctx.rotate(f.rot); ctx.translate(0, f.h * f.scale * 0.5); }   // 거꾸로 매달리기·튕겨 돌기
@@ -911,34 +795,11 @@ function drawFoe(f) {
     ctx.globalAlpha = 0.42 + 0.08 * Math.sin(G.frame * 0.2); ctx.translate(0, f.boss ? -34 : -16); ctx.scale(0.62, 0.62);
     ctx.fillStyle = 'rgba(10,6,24,0.25)'; ctx.beginPath(); ctx.ellipse(0, 34, 34, 7, 0, 0, 6.3); ctx.fill();
   }
-  if (f.state === 'counter') ctx.translate((G.frame % 2 ? 1 : -1) * 1.5, 0);
   if (f.kind === 'blink' && f.state === 'tell') ctx.globalAlpha = 0.3 + 0.2 * Math.abs(Math.sin(f.t * 0.5));
-  // 공격 연출(졸개): 예고 때 웅크려 힘을 모으고, 공격 순간 몸이 쭉 늘어나며 휘두르고, 쏘는 쪽은 반동으로 물러납니다.
-
-  if (!f.boss && !down && !hurt) {
-    const tellTot = (FOES[f.kind] && FOES[f.kind].tell) || 40;
-    const pivot = (fn) => { ctx.translate(0, -f.h / 2); fn(); ctx.translate(0, f.h / 2); };
-    if (f.state === 'tell') {
-      const k = Math.min(1, 1 - f.t / tellTot), sq = 0.17 * Math.min(1, k * 2.2);
-      ctx.scale(1 + sq * 0.7, 1 - sq);
-      pivot(() => ctx.rotate(-f.dir * 0.14 * k));
-      if (k > 0.7) ctx.translate(Math.sin(G.frame*2.4) * (k - 0.7) * 3, 0);
-    } else if (f.state === 'act') {
-      const melee = ['guard', 'shieldy', 'runner', 'roller', 'pillow', 'blink'].includes(f.kind);
-      const k = Math.max(0, 1 - f._a / 9);
-      if (melee) {
-        ctx.scale(1 + 0.2 * k, 1 - 0.14 * k);
-        pivot(() => ctx.rotate(f.dir * (0.2 * k + (f.kind === 'pillow' && !f.onGround ? 0.2 : 0))));
-      } else {
-        ctx.translate(-f.dir * 4 * k, 0);
-        ctx.scale(1 - 0.12 * k, 1 + 0.1 * k);
-      }
-    }
-  }
   if (hurt && f.kind!=='wilds') {
     const k = Math.max(f.hurt || 0, 6) / 14, side = f.vx === 0 ? -f.dir : Math.sign(f.vx);
     const tilt = (f.onGround ? 0.25 : 0.6) * (f.boss ? 0.3 : 1);
-    ctx.translate(0, -f.h / 2); ctx.rotate(side * tilt * k); ctx.scale(1 + 0.15 * k, 1 - 0.15 * k); ctx.translate(0, f.h / 2);
+    ctx.rotate(side * tilt * k); ctx.scale(1 + 0.15 * k, 1 - 0.15 * k);
   }
   // 회전 돌진 중인 보스는 몸을 굴립니다.
   if (f.boss && f.move === 'spin' && f.state === 'act') {
@@ -952,16 +813,14 @@ function drawFoe(f) {
     const w = sprite.width * f.scale, h = sprite.height * f.scale;
     ctx.scale(f.dir, 1);
     if (f.boss && f.full) ctx.scale(1 + 0.06 * f.full, 1 + 0.045 * f.full);
-    const bob = f.state === 'move' ? Math.abs(Math.sin(G.frame / 6)) * 2 : 0;
-    const wobble = f.state === 'tell' ? Math.sin(G.frame * 1.4) * 1.5 : 0;
-
-    ctx.drawImage(sprite, -w / 2 + wobble, -h - bob + 2, w, h);
-    if (f.kind!=='wilds' && f.flash > 4) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sprite, -w / 2 + wobble, -h - bob + 2, w, h); }
+    if(f.boss && f.roll && !impact.reduced()) ctx.transform(1,0,-f.roll,1,0,0);
+    ctx.drawImage(sprite, -w / 2, -h + 2, w, h);
+  }
   }
   ctx.restore();
-  if (down) return;
-  if(!f.boss && f.state==='act' && f._a<10 && ['guard','shieldy','blink','pillow'].includes(f.kind))
-    hammerArt(f.x+f.dir*16,f.y-f.h*.55,1,f._a,58,f.dir);
+  if (down || part && part!=='front') return;
+  if(!f.boss && f.state==='act' && f.motion && !f.stun && f._a<10 && ['guard','shieldy','blink','pillow'].includes(f.kind))
+    hammerArt(f.x+f.dir*f.w*f.motion.drive,f.y-f.h*.55,1,f._a,58,f.dir);
   if(f.kind==='shieldy' && f.openGuard>0) hammerArt(f.x,f.y-f.h,0,G.frame%15,36);
   if(f.markUntil>G.frame) {
     for(let i=0;i<f.marks;i++) huntCell('glint',5,f.x+(i-(f.marks-1)/2)*13,f.y-f.h-10,1,.2,56,48);
@@ -990,7 +849,7 @@ function drawFoe(f) {
     ctx.restore();
   }
   // 엘리트: 발밑의 금빛 기운과 파벌 이름표.
-  if (f.elite) {
+  if (!show && f.elite) {
     ctx.save();
     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.frame / 8);
     ctx.fillStyle = '#ffcf6b';
@@ -1003,28 +862,46 @@ function drawFoe(f) {
     ctx.restore();
   }
   // 후배 추랑이 이름표
-  if (f.tag && f.state !== 'spawn') {
+  if (!show && f.tag && f.state !== 'spawn') {
     ctx.save(); ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#2a1030';
     const ty = f.y - f.h - (f.elite ? 25 : 8);
     ctx.strokeText(f.tag, f.x, ty); ctx.fillStyle = '#ffb3d9'; ctx.fillText(f.tag, f.x, ty); ctx.restore();
   }
-  if (f.state === 'tell') {
+  if(f.state==='tell' && (f.kind==='runner' || f.kind==='bow')) {
+    if(!f.stun) laneCue(f);
+  } else if (!show && f.state === 'tell') {
     ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 4; ctx.strokeStyle = '#30182a'; ctx.strokeText('!', f.x, f.y - f.h - 8);
     ctx.fillStyle = '#ff6b6b'; ctx.fillText('!', f.x, f.y - f.h - 8);
   }
   if(f.stun>0 && !f.flight) huntCell('glint',G.frame%15,f.x,f.y-f.h-8,1,.38,56,48);
-  if (!f.boss && f.hp < f.max) {
+  mark();
+  if (!show && !f.boss && f.hp < f.max) {
     ctx.fillStyle = '#2a1e30'; ctx.fillRect(f.x - 14, f.y + 5, 28, 4);
     ctx.fillStyle = '#ff7b7b'; ctx.fillRect(f.x - 14, f.y + 5, 28 * f.hp / f.max, 4);
   }
 }
 
 function drawShot(s) {
+  if(!classic() && window.SHOW_HUD.shot(ctx,s)) return;
+  if(s.crate) {
+    // 상자는 굴러간 거리만큼 칸이 넘어간다.
+    const crate=img('sprites/weapons/crate'),turn=Math.floor(Math.abs(s.x)/7)%8,i=s.vx>0?turn:7-turn;
+    if(ready(crate)) ctx.drawImage(crate,i%4*64,Math.floor(i/4)*64,64,64,s.x-32,s.y-32,64,64);
+    return;
+  }
   if(s.shard) {
     const shard=img('foes/wh-shard');
-    if(ready(shard)) ctx.drawImage(shard,s.x-10,s.y-10,20,20);
+    if(ready(shard)) ctx.drawImage(shard,s.x-s.r,s.y-s.r,s.r*2,s.r*2);
     return;
+  }
+  if(s.arrow) {
+    const art=img('master/bow-fx'),size=s.r*2;
+    if(ready(art)) {
+      ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(Math.atan2(s.vy,s.vx));
+      ctx.drawImage(art,s.friendly?960:480,0,480,448,-size*.75,-size/2,size*1.5,size);
+      ctx.restore(); return;
+    }
   }
   if(s.arrow || s.reply) huntCell('glint',G.frame%12,s.x+Math.sign(s.vx)*24,s.y,Math.sign(s.vx)||1,s.reply?.52:.36,56,48);
   if (s.pixel) {   // 게이머의 픽셀 조각
@@ -1036,7 +913,7 @@ function drawShot(s) {
   const fs = s.big ? (s.mega ? 20 : 14) : 10;
   ctx.font = 'bold ' + fs + 'px sans-serif';
   ctx.textAlign = 'center';
-  const w = Math.max(18, ctx.measureText(s.text).width + (s.big ? 22 : 10)), hh = s.big ? fs + 14 : 18;
+  const w = Math.max(s.r*2, ctx.measureText(s.text).width + (s.big ? 22 : 10)), hh = s.r*2;
   ctx.fillStyle = s.friendly ? '#ffe45c' : s.coin ? '#ffe27a' : s.yellow ? '#fff04a' : s.fromCritic ? '#e8e0ff' : s.bomb ? '#ffab76' : '#ffffff';
   ctx.strokeStyle = s.friendly ? '#7a5200' : s.coin ? '#9a6200' : '#4b2b63';
   ctx.lineWidth = 2;
@@ -1082,10 +959,10 @@ function huntCell(name,age,x,y,dir,size,ox,oy) {
   if(!ready(image)) return;
   const w=image.naturalWidth/8,h=image.naturalHeight/4;
   const index=Math.min(15,6+Math.floor(age*.65));
-  ctx.save(); ctx.translate(x,y); ctx.scale(dir*size,size);
+  ctx.save(); ctx.translate(x,y); ctx.scale(dir,1);
   for(const layer of [0,2]) {
     if(layer) ctx.globalCompositeOperation='lighter';
-    ctx.drawImage(image,index%8*w,(Math.floor(index/8)+layer)*h,w,h,-ox,-oy,w,h);
+    ctx.drawImage(image,index%8*w,(Math.floor(index/8)+layer)*h,w,h,-ox*size,-oy*size,w*size,h*size);
   }
   ctx.restore();
 }
@@ -1117,19 +994,13 @@ function drawSig(e) {
     default: hammerArt(x,y-s*.25,0,age,s,dir);
   }
 }
-function drawCharge(p) {
-  if(!p.cast) return;
-  const wind=HAMMERS[p.cast.id].skill.wind;
-  if(!wind || p.cast.t>=wind) return;
-  const k=p.cast.t/wind;
-  hammerArt(p.x,p.y-20,2+Math.floor(k*3),p.cast.t%15,90-24*k,p.facing);
-}
+// 충전 광원은 손잡이 기준으로 몸 시트와 함께 그린다.
 
 function drawEffects() {
   for(const w of G.waves) {
     const t=(110-w.life)%15;
-    hammerArt(w.x,GROUND,5,t,62,w.dir);
-    drawFxCell('fx/fx',w.friendly?3:2,Math.floor(t/4),w.x,GROUND-14,52,w.dir);
+    hammerArt(w.x,GROUND,5,t,w.h,w.dir);
+    drawFxCell('fx/fx',w.friendly?3:2,Math.floor(t/4),w.x,GROUND-w.h/2,w.h,w.dir);
   }
   for (const z of G.zones) if (z.cheese) {
     // 치즈 낙하: 바닥에 노란 경고, 위에서 치즈 덩어리가 점점 빨라지며 떨어집니다.
@@ -1150,30 +1021,37 @@ function drawEffects() {
     ctx.fillStyle = '#ff5f6d'; ctx.fillRect(z.x - z.w / 2, z.y - 3, z.w, 3);
   }
   for (const e of G.fx) {
+    if(G.wx?.hunt && ['spark','ring','burst','shock','embers','crescent','cheeseburst'].includes(e.type)) continue;
     ctx.globalAlpha = Math.min(1, e.t / 10);
     if (e.type === 'num') {
-      ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-      ctx.lineWidth = 3; ctx.strokeStyle = '#1d1430';
-      const y = e.y - (40 - Math.min(40, e.t)) * 0.4;
-      ctx.strokeText(e.text, e.x, y); ctx.fillStyle = e.color; ctx.fillText(e.text, e.x, y);
+      const [across, up] = GAME_CONFIG.engine.numberSpread;
+      ctx.globalAlpha = Math.min(1, e.t / GAME_CONFIG.engine.numberFade);
+      e.from ??= e.t;
+      const pop = Math.max(0, 1 - (e.from - e.t) / 7), size = (/^\d+$/.test(e.text) ? Math.min(21, 11 + e.text / 8) : 11.5) * (1 + .45 * pop * pop);
+      ctx.font = '900 ' + size.toFixed(1) + 'px "Malgun Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(3, size * .28); ctx.strokeStyle = '#161a30';
+      // 연달아 뜬 피해 숫자는 좌우와 높이를 번갈아 벌린다.
+      const slot = e.slot || 0, x = e.x + [0, 1, -1, 2, -2][slot % 5] * across;
+      const y = e.y - (40 - Math.min(40, e.t)) * 0.4 - slot % 3 * up;
+      ctx.strokeText(e.text, x, y); ctx.fillStyle = e.color; ctx.fillText(e.text, x, y);
     } else if(e.type==='weaponStroke') {
       ctx.save(); ctx.globalAlpha=.58*e.t/e.life;
-      const def=e.steel?{wind:2,active:5,reach:86,motion:'cut',steel:true}:HAMMERS[e.id].combo[0];
-      drawRag({...G.player,...e,trace:true,hammers:[e.id],active:0,cast:null,invuln:0,
-        dash:0,hurtPose:0,attack:{step:0,def,t:def.wind+e.life-e.t}});
+      drawRag({...e,trace:true,hammers:[e.id],active:0,invuln:0});
       ctx.restore();
     } else if(e.type==='wire') {
       ctx.save(); ctx.translate(e.x,e.y); ctx.rotate(Math.atan2(e.y2-e.y,e.x2-e.x));
       const len=Math.max(24,Math.hypot(e.x2-e.x,e.y2-e.y));
-      steelArt(1,15-e.t,len/2,0,len+22,60); ctx.restore();
-    } else if(e.type==='steelSwap') {
-      steelArt(3,15-e.t,e.x,e.y,148,128,e.dir);
+      maulArt(3,15-e.t,len/2,0,len+22,40); ctx.restore();
+    } else if(e.type==='maulSwap') {
+      maulArt(3,15-e.t,e.x,e.y,148,128,e.dir);
     } else if(e.type==='hammerSheet') {
       hammerArt(e.x,e.y,e.row,e.life-e.t,e.size,e.dir);
     } else if(e.type==='replay') {
+      // 되풀이하는 잔상도 넘기기부터 눌러앉기까지 원래 그림 네 칸을 쓴다.
+      const actor=e.def.maul?'maul':'rag',at=5+Math.min(3,Math.floor(4*(1-e.t/e.life)));
       ctx.save();ctx.globalAlpha=.46*e.t/e.life;
-      drawRag({...G.player,x:e.x,y:e.y,trace:true,steel:!!e.def.steel,hammers:[e.id],active:0,dash:0,hurtPose:0,invuln:0,
-        facing:e.facing,attack:{step:e.step,def:e.def,t:e.def.wind+e.life-e.t}});
+      drawRag({...G.player,x:e.x,y:e.y,trace:true,motion:null,roll:0,plunge:false,cast:null,maul:!!e.def.maul,hammers:[e.id],active:0,dash:0,hurtPose:0,invuln:0,
+        facing:e.facing,attack:null,sprite:{actor,state:'heavy',frame:at,...GAME_CONFIG.sprites.actors[actor].heavy.onFrame[at]}});
       ctx.restore();
     } else if(e.type==='ring' || e.type==='spark') {
       hammerArt(e.x,e.y,0,15*(1-e.t/(e.life||10)),e.type==='spark'?60:e.r*2);
@@ -1197,9 +1075,9 @@ function drawEffects() {
     } else if (e.type === 'crescent') {
       hammerArt(e.x,e.y,1,15*(1-e.t/e.life),e.r*2,e.dir||1);
     } else if(e.type==='dust') {
-      hammerArt(e.x,e.y,5,6+9*(1-e.t/e.life),e.big?84:46);
-    } else if (e.type === 'banner') {
-      // 스킬 이름 띠: 위에서 밀고 들어와 잠깐 멈추고 사라집니다.
+      window.WILDS_HUNT_VIEW.footDust(ctx,e.x,e.y,1-e.t/e.life,e.big?92:58);
+    } else if (e.type === 'banner' && classic()) {
+      // 예전 보스들의 이름 띠. 본편의 띠는 show/hud.js가 그린다.
       const k = 1 - e.t / e.life, slide = k < 0.15 ? (1 - k / 0.15) * -60 : 0;
       const y = 166 + slide;
       ctx.save(); ctx.translate(Math.round(camX), 0);
@@ -1234,19 +1112,7 @@ function text(s, x, y, size, color, align) {
 }
 
 
-// 시청자 요청: 화면 위쪽 가운데에 작게 표시합니다(진행 중 · 성공 · 실패).
-// 오늘의 방송 컨셉: 왼쪽 아래에 작게 표시합니다.
-function drawConcept() {
-  const c = G.concept;
-  if (!c || c.id === 'normal' || G.state !== 'play') return;
-  ctx.save();
-  ctx.font = 'bold 10px sans-serif';
-  const label = '컨셉 · ' + c.name;
-  const w = ctx.measureText(label).width + 14;
-  ctx.fillStyle = 'rgba(18,14,34,0.7)'; ctx.fillRect(10, 101, w, 15);
-  text(label, 17, 112, 10, '#ffd9a8');
-  ctx.restore();
-}
+// 시청자 요청(예전 보스 화면에서만. 본편은 show/hud.js)
 function drawMission() {
   const m = G.mission;
   if (!m || G.state !== 'play') return;
@@ -1295,11 +1161,10 @@ function drawBottle(e) {
   ctx.beginPath(); ctx.rect(0, 0, W, GROUND - 6); ctx.clip();
   const burst = el >= BOTTLE_BURST;
   const fr = el < 14 ? 0 : burst ? 4 : el < 100 ? (Math.floor(el / 8) % 2 ? 2 : 1) : (Math.floor(el / 6) % 2 ? 2 : 3);
-  const amp = el < 14 ? 0 : burst ? 0 : 6 + Math.min(1, el / 100) * 22;
-  const bob = Math.sin(el * 0.75) * amp, trem = !burst && el > 100 ? Math.sin(el * 2.3) * 2.2 : 0;
+  const trem = !burst && el > 100 ? Math.sin(el * 2.3) * 2.2 : 0;
   const hh = 282, cx = W * 0.66, dh = hh * 0.965;   // 시트 맨 아래 가장자리 번짐은 잘라 냅니다
   const MOUTH = [[0.2, 0.48], [0.26, 0.04], [0.35, 0.7], [0.28, 0.19], [0.18, 0.33]][fr];
-  const top = GROUND - 2 - dh + (1 - rise) * dh * 0.7 + (burst ? Math.min(6, (el - BOTTLE_BURST) * 0.8) : 0) + bob * 0.35;
+  const top = GROUND - 2 - dh + (1 - rise) * dh * 0.7 + (burst ? Math.min(6, (el - BOTTLE_BURST) * 0.8) : 0);
   let ww = 160;
   if (sheet) {
     const fw = sheet.width / 5; ww = fw * dh / (sheet.height * 0.965);
@@ -1535,21 +1400,11 @@ function drawDonation(e) {
   if (e.label) { ctx.font = 'bold 10px sans-serif'; const lb = (e.good ? '버프! ' : '벌칙! ') + e.label; ctx.strokeText(lb, tx, base + 29); ctx.fillStyle = col; ctx.fillText(lb, tx, base + 29); }
   ctx.restore();
 }
+// 본편의 싸움 화면은 show/hud.js가 그린다. 아래는 테스트창에 남아 있는 예전 보스들의 화면이다.
 function drawHUD() {
-  if (G.wx && G.wx.hunt) {
-    window.WILDS_VIEW.fieldHUD(ctx,G);
+  if (!classic()) {
+    window.SHOW_HUD.screen(ctx, chatLog);
     for (const e of G.fx) if (e.type === 'donation') drawDonation(e);
-    if(G.state==='play' && !G.wx.paper) {
-      if(G.player.curse>=0 && !G.wx.ending) slotIcon(8+G.player.curse,586,43,29);
-      if(G.player.ownsSteel || G.wx.ending) steelSlot(G.player,244,46);
-      const p=G.player;
-      p.hammers.forEach((id,i)=>{
-        ctx.save();ctx.globalAlpha=!p.steel && p.active===i?1:.56;
-        const x=16+112*i;
-        slotIcon(14,x,50,22);text(HAMMERS[id].name,x+24,65,10,HAMMERS[id].color);
-        ctx.restore();
-      });
-    }
     return;
   }
   const p = G.player;
@@ -1558,44 +1413,40 @@ function drawHUD() {
   drawChat();
 
   drawMission();
-  if (G.wx && window.WILDS_VIEW) window.WILDS_VIEW.fieldHUD(ctx,G);
-  else {
-  drawConcept();
-  ctx.fillStyle = 'rgba(18,14,34,0.75)'; ctx.fillRect(10, 10, 164, 12);
-  ctx.fillStyle = p.hp > 30 ? '#8be8a8' : '#ff7b7b'; ctx.fillRect(12, 12, 160 * p.hp / p.max, 8);
+  ctx.fillStyle = 'rgba(15,23,42,.82)'; ctx.fillRect(10, 10, 164, 12);
+  ctx.fillStyle = p.hp > 30 ? '#9dd5bf' : '#ee9383'; ctx.fillRect(12, 12, 160 * p.hp / p.max, 8);
   text('생명 ' + p.hp + '/' + p.max, 12, 35, 11);
 
   p.hammers.forEach((id,i)=>{
-    const h=HAMMERS[id], active=!p.steel && i===p.active, x=11+i*123, y=42;
+    const h=HAMMERS[id], active=!p.maul && i===p.active, x=11+i*123, y=42;
     ctx.save();
     ctx.globalAlpha=active?1:.72;
-    ctx.fillStyle='#19152e';ctx.fillRect(x,y,117,33);
+    ctx.fillStyle='rgba(15,23,42,.84)';ctx.fillRect(x,y,117,33);
     ctx.strokeStyle=active?h.color:'#655c84';ctx.strokeRect(x+.5,y+.5,116,32);
     slotIcon(14,x+1,y+1,31);
     text(h.name,x+33,y+13,10,active?h.color:'#d3c9eb');
     const cooldown=k=>p.skillCd[k]>0?Math.ceil(p.skillCd[k]/60)+'초':'준비';
     text(cooldown(id)+'  /  '+cooldown(id+'2'),x+33,y+26,9,'#e4dcff');
     if(G.gx?.stolen && active) text('뜯김',x+113,y+26,8,'#ff6b8a','right');
-    if(!active && p.swapCd>0) text(Math.ceil(p.swapCd/60)+'초',x+113,y+26,8,'#fff','right');
+    if(!active && p.swapCd>0) text((p.swapCd/60).toFixed(1)+'초',x+113,y+26,8,'#fff','right');
     ctx.restore();
   });
-  if(p.ownsSteel) steelSlot(p,258,42);
+  if(p.ownsMaul) maulSlot(p,258,42);
   (p.evolutions||[]).forEach((id,i)=>slotIcon(id,10+i*21,78,20));
   const ch = CHAPTERS[G.chapter];
-  text((G.hard ? '[고인물] ' : '') + (G.loop ? G.loop + '회차 ' : '') + (G.chapter + 1) + '장 ' + (G.wx ? '바람뼈 고원' : ch.name), W - 12, 20, 12, G.hard ? '#ffab76' : '#fff', 'right');
-  text(G.isBossRoom() ? '보스' : (G.roomTitle||'성벽')+'   '+(G.room+1)+'/'+ROOMS_PER_CHAPTER, W - 12, 35, 10, '#cfc8ee', 'right');
+  text((G.hard ? '[고인물] ' : '') + (G.loop ? G.loop + '회차 ' : '') + (G.chapter + 1) + '장 ' + ch.name, W - 12, 20, 12, G.hard ? '#ffab76' : '#fff', 'right');
+  text(G.isBossRoom() ? '보스' : G.mail ? '부재중 알림 '+G.mail.left+'건' : (G.roomTitle||'성벽')+'   '+(G.room+1)+'/'+ROOMS_PER_CHAPTER, W - 12, 35, 10, '#cfc8ee', 'right');
   const bonus = G.viewerBonus();
   text('● 시청자 ' + G.viewers + '명' + (bonus > 1 ? '  피해 x' + bonus : ''), W - 12, 52, 11, bonus > 1 ? '#ff9db5' : '#cfc8ee', 'right');
   // 방송 텐션 바: 가득 차면 하이라이트
   const tmax = 100;
-  ctx.fillStyle = 'rgba(18,14,34,0.75)'; ctx.fillRect(W - 142, 62, 130, 10);
+  ctx.fillStyle = 'rgba(15,23,42,.82)'; ctx.fillRect(W - 142, 62, 130, 10);
   ctx.fillStyle = G.hype > 0 ? '#ffe45c' : '#ff9db5';
   ctx.fillRect(W - 140, 64, 126 * (G.hype > 0 ? G.hype / 300 : G.tension / tmax), 6);
   text(G.hype > 0 ? '하이라이트 x1.5' : '텐션', W - 12, 84, 10, G.hype > 0 ? '#ffe45c' : '#cfc8ee', 'right');
   // 하이라이트 중에는 스킬로 필살기를 쓸 수 있다고 깜빡여 알려 줍니다.
   if (G.hype > 0 && Math.floor(G.frame / 15) % 2 === 0) text('필살기 준비', W - 150, 84, 10, '#ffe45c', 'right');
   if (G.chain >= 2) text('되치기 ' + G.chain + '연속', W - 12, 98, 10, '#c4e6ad', 'right');
-  }
   // 연타 수: 맞힐 때마다 튀어 오르고, 많을수록 크고 뜨거운 색이 됩니다.
   if (G.hits !== hitsSeen) { if (G.hits > hitsSeen) hitPop = 8; hitsSeen = G.hits; }
   if (G.hits >= 3) {
@@ -1612,9 +1463,9 @@ function drawHUD() {
   }
 
 
-  const boss = G.foes.find((f) => f.boss && f.hp > 0);
+  const boss = G.foes.find((f) => f.boss && (f.hp > 0 || (f.kind==='wilds' && G.wx?.scene)));
   const gx = boss && boss.kind === 'gamer' && G.gx;
-  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.barGone) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && boss.kind === 'wilds' && G.wx && window.WILDS_VIEW) || (boss && boss.kind === 'bard');   // 마지막 장면: 체력바 없음
+  const gone = (boss && boss.kind === 'magician' && G.mg && G.mg.barGone) || (boss && boss.kind === 'sns' && G.sx && G.sx.barGone) || (boss && (boss.kind === 'wilds' || G.wx?.duel) && G.wx && window.WILDS_VIEW) || (boss && boss.kind === 'bard');   // 마지막 장면: 체력바 없음
   if (boss && !gone && !(gx && (gx.act === 0 || (gx.cine && gx.cine.name === 'ending')))) {
     {
       ctx.fillStyle = 'rgba(18,14,34,0.8)'; ctx.fillRect(160, 336, 320, 10);
@@ -1628,55 +1479,62 @@ function drawHUD() {
 
 function draw() {
   if (!G.player || G.state === 'title' || G.state === 'pick') {
-    drawBackground('hub', 0, W);
+    // 시작 화면과 망치 고르기는 show/ui.js가 통째로 덮는다
+    ctx.fillStyle = '#10162e'; ctx.fillRect(0, 0, W, H);
     return;
   }
   const p = G.player;
 
-  const ridge = G.wx && window.WILDS_VIEW && G.foes.some(f=>f.kind==='wilds'&&(f.hp>0||f.state==='down'));
-  if (!ridge) drawBackground(CHAPTERS[G.chapter].bg, camX, G.layout.width);
+  const own = !!CHAPTERS[G.chapter].art && window.CHAPTER_VIEW;
+  const ridge = G.wx?.duel || G.wx && window.WILDS_VIEW && G.foes.some(f=>f.kind==='wilds'&&(f.hp>0||G.wx.scene||f.state==='down'));
+  if (!ridge && !own) drawBackground(CHAPTERS[G.chapter].bg, camX, G.layout.width);
   ctx.save();
   impact.camera(ctx,W,H);
   if (G.quake > 0) shake = Math.max(shake, G.quake);
-  let huntJitterX=0,huntJitterY=0;
-  if(!impact.reduced()&&G.wx&&G.wx.hunt&&G.wx.stage==='wind') {
-    const w=G.wx, k=Math.max(0,Math.min(1,w.age/w.span)), amp=(.25+1.15*k)*(w.move==='lift'?1.18:1);
-    huntJitterX=Math.sin(w.t*2.31)*amp; huntJitterY=Math.cos(w.t*2.73)*amp*.42;
-  }
-  const jitter = G.wx || impact.reduced() || G.chapter===0 ? 0 : Math.sin(visualTick*1.4)*Math.min(2,shake/5);
-  ctx.translate(-camX + jitter + huntJitterX, huntJitterY);
-  if (!impact.reduced() && slowmo > 0) {
-    // 처음엔 확 당기고 끝날 즈음 풀어 줍니다.
-    const k = slowmo / slowMax, z = 1 + 0.018 * Math.sin(Math.min(1, (1 - k) * 4) * Math.PI / 2) * Math.min(1, k * 3);
-    ctx.translate(focus.x, focus.y); ctx.scale(z, z); ctx.translate(-focus.x, -focus.y);
-  }
+  const jitter = G.wx || impact.reduced() || G.mail ? 0 : Math.sin(visualTick*1.4)*Math.min(2,shake/5);
+  ctx.translate(-camX+jitter,0);
   // 서커스: 추락할 때 바닥으로 한 번 꺼지고, 연결대가 내려올 때는 천장 쪽이 열립니다.
   if (window.CIRCUS_VIEW) ctx.translate(0, window.CIRCUS_VIEW.camera(G));
   if (window.WILDS_VIEW) window.WILDS_VIEW.camera(ctx, G);   // 와일즈: 대검이 펼쳐질 때 화면이 뒤로 밀림
-  if (!ridge) drawStage();
+  if (!ridge) { if(own) own.stage(ctx,G); else drawStage(); }
   const skillH = { W, H, GROUND, img, ready, camX };
   window.SKILL_VIEW.under(ctx, G, skillH);
   bossArt('under');
-  for (const e of G.fx) if (e.type === 'bottle') drawBottle(e);
-  for (const f of G.foes) drawFoe(f);
-  drawCharge(p);
-  for(const g of ghosts) {
-    ctx.save(); ctx.globalAlpha=.33*g.strength*Math.exp(-.32*(visualTick-g.at)); drawRag(g.pose); ctx.restore();
+  if(own) own.gear(ctx,G,'under');
+  window.SHOW_HUD?.under(ctx);
+  if(!G.wx?.hunt) {
+    for(const f of G.foes) if(!f.forceHide && !f.bg && f.state!=='down') footShadow(f,f.w*(f.scale||1)*1.25);
+    if(!G.player.hidden) footShadow(G.player,50);
   }
-  ctx.save(); ctx.translate(impact.recoil(p),0); drawRag(); ctx.restore();
+  for (const e of G.fx) if (e.type === 'bottle') drawBottle(e);
+  for(const e of G.fx) if(e.type==='ragLayer' && e.id!=='flash') window.WILDS_HUNT_VIEW.hammerFX(ctx,e,G.frame);
+  // 잔상도 원래 동작 칸을 그대로 표시한다.
+  for(const g of ghosts) {
+    const age=visualTick-g.at;
+    if(!age || impact.reduced()) continue;
+    ctx.save(); ctx.globalAlpha=GAME_CONFIG.trail*g.strength*Math.exp(-.38*(age-1));
+    if(G.wx?.hunt) ctx.filter='blur('+(GAME_CONFIG.huntFX.blur*g.strength)+'px)';
+    drawRag(g.pose); ctx.restore();
+  }
+  // 뒤쪽 무기 → 몸 → 앞쪽 무기. 보스, 동료, 라그가 같은 순서를 함께 지킨다.
+  for(const part of ['back','body','front']) {
+    for(const f of G.foes) drawFoe(f,part);
+    if(G.wx?.hunt) window.WILDS_HUNT_VIEW.allyBody(ctx,G,part);
+    drawRag(p,part);
+  }
   window.SKILL_VIEW.over(ctx, G, skillH);
   bossArt('over');
+  if(own) own.gear(ctx,G,'over');
+  window.SHOW_HUD?.over(ctx);
   drawEffects();
-  impact.paint(ctx,hammerArt,steelArt);
+  if(!p.hidden) window.WILDS_HUNT_VIEW.ragStroke(ctx,p);
+  for(const e of G.fx) if(e.type==='ragLayer' && e.id==='flash') window.WILDS_HUNT_VIEW.hammerFX(ctx,e,G.frame);
+  impact.paint(ctx,hammerArt,maulArt);
   for (const s of G.shots) drawShot(s);
+  drawDebug();
   ctx.restore();
   window.SKILL_VIEW.screen(ctx, G, skillH);
   drawWet();
-  bossArt('screen');
-  drawHUD();
-  bossArt('top');
-  for (const e of G.fx) if (e.type === 'cine') drawCine(e);
-  drawSceneCard();
   // 정전: 라그 주변만 밝고 나머지는 어둡습니다. HUD 위에 덮지 않도록 월드 그린 직후에 그립니다.
   if (G.roomMod && G.roomMod.id === 'blackout') {
     const px = G.player.x - camX, py = G.player.y - 20;
@@ -1684,24 +1542,12 @@ function draw() {
     gr.addColorStop(0, 'rgba(4,6,24,0)'); gr.addColorStop(1, 'rgba(4,6,24,0.86)');
     ctx.save(); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.restore();
   }
-  // 스킬 발동 번쩍임: 화면 전체를 해머 색으로 잠깐 물들입니다.
-  for (const e of G.fx) if (!G.wx && e.type === 'flash') {
-    ctx.save(); ctx.globalAlpha = 0.32 * (e.t / e.life); ctx.fillStyle = e.color; ctx.fillRect(0, 0, W, H); ctx.restore();
-  }
-  // 필살기 연출: 가장자리가 어두워지며 해머 색으로 물들고, 화면 가장자리에서 집중선이 모입니다.
-  for (const e of G.fx) if (!G.wx && e.type === 'cutin') {
-    const k = 1 - e.t / e.life, env = k < 0.15 ? k / 0.15 : Math.max(0, 1 - (k - 0.3) / 0.7);
-    ctx.save();
-    const g = ctx.createRadialGradient(W / 2, H * 0.62, H * 0.25, W / 2, H * 0.62, H * 0.95);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(8,4,24,0.62)');
-    ctx.globalAlpha = env; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = e.color; ctx.lineWidth = 1.5; ctx.globalAlpha = env * 0.7;
-    for (let i = 0; i < 34; i++) {
-      const a = (i / 34) * Math.PI * 2 + 0.3, r0 = H * (0.62 - 0.22 * k) + (i % 3) * 18, r1 = r0 + 40 + (i % 5) * 16;
-      ctx.beginPath(); ctx.moveTo(W / 2 + Math.cos(a) * r0 * 1.55, H * 0.62 + Math.sin(a) * r0); ctx.lineTo(W / 2 + Math.cos(a) * r1 * 1.55, H * 0.62 + Math.sin(a) * r1); ctx.stroke();
-    }
-    ctx.restore();
-  }
+  bossArt('screen');
+  drawHUD();
+  bossArt('top');
+  for (const e of G.fx) if (e.type === 'cine') drawCine(e);
+  drawSceneCard();
+  window.CHAPTER_VIEW?.title(ctx,G);
   const skinNews = window.SKINS.message();
   if (skinNews) text(skinNews, W / 2, 128, 11, '#aef7e6', 'center');
   drawPov();
@@ -1710,37 +1556,46 @@ function draw() {
 // ---------- 반복 ----------
 const STEP = 1000 / 60;
 let acc = 0, last = performance.now(), wasPaused=false;
+const slow = { left: 0, rate: 1 };   // 마지막 한 마리, 끝까지 모은 한 방에서 잠깐 느려진다(밀리초, 배속)
+const VIEW = GAME_CONFIG.view, MAX_STEP = GAME_CONFIG.engine.maxDt * 1000;
+const gate = window.ENGINE.createGate(() => !!G.huntReady && G.huntReady());
+const booting = document.querySelector('#ui .boot');   // 그림을 받는 동안 보이는 글
+// 가상 화면은 1280x720으로 고정한다. 창 크기와 화소 배율은 마지막 배율에만 쓴다.
+// 도트가 뭉개지지 않게 배율은 반 칸 단위로 맞춘다.
 function resize() {
-  const dpr = Math.min(G.wx ? 2 : 3, Math.max(1, Math.round((window.devicePixelRatio || 1) * cv.clientWidth / W)));
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const wanted = (window.devicePixelRatio || 1) * cv.clientWidth / VIEW.width;
+  const scale = Math.min(G.wx ? 1 : VIEW.maxScale, Math.max(1 / VIEW.unit, Math.round(wanted * VIEW.unit) / VIEW.unit));
+  const width = VIEW.width * scale, height = VIEW.height * scale;
+  if (cv.width !== width) { cv.width = width; cv.height = height; }
+  // 창 크기와 딱 나누어떨어지지 않을 때 도트 방식으로 늘리고 줄이면 글자가 깨진다.
+  const fit = wanted / scale, smooth = Math.abs(fit - Math.round(fit)) < .01 && fit > .5 ? 'pixelated' : 'auto';
+  if (cv.style.imageRendering !== smooth) cv.style.imageRendering = smooth;
+  const unit = VIEW.unit * scale;
+  ctx.setTransform(unit, 0, 0, unit, 0, 0);
   ctx.imageSmoothingEnabled = false;
 }
 function tick() {
-  const before = G.hitstop;
+  const frozen=G.wx?.hunt && G.wx.stop>0;
   capture();
   G.step(readInput());
   impact.receive();
-  advanceVisuals();
-  if(impact.hold()>0) { previous.clear(); oldCamera=camera; }
-  // 타격 정지 중에는 눌린 버튼을 남겨 두었다가 풀린 뒤 전달합니다.
-  if (before === 0) tapped.clear();
+  window.SHOW_HUD?.tick(window.CHAPTER_VIEW?.titled);
+  if(!frozen) advanceVisuals();
+  tapped.clear();
   if (shake > 0) shake--;
   for (const e of G.events) {
+    if(e.type==='checkpoint' || e.type==='runover') keepChapter();   // 방송이 끝나면 G.checkpoint가 비어 저장도 지워진다
+    if(e.type==='slow') { slow.left=Math.max(slow.left,e.ms); slow.rate=e.rate; }
+    window.SHOW_HUD?.event(e); window.SHOW_PAD?.event(e);
+    if(['checkpoint','runover','slow','stamp','retitle','set','battery','doll','shop'].includes(e.type)) continue;
     if (G.wx && G.wx.hunt && e.type === 'huntBeat') {
       tone(156, .19, 'sine', .24, .31);
       tone(294, .065, 'triangle', .075, .42);
       continue;
     }
-    if (SOUNDS[e.type] && (!(G.mg && G.mg.hush) || e.type === 'magician')) SOUNDS[e.type](e);
-    if (e.type === 'hurt' || e.type === 'boom' || e.type === 'bossdown' || e.type === 'rage' || e.type === 'super') shake = 10;
+    if (!playEvent(e) && SOUNDS[e.type] && (!(G.mg && G.mg.hush) || e.type === 'magician')) SOUNDS[e.type](e);
+    if (e.type === 'hurt' || e.type === 'boom' || e.type === 'bossdown' || e.type === 'rage' || e.type === 'super') shake = 10 * opt().shake;
     streamChat(e);
-
-    if (G.wx && G.wx.hunt) continue;
-
-    if (e.type === 'just' && slowmo <= 0 && !(G.wx && G.wx.hunt)) { slowmo = 24; slowMax = 24; focus = { x: e.x, y: e.y }; }
-    if (e.type === 'super') { slowmo = 40; slowMax = 40; focus = { x: e.x, y: e.y - 30 }; }
-    if (e.type === 'bossdown') { slowmo = 18; slowMax = slowmo; focus = { x: e.x, y: e.y - 20 }; }
   }
   G.events.length = 0;
 }
@@ -1748,7 +1603,7 @@ let celebrating=false;
 function partyFrame(){
   const party=window.DAY200;
   if(!celebrating){
-    celebrating=true;ghosts=[];tapped.clear();mouse.down=false;
+    celebrating=true;ghosts=[];tapped.clear();mouse.down=false;G.host.root.style.display='none';
     for(const name of ['bell','cotton','churang','party','glow','fanart'])img('foes/'+name+'-normal');
     img('bg/day200');
     if(bgmGain)bgmGain.gain.value=0;
@@ -1760,7 +1615,7 @@ function partyFrame(){
     tapped.clear();party.step(input,tone);acc-=STEP;
   }
   if(!party.active){
-    celebrating=false;ghosts=[];tapped.clear();held.clear();blocked.clear();mouse.down=false;mouse.wheel=0;acc=0;
+    celebrating=false;ghosts=[];tapped.clear();held.clear();blocked.clear();mouse.down=false;mouse.wheel=0;acc=0;G.host.root.style.display='';
     updateBgm();return;
   }
   resize();party.draw(ctx,img,ready,drawRag);
@@ -1768,14 +1623,21 @@ function partyFrame(){
 function frame(now) {
   // 일시적인 효과음·그리기 오류가 다음 프레임까지 끊지 않도록 먼저 예약한다.
   requestAnimationFrame(frame);
+  if(tabHidden || !gate(now)) {
+    if(booting?.isConnected) booting.textContent='방송 준비 중 '+Math.floor(window.ENGINE.arrived()*100)+'%';
+    last=now; acc=0; return;
+  }
   if(wasPaused!==paused) { capture(); last=now; acc=0; wasPaused=paused; }
-  const elapsed=Math.min(100,Math.max(0,now-last));
+  const elapsed=Math.min(MAX_STEP,Math.max(0,now-last));
   let budget=paused?0:elapsed;
+  if(slow.left>0 && budget>0) {
+    const spent=Math.min(slow.left,budget);
+    slow.left-=spent; budget-=spent*(1-slow.rate);
+  }
   const uiTicks=budget/STEP;
   hitPop=Math.max(0,hitPop-uiTicks);
   chatQuiet=Math.max(0,chatQuiet-uiTicks);
   for(const c of chatLog) c.t+=uiTicks;
-  if(G.wx?.hunt || G.state!=='play') slowmo=0;
   last = now;
   if(window.DAY200?.active){acc+=elapsed;partyFrame();return;}
   if (G.wx && G.wx.hunt && !G.wx.story && G.wx.ending && G.state !== 'play') {
@@ -1789,32 +1651,36 @@ function frame(now) {
   }
 
   impact.sync();
+  guardInput();
+  if(G.wx?.scene?.slow && !G.wx.stop) budget*=GAME_CONFIG.filmRate;
+  if(G.wx?.scene && !G.wx.stop && G.wx.scene.age<GAME_CONFIG.knee+GAME_CONFIG.roar) budget*=GAME_CONFIG.sceneRate;
   while(budget>0) {
-    const hold=impact.hold();
-    if(hold>0) {
-      const spent=Math.min(hold,budget);
-      impact.advance(spent,true); budget-=spent;
-      continue;
-    }
-    const slow=impact.slow();
-    const rate=slowmo>0 ? 1/3 : slow>0 ? .38+.62*Math.exp(-slow/54) : 1;
-    const spent=Math.min(budget,(STEP-acc)/rate);
-    impact.advance(spent,false);
-    acc+=spent*rate; budget-=spent;
-    if(slowmo>0) slowmo=Math.max(0,slowmo-spent/STEP);
+    const spent=Math.min(budget,STEP-acc);
+    impact.advance(spent);
+    acc+=spent; budget-=spent;
     if(acc>=STEP-1e-7) {
       acc=0;
       tick();
     }
   }
+  guardInput();
   resize();
   paintWorld(acc/STEP);
-  renderUI();
+  window.SHOW_UI?.render();
   updateBgm();
 }
 requestAnimationFrame(frame);
 Object.defineProperty(G, 'paused', { get: () => paused, set: (v) => { paused = !!v; }, configurable: true }); // 생방송 개입(live.js)이 읽습니다
 Object.defineProperty(G, 'camX', { get: () => camX, configurable: true });
+// 규칙 쪽 resetGame()이 부른다. 화면에 남은 흔들림, 잔상, 눌린 키를 함께 지운다.
+G.onReset = () => {
+  shake = 0; slow.left = 0; ghosts = []; traces.clear?.(); previous.clear();
+  hitsSeen = 0; hitPop = 0; acc = 0; last = performance.now();
+  tapped.clear(); mouse.down = false; mouse.wheel = 0;
+  for (const code of held) blocked.add(code);
+  impact.clear();
+  window.SHOW_HUD?.reset();
+};
 G.liveChat = (who, text) => { chatLog.push({ who, text, churang: false, t: 0 }); if (chatLog.length > 4) chatLog.shift(); if (G.sp) G.sponsor.chat(text, who); if (G.sx) G.sns.chat(text, who); if (G.mg) G.magician.chat(text, who); };   // 후원 추랑이 투표
 window.RAG = G; // 점검용
 })();

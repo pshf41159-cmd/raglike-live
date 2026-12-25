@@ -139,7 +139,7 @@
   // ---------- 내 추랑이 ----------
   // 조종판의 키로 움직이는 적 추랑이. 보통 추랑이보다 생명이 조금 많습니다.
   let keys = {}, keysAt = 0;
-  const mine = () => G.foes.find((f) => f.drive && f.hp > 0);
+  const mine = () => G.foes.find((f) => f.drive === drive && f.hp > 0);   // 2~6장 졸개도 drive를 쓴다
   function pad(m) { keys = { left: !!m.left, right: !!m.right, jump: !!m.jump || keys.jump, hit: !!m.hit || keys.hit, shot: !!m.shot || keys.shot, dash: !!m.dash || keys.dash }; keysAt = Date.now(); }
   function drive(f) {
     if (Date.now() - keysAt > 1200) keys = {};   // 소식이 끊기면 멈춥니다

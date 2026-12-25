@@ -188,7 +188,7 @@
           const target = o.pile ? b.x : p.x;
           o.vx = clamp((target - o.x) * 0.05, -1, 1) * (o.pile ? 4 : 1.25);
           o.x += o.vx;
-          o.y = GROUND - Math.abs(Math.sin(o.t * 0.2)) * 7;
+          o.y = GROUND;
           if (struck({ x: o.x, y: o.y - 14, r: 14, get swing() { return o.swing; }, set swing(v) { o.swing = v; } })) { o.dead = true; sfx('pop'); burst(o.x, o.y - 14, 34); }
           else if (!o.pile && Math.abs(o.x - p.x) < 16 && p.y > GROUND - 30) {
             p.x = clamp(p.x + Math.sign(o.vx || 1) * 1.7, 20, 620);   // 밀치기
@@ -410,7 +410,7 @@
           hint('춤추는 동안 빈틈투성이! 마음껏 때리기');
           m.open = true; m.factor = 0.8;
           b.x = 420 + Math.sin(m.st * 0.09) * 50;
-          b.y = GROUND - Math.abs(Math.sin(m.st * 0.2)) * 16;
+          b.y = GROUND;
           b.dir = Math.sin(m.st * 0.2) > 0 ? 1 : -1;
           b.forcePose = m.st % 40 < 20 ? 'tell' : null;
           if (m.st % 24 === 1) sfx('trot', m.st % 48 < 24 ? 0 : 1);

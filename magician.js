@@ -69,12 +69,12 @@
         p.jumps = 0;
         return true;
       }
-      if (!a || a.t < a.def.wind || a.t >= a.def.wind + a.def.active + 2 || a.hit.has(key)) return false;
+      if (!a || a.t < a.def.wind || a.t >= a.def.wind + a.def.active + 2 || a.hitTargets.has(key)) return false;
       const d = a.def, reach = Math.max(d.reach, 40);
       const box = d.spin ? { x: p.x - reach, y: p.y - 20 - reach, w: reach * 2, h: reach * 2 }
         : { x: p.facing > 0 ? p.x - 8 : p.x + 8 - reach, y: p.y - p.h - d.up, w: reach, h: p.h + d.up };
       if (!hits(box)) return false;
-      a.hit.add(key);
+      a.hitTargets.add(key);
       return true;
     }
     function touch(r) {

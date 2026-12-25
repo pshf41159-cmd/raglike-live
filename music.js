@@ -65,6 +65,10 @@
 
     return {
       delay,
+      huntRain(t,duration,amount,pan) {
+        hiss(t,duration,amount,'bandpass',3250,pan,[[verb,.32]]);
+        hiss(t,duration*.74,amount*.47,'highpass',6400,-pan);
+      },
       kick(t, vol) {
         const e = env(t, vol, 0.002, 0.02, 0.22, 0, master);
         const o = osc('sine', 165, 0, t, e.end, e.in);
@@ -570,6 +574,7 @@
     sns2: make('광장의 소문 · 생중계', 'SNS 2페이즈', 196, snsTune, siege),
     magician: make('요술사의 원무', '마술사', 178, magicTune, battle),
     wildsHunt: make('말발굽', '와일즈 · 초원', 150, ridgeRun, ridgeBand(false)),
+    wildsHunt3: make('맞장단', '와일즈 · 협공', 172, ridgeSquall, ridgeBand(true)),
     wildsHunt2: make('빗속의 추격', '와일즈 · 폭우', 166, ridgeSquall, ridgeBand(true)),
     hunt: make('사냥의 북', '와일즈 1페이즈', 134, huntTune, battle),
     hunt2: make('사냥의 북 · 폭풍', '와일즈 2페이즈', 146, huntTune, siege),
@@ -598,13 +603,57 @@
     const band = makeBand(ctx, gain);
     band.delay.delayTime.value = 45 / track.bpm;   // 점8분음표 메아리
     let n = 0, next = ctx.currentTime + 0.06;
+    const hunting=id==='wildsHunt'||id==='wildsHunt2'||id==='wildsHunt3';
+    let encounter, swaps, pickup=0;
+    function huntPart(m,t,step,chord,spb) {
+      if(!m?.hunt || m.ending || m.stage==='draw') return;
+      // 솔이 연 공명장에는 피리로 응답하고, 결전은 일곱 박으로 북을 엇갈린다.
+      if(m.ally?.open && step%4===0){
+        const pitch=chord.v[(m.ally.notes+step/4)%3];
+        band.flute(t,pitch+12,spb*3,.092,.38);
+        band.lute(t+spb,pitch,.08,-.36,spb*2);
+      }
+      if(m.finale && [0,3,5].includes(n%7)) band.tabor(t,.14);
+      if(m.field?.returning && step%4===2) band.fiddle(t,chord.r+7,spb*2,.055,.45);
+      if(m.duo) {
+        const beat=step%8;
+        const note=chord.v[m.duo.index];
+        if(beat===0) band.fiddle(t,note,spb*3,.072,-.48);
+        if(beat===3) band.flute(t,note+12,spb*3,.095,.48);
+        if(beat===6) band.frame(t,.23);
+        if(m.duo.buff && beat===7 && !m.cancelled) band.lute(t,note+7,.18,.22,.24);
+      }
+      if(encounter!==m) { encounter=m; swaps=m.swaps; pickup=0; }
+      if(swaps!==m.swaps) {
+        swaps=m.swaps;
+        pickup=m.lock?6:4;
+      }
+      if(m.stage==='storm' || m.scene && !m.scene.film || m.phase) {
+        if(step===0) band.drone(t,chord.r,spb*9,.066);
+        band.huntRain(t,spb*4,.019+.048*m.weather,step%2 ? .52 : -.52);
+        if(step%4===0) band.fiddle(t,chord.r+12,spb*4,.065,-.32);
+      }
+      if(!pickup || m.stage==='storm') return;
+      // 무기 교체를 현재 마디의 화음으로 받는다.
+      const note=chord.v[(pickup-1)%3];
+      if(m.lock) {
+        band.fiddle(t,note,spb*.84,.059,pickup%2 ? .46 : -.46);
+        if(pickup===6 || pickup===3) band.tabor(t,.115);
+      } else {
+        band.lute(t,note+12,.16,.28,spb*3);
+        if(pickup===1) band.frame(t,.21);
+      }
+      pickup--;
+    }
     return {
       pump(ahead, rate, rage, layer) {
+        if(hunting && window.RAG?.paused) return;
         const spb = 60 / (track.bpm * (rate || 1)) / 4;
         if (next < ctx.currentTime) next = ctx.currentTime + 0.02;   // 탭이 잠들었다 깨면 밀린 음은 건너뜀
         while (next < ctx.currentTime + ahead) {
           const len=track.steps||16, i=n%len, c=track.chords[Math.floor(n/len)%16];
           if(layer!=='intro') schedule(band,track,n,next,spb,rage);
+          if(hunting) huntPart(window.RAG?.wx,next,i,c,spb);
           if(layer==='intro'||layer==='tension') {
             if(i%4===0) band.frame(next,layer==='intro' ? .14+.012*i : .19);
             if(i%4===2) band.lute(next,c.r+12,.13,-.43,.32);
@@ -623,5 +672,5 @@
     };
   }
 
-  window.MUSIC = { TRACKS, makeBand, schedule, player };
+  window.MUSIC = { TRACKS, makeBand, schedule, player, make, tune, strum };
 })();

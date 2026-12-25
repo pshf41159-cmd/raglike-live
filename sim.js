@@ -15,8 +15,13 @@ const BARD = typeof module !== 'undefined' ? require('./bard.js') : root.BARD;
   const OWN_PHASES = ['gambler', 'gamer', 'circus', 'magician', 'sns', 'wilds', 'bard'];
 const { HAMMERS, RELICS, FOES, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, GROUND, LAYOUTS, BOSS_LAYOUT, MESSAGES, TALK, TENSION, FAN, MASTERY, HAMMER_QUOTE, CHAT, TAUNT, HITS, PAD, ELITE, BOSS_RAGE, SUPER, HARD, JUST, MISSIONS, CONCEPTS, foeTierRange, DONOR, SPONSOR, HEIRS } = D;
 
+// 2~6장의 보스도 와일즈와 같은 자리에서 돈다. 규칙은 chapters/ 폴더에 있다.
+const star=kind=>kind==='wilds'||!!BOSSES[kind]?.duel;
+const {GAME_CONFIG:C,PLAYER_SIZE,combatSize,tellTicks,groundStride,weaponMotion}=typeof module!=='undefined'?require('./game-config.js'):root;
+const BUFFER=Math.max(1,Math.round(C.inputMs*.06));
 const GRAVITY = 0.36, MAX_FALL = 8, JUMP_V = 9.4;
-const DASH_TIME = 11, DASH_SPEED = 8.4, DASH_CD = 38;
+const ENGINE = typeof module !== 'undefined' ? require('./engine.js') : root.ENGINE;
+const DASH_TIME = C.dodge.frames, DASH_SPEED = C.dashSpeed, DASH_CD = C.footwork.dashCd;
 const SWAP_CD = 240;
 const MISSION_CHANCE = 0.5;
 const EVENT_CHANCE = 0.22, RISKY_COST = 25;
@@ -30,7 +35,7 @@ const ROOM_MODS = [
   { id: 'cheer', name: '응원 폭주', desc: '생명 +20, 시청자 +60', color: '#8be8a8' },
   { id: 'trolls', name: '악플 소나기', desc: '클리어 시청자 +40', color: '#ff8b9f' },
 ];
-const NO_INPUT = { left: false, right: false, down: false, jump: false, attack: false, skill: false, skill2: false, swap: false, mainSlot:false, steelSlot:false, dash: false, keyf: false };
+const NO_INPUT = { left: false, right: false, down: false, jump: false, attack: false, skill: false, skill2: false, swap: false, mainSlot:false, maulSlot:false, dash: false, keyf: false };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -42,7 +47,7 @@ const circleHits = (cx, cy, r, b) => {
 
 function createGame(rng = Math.random) {
   const G = {
-    state: 'title', frame: 0, events: [],
+    state: 'title', frame: 0, events: [], hitSerial: 0,
     chapter: 0, room: 0, layout: BOSS_LAYOUT, player: null,
     foes: [], shots: [], waves: [], zones: [], fx: [],
     waveLeft: 0, clearTimer: 0, rewards: [], talk: null, offer: [], hitstop: 0,
@@ -61,10 +66,10 @@ function createGame(rng = Math.random) {
 
   function newPlayer(first) {
     return {
-      x: 60, y: GROUND, w: 18, h: 38, vx: 0, vy: 0, facing: 1, onGround: true,
+      x: 60, y: GROUND, w: 18, h: PLAYER_SIZE, vx: 0, vy: 0, facing: 1, onGround: true,
       hp: 100, max: 100, invuln: 0, coyote: 0, jumpBuf: 0, jumps: 0, drop: 0,
       dash: 0, dashCd: 0, attack: null, attackBuf: 0, combo: 0, comboWindow: 0,
-      ownsSteel:false, steel:false, steelBase:0, curse:-1, hammers: [first], active: 0, skillCd: {}, swapCd: 0, cast: null, guardAura: 0, plunge: false,
+      encore:-1, ownsMaul:false, maul:false, maulBase:0, curse:-1, hammers: [first], active: 0, skillCd: {}, swapCd: 0, cast: null, guardAura: 0, plunge: false,
       relics: [], shieldUp: false, hurtPose: 0, prev: Object.assign({}, NO_INPUT),
       mastery: {}, evolutions: [],
     };
@@ -72,17 +77,180 @@ function createGame(rng = Math.random) {
 
   // ---------- 진행 ----------
   function openPick() {
-    G.offer = shuffle(Object.keys(HAMMERS)).slice(0, 3);
+    G.offer = shuffle(Object.keys(HAMMERS)).slice(0, G.show?.wide?.() ? 8 : 3);
     G.state = 'pick';
   }
+  // 재시작의 모든 초기화는 여기 한 곳에서 한다.
+  // first가 있으면 새 방송, 없으면 지금 든 망치와 강화만 남기고 같은 싸움을 처음으로 돌린다.
+  function resetGame(first) {
+    const kept = first === undefined ? G.player : null;
+    const fresh = newPlayer(first === undefined ? kept.hammers[0] : first);
+    if (kept) {
+      // 규칙과 화면이 같은 객체를 보고 있으므로 새로 만들지 않고 속만 비운다.
+      const { hammers, relics, mastery, evolutions } = kept;
+      for (const key in kept) if (!(key in fresh)) delete kept[key];
+      Object.assign(kept, fresh, { hammers, relics, mastery, evolutions });
+    } else {
+      G.player = fresh;
+      // 적, 페이즈, 빈틈, 보스 기믹
+      Object.assign(G, { foes: [], layout: BOSS_LAYOUT, waveLeft: 0, chapter: 0, room: 0, bossAt: 0, bossQueue: [], loop: 0, heirSeen: {},
+        gm: null, gx: null, cx: null, sp: null, mg: null, sx: null, wx: null, bd: null, mail: null, heat: 1 });
+    }
+    Object.assign(G, {
+      // 투사체, 충격파, 활성 이펙트
+      shots: [], waves: [], zones: [], fx: [], fields: [], events: [], delayed: [], circuit: [], pulses: [], linked: null, relay: {},
+      // 히트스톱, 화면 흔들림
+      hitstop: 0, quake: 0, hitSrc: null,
+      // 저주 계약과 앙코르
+      encoreOffer: false, practiceContract: false,
+      // 방송 기록과 이번 판의 진행
+      frame: 0, time: 0, viewers: 1, peakViewers: 1, kills: 0, reflects: 0, tension: 0, hype: 0, chain: 0,
+      hits: 0, hitT: 0, bestHits: 0, supers: 0, justs: 0, clips: [], beaten: [], rewards: [], talk: null,
+      donateT: 1500, clearTimer: 0, roomHurt: false, roomMod: null, mission: null, wet: 0, hitSerial: 0, firstBlowUsed: false,
+    });
+    skills.clear();
+    G.show?.clear();
+    G.onReset?.();
+  }
   function start(first) {
-    G.practiceContract=false; G.beaten = []; G.heirSeen = {};
-    Object.assign(G, { chapter: 0, room: 0, viewers: 1, peakViewers: 1, time: 0, kills: 0, reflects: 0, frame: 0, tension: 0, hype: 0, chain: 0, bossAt: 0, bossQueue: [], hits: 0, hitT: 0, bestHits: 0, supers: 0, justs: 0, clips: [], donateT: 1500, loop: 0 });
-    G.player = newPlayer(first);
+    resetGame(first);
+    G.chapter=G.show?.startAt||0;   // 가 본 장에서 시작할 수 있다
+    G.mail=newMail();
     G.concept = pick(CONCEPTS);
     if (G.concept.id === 'tank') { G.player.max += 25; G.player.hp = G.player.max; }
+    G.show?.begin();
     enterRoom();
-    say(TALK.start);
+    saveChapter();
+    G.chapterCard=(G.chapterCard||0)+1;
+    say(G.chapter && CHAPTERS[G.chapter].talk || TALK.start,nextMail);
+  }
+  // 골라야 할 코너가 남았으면 그것부터, 아니면 알림함을 연다.
+  const nextMail=()=>{ if(!G.show?.draft()) openInbox(); };
+  // ---------- 부재중 알림함 ----------
+  // 장마다 자기 알림함을 연다. 장에 적힌 값이 공통 값을 덮는다.
+  let T=D.MAIL;
+  const newMail=()=>{
+    T={...D.MAIL,...CHAPTERS[G.chapter].mail};
+    return {left:T.total,total:T.total,opened:0,rests:0,used:[],offer:[],card:null,cleared:0};
+  };
+  const between=([a,b])=>a+Math.floor(rng()*(b-a+1));
+  function dealMail() {
+    if(G.show) return G.show.deal(T);
+    const m=G.mail,p=G.player,[lo,hi]=T.tiers[Math.min(m.opened,T.tiers.length-1)];
+    const fresh=T.fights.filter(f=>f.tier>=lo && f.tier<=hi && !m.used.includes(f.line));
+    const pool=shuffle(fresh.length>=3?fresh:T.fights.filter(f=>f.tier>=lo-1 && f.tier<=hi));
+    // 보상 종류는 셋이 겹치지 않는다. 진화는 늘 하나 끼어 있다.
+    const gifts=['evolution',...shuffle(['relic','hammer','maxhp',...(m.opened?['evolution']:[])])].slice(0,3);
+    const cards=pool.slice(0,3).map((f,i)=>{
+      const mod=f.tier>1 && rng()<.4?pick(ROOM_MODS):null;
+      return {...f,mod,gift:gifts[i],count:between(T.count[f.tier])+(mod?T.twist:0)};
+    });
+    if(p.hp<p.max*T.restAt && m.rests<T.restMax) {
+      const [from,line]=T.rests[(m.opened+m.rests)%T.rests.length];
+      cards[2]={from,line,rest:true,gift:'heal',count:T.rest};
+    }
+    return shuffle(cards);
+  }
+  function openInbox() {
+    const m=G.mail;
+    Object.assign(G,{foes:[],shots:[],waves:[],zones:[],fields:[],roomMod:null,mission:null,job:null,shop:null});
+    if(m.left<=1) {
+      // 남은 하나는 와일즈 추랑이. 저주 계약을 고르고 바로 만난다.
+      m.left=1; m.card=null; G.room=ROOMS_PER_CHAPTER-1;
+      saveChapter(true);
+      if([].concat(bossRooms()[0])[0]==='wilds') G.offerContract(false);
+      else { G.room=ROOMS_PER_CHAPTER; enterRoom(); }
+      return;
+    }
+    m.offer=dealMail(); m.card=null;
+    if(G.show) saveChapter();
+    G.state='inbox';
+    emit('clash',{sfx:'notify'});
+  }
+  function openMail(i) {
+    const m=G.mail,c=m?.offer[i],p=G.player;
+    if(G.state!=='inbox' || !c) return;
+    emit('select');
+    m.opened++;
+    if(c.kind==='ad') { G.show.openShop(c); return; }
+    if(c.rest) {
+      m.rests++; if(G.run) G.run.stats.mails+=c.count;
+      m.left=Math.max(1,m.left-c.count);
+      p.hp=Math.min(p.max,p.hp+T.restHeal);
+      openInbox();
+      return;
+    }
+    m.used.push(c.line); m.card=c; G.room=c.room;
+    enterRoom();
+  }
+  // 다음 장. 들고 있는 것은 그대로, 알림함만 새로 연다. 쓰러지면 여기서 다시 시작한다.
+  const KEEP=['hammers','active','relics','evolutions','max','mastery','ownsMaul','maulBase','encore'];
+  function saveChapter(boss=false) {
+    const p=G.player,kept={};
+    for(const key of KEEP) kept[key]=p[key];
+    G.checkpoint=JSON.parse(JSON.stringify({boss,chapter:G.chapter,concept:G.concept?.id,viewers:G.viewers,loop:G.loop||0,kept,...G.show?.keep(boss)}));
+    emit('checkpoint');
+  }
+  function openChapter(boss=false,mail=null) {
+    G.room=0; G.bossAt=0; G.mail=newMail();
+    if(boss) G.mail.left=1;
+    if(mail) Object.assign(G.mail,mail);   // 쓰러진 자리의 알림함부터
+    enterRoom();
+    if(boss) { openInbox(); return; }
+    if(mail) { nextMail(); return; }
+    saveChapter();
+    G.chapterCard=(G.chapterCard||0)+1;
+    const lines=CHAPTERS[G.chapter].talk;
+    if(lines) say(lines,nextMail); else nextMail();
+  }
+  function retryChapter(from=G.checkpoint) {
+    if(!from || !CHAPTERS[from.chapter]) return false;
+    resetGame(from.kept.hammers[0]);
+    const kept=JSON.parse(JSON.stringify(from.kept));
+    Object.assign(G.player,kept,{hp:kept.max});
+    G.concept=CONCEPTS.find(c=>c.id===from.concept)||pick(CONCEPTS);
+    G.viewers=G.peakViewers=from.viewers||1;
+    G.loop=from.loop||0;
+    G.chapter=from.chapter;
+    G.show?.restore(from);
+    G.duelJump=from.boss?1:0;   // 다시 싸울 때는 등장 장면을 건너뛴다
+    openChapter(!!from.boss,from.mail);
+    return true;
+  }
+  // 알림 하나를 다 지웠다. 건수를 빼고 약속한 보상을 고르게 한다.
+  function settleMail() {
+    const m=G.mail,c=m.card,p=G.player,clean=!G.roomHurt;
+    const n=G.show?.tally(c,clean,T.noHit) ?? c.count+(clean?T.noHit:0);
+    m.left=Math.max(1,m.left-n); m.cleared=n;
+    p.hp=Math.min(p.max,p.hp+T.heal);
+    G.rewards=G.show?.gifts(c) || giftsOf(c.gift);
+    if(!G.rewards.length) { openInbox(); return; }
+    G.state='reward';
+    emit('clear');
+  }
+  function giftsOf(kind) {
+    const p=G.player,relics=shuffle(Object.keys(RELICS).filter(id=>!p.relics.includes(id)));
+    const evos=shuffle(D.EVOLUTIONS.map((_,i)=>i).filter(i=>!evolved(i))).map(id=>({type:'evolution',id}));
+    const hammers=shuffle(Object.keys(HAMMERS).filter(id=>!p.hammers.includes(id))).map(id=>({type:'hammer',id}));
+    if(kind==='evolution' && evos.length) return evos.slice(0,3);
+    if(kind==='hammer' && hammers.length) return hammers.slice(0,3);
+    const out=relics.slice(0,kind==='maxhp'?1:3).map(id=>({type:'relic',id}));
+    if(kind==='maxhp') { out.push({type:'maxhp'}); if(relics[1]) out.push({type:'risky',id:relics[1]}); }
+    return out;
+  }
+  // 고른 알림의 무리를 세운다. 두 번째 무리부터는 라그의 반대편에서 온다.
+  function mailWave(card) {
+    const list=card.waves[G.formation++],W=G.layout.width,flip=G.formation>1 && G.player.x>W/2;
+    let last=null;
+    for(const [kind,x,wait,y=GROUND] of list) {
+      const f=last=spawnFoe(kind,flip?W-x:x,y);
+      Object.assign(f,{t:wait,dir:flip?1:-1});
+    }
+    if(G.formation===card.waves.length) {
+      if(card.elite) makeElite(last);
+      if(G.hard) spawnFoe('bow',flip?45:635,GROUND).t=110;
+      if(rng()<(has('goldbell')?.35:.12)) spawnFoe('gold',flip?60:620,GROUND).life=480;
+    }
   }
   function say(lines, after) {
     G.talk = { lines, at: 0, after };
@@ -154,7 +322,7 @@ function createGame(rng = Math.random) {
   // ---------- 시청자 요청(방마다 가끔 나오는 작은 미션) ----------
   function startMission() {
     G.mission = null; G.voted = false;
-    if (isBossRoom() || (G.chapter === 0 && G.room === 0) || rng() > MISSION_CHANCE) return;
+    if (isBossRoom() || (G.chapter === 0 && G.room === 0) || G.mail?.card?.job || rng() > MISSION_CHANCE) return;
     const def = pick(MISSIONS);
     G.mission = { id: def.id, text: def.text, state: 'on', t: 0, n: 0 };
   }
@@ -176,19 +344,23 @@ function createGame(rng = Math.random) {
 
   function enterRoom() {
     const p = G.player;
-    G.layout = isBossRoom() ? BOSS_LAYOUT : {
+    const own=!isBossRoom() && CHAPTERS[G.chapter].rooms?.[G.room];
+    G.layout = isBossRoom() ? BOSS_LAYOUT : own ? {width:680,plats:own.plats,pads:[]} : {
       width: 680, plats: [
         [[100,216,120],[430,216,140]],
         [[230,276,240],[50,196,110],[510,196,110]],
         [[70,220,110],[485,220,110],[280,146,120]]
       ][G.room]
     };
-    if(!isBossRoom()) G.layout.pads=[[104,544],[105,565],[78,588]][G.room];
-    Object.assign(G,{circuit:[], pulses:[], formation:0, delayed:[], linked:null, relay:{}, roomTitle:D.WALL_ROOMS[G.room]});
-    Object.assign(p,{swapAt:-100,swapCd:0,shieldSwapUntil:0,sliding:0,boostUntil:0,charge:0,charged:0,attackBuf:0,coast:0,blinkTicks:0,stored:null,afterSpot:null,lastSwing:null});
+    if(!isBossRoom() && !own) G.layout.pads=[[104,544],[105,565],[78,588]][G.room];
+    Object.assign(G,{circuit:[], pulses:[], formation:0, delayed:[], linked:null, relay:{}, roomTitle:G.mail?.card?G.mail.card.from:D.WALL_ROOMS[G.room]});
+    G.heat=(CHAPTERS[G.chapter].heat||1)+(G.mail?T.heat*(1-G.mail.left/T.total):0);
+    Object.assign(p,{motion:null,loading:null,diveMotion:null,brake:0,stride:0,walking:false,pending:{},jumpBuf:0,swapAt:-100,swapCd:0,shieldSwapUntil:0,sliding:0,boostUntil:0,charge:0,charged:0,attackBuf:0,coast:0,blinkTicks:0,stored:null,afterSpot:null,lastSwing:null});
     Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, sp: null, mg: null, sx: null, wx: null, bd: null });
+    G.show?.clear();
     Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 40, combo: 0 });
-    if (G.room === 2) p.x = 274;
+    if (G.room === 2 && !own) p.x = 274;
+    G.gadgets=[]; G.openRoom?.(own);
     p.shieldUp = has('shield');
     if(has('thick')) p.hoodReady=true;
     G.state = 'play';
@@ -206,12 +378,21 @@ function createGame(rng = Math.random) {
       const team = [].concat(bossRooms()[G.bossAt || 0]);
       G.bossQueue = team.slice(1);
       summonBoss(team[0]);
+    } else if (G.mail) {
+      // 알림을 고르기 전에는 빈 방만 보인다.
+      const card=G.mail.card;
+      G.bossQueue=[]; G.waveLeft=card?card.waves.length:0;
+      if(card && !G.show?.enter(card)) {
+        spawnWave();
+        if(card.mod) applyRoomMod(card.mod);
+      }
     } else {
       G.bossQueue = [];
       G.waveLeft = conceptIs('horde') ? 3 : 2;
       spawnWave();
       if (!(G.chapter === 0 && G.room === 0) && rng() < ROOM_MOD_CHANCE) applyRoomMod(pick(ROOM_MODS));
     }
+    G.show?.arrive();
     emit('room');
   }
 
@@ -315,7 +496,7 @@ function createGame(rng = Math.random) {
   function summonBoss(key) {
     if (showKind(key)) spawnBoss(key, G.layout.width - 150);   // 새 후원 보스는 개막 장면에서 대사를 합니다
     else if (key === 'sponsor') startSponsorScene();
-    else { spawnBoss(key, G.layout.width - 150); if (key === 'wilds' && wilds.enter) wilds.enter(); say(TALK[key]); }
+    else { spawnBoss(key, G.layout.width - 150); if (star(key) && wilds.enter) wilds.enter(key); if (!G.wx?.hunt) say(TALK[key]); }   // 와일즈는 말 대신 등장 장면으로 들어온다
   }
   // 한 조의 다음 보스: 보상 화면 없이 같은 방을 비우고 바로 이어 싸웁니다.
   function handOff(gone) {
@@ -333,6 +514,7 @@ function createGame(rng = Math.random) {
   function spawnWave() {
     const ch = CHAPTERS[G.chapter];
     G.waveLeft--;
+    if(G.mail?.card) { mailWave(G.mail.card); return; }
     const round = G.formation++;
     if (round < 2 && G.room < 3) {
       const place = (kind,x,wait,y=GROUND,dir=-1) => Object.assign(spawnFoe(kind,x,y),{t:wait,dir});
@@ -409,6 +591,7 @@ function createGame(rng = Math.random) {
       hp, max: hp, state: 'spawn', t: 36 + Math.floor(rng() * 30), dir: -1, flash: 0, stun: 0, hitDone: false,
     };
     if (s.name) foe.tag = s.name;
+    if (s.brain) { foe.brain=s.brain; foe.drive=G.brains?.[s.brain]; }   // 장마다 하나씩 있는 새 졸개는 chapters/rooms.js가 움직인다
     if (kind === 'bystander') { foe.bg = true; foe.bgT = 230 + Math.floor(rng() * 60); }   // 처음엔 배경에서 구경하며 팝콘만 던집니다
     G.foes.push(foe);
     return foe;
@@ -440,7 +623,7 @@ function createGame(rng = Math.random) {
   const power = () => {
     const h = G.player ? G.player.hammers[G.player.active] : null;
     const mastered = h && G.player.mastery[h] >= MASTERY.at ? MASTERY.mul : 1;
-    return (conceptIs('glass') ? 1.3 : 1) * (conceptIs('skill') ? 0.9 : 1) * viewerBonus() * mastered * (G.hype > 0 ? TENSION.hypeMul : 1);
+    return (conceptIs('glass') ? 1.3 : 1) * (conceptIs('skill') ? 0.9 : 1) * viewerBonus() * mastered * (G.hype > 0 ? TENSION.hypeMul : 1) * (G.show?.power() ?? 1);
   };
 
   // ---------- 방송 텐션 ----------
@@ -473,7 +656,7 @@ function createGame(rng = Math.random) {
     G.relay[kind]=G.frame;
   }
   function launch(f,vx,chain={pairs:new Map()},pull=false) {
-    if(f.boss || f.bg || !vx) return;
+    if(f.boss || f.heavy || f.bg || !vx) return;
     f.flight={chain,left:24,wall:false,pull};
     f.vx=vx; f.vy=-1.8; f.onGround=false; f.cue=false;
     if(f.hp>0) { f.stun=24; f.state='rest'; f.t=12; }
@@ -492,6 +675,7 @@ function createGame(rng = Math.random) {
     if(a.left%5===0) flare(f.x-vx,f.y,5,38,Math.sign(vx));
     if(!a.wall && (f.x<=f.w/2 || f.x>=G.layout.width-f.w/2)) {
       a.wall=true; a.left=18; a.pull=evolved(0);
+      if(a.pull && evolved(4) && !a.bellBorn) bellWaves(f,true);
       f.vx=-vx*.72; f.vy=-3; f.stun=18;
       emit('contact',{target:f,dir:Math.sign(vx),ms:50,chain:a.chain.count=(a.chain.count||0)+1});
       flare(f.x,f.y,5,110); G.quake=7; emit('boom');
@@ -505,14 +689,17 @@ function createGame(rng = Math.random) {
         seen.get(from).add(to);
       }
       o.openGuard=f.openGuard=60;
-      damageFoe(o,12,0,0);
+      const bump=G.show?.bump(o)||{dmg:12,keep:.75,self:.3,hop:-3};
+      damageFoe(o,bump.dmg,0,0);
       if(f.hp>0) damageFoe(f,12,0,0);
-      launch(o,vx*.75,a.chain);
-      f.vx=vx*.3; f.vy=-3;
+      launch(o,vx*bump.keep,a.chain);
+      f.vx=vx*bump.self; f.vy=bump.hop;
+      if(bump.roll) a.left=Math.max(a.left,16);   // 볼링 신발은 부딪혀도 안 멈춘다
+      G.show?.bumped(a.chain,o.x);
       if(o.kind==='shieldy') o.dir=Math.sign(vx)||1;
       flare(o.x,o.y,5,105,Math.sign(vx)); flare(o.x,o.y-16,0,68);
       if(evolved(6)) {
-        if(G.player.ownsSteel) { mark(f,true); mark(o,true); wire(f,o); }
+        if(G.player.ownsMaul) { mark(f,true); mark(o,true); wire(f,o); }
         G.linked=[f,o];
         f.linkUntil=o.linkUntil=G.frame+120;
       }
@@ -524,7 +711,7 @@ function createGame(rng = Math.random) {
     return true;
   }
   function damageFoe(f, amount, kbDir, kb) {
-    if (f.hp <= 0 || f.state === 'down') return false;
+    if (G.wx?.scene || f.hp <= 0 || f.state === 'down') return false;
     if (f.cine) { G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 14, text: '무적!', t: 24, color: '#ffe45c' }); return false; }
     if (f.bg) { if (G.frame - (f.bgMsgF || -99) > 40) { f.bgMsgF = G.frame; G.fx.push({ type: 'num', x: G.player.x, y: G.player.y - 70, text: '배경이라 못 때려!', t: 36, color: '#cfd6ff' }); } return false; }
     if (f.kind === 'critic') {
@@ -535,7 +722,7 @@ function createGame(rng = Math.random) {
       if (G.frame - (f.lastHitF || -99) > 7) f.chain = (f.chain || 0) + 1;
       f.lastHitF = G.frame; f.chainT = 90;
     }
-    let dmg = Math.round(amount * (f.p2 ? P2_DMG : 1) * (f.stun > 0 && f.boss ? 1.5 : 1) * (G.player.bPower > 0 ? 1.4 : 1) * (G.player.dWeak > 0 ? 0.7 : 1));
+    let dmg = Math.round(amount * (f.p2 && !star(f.kind) ? P2_DMG : 1) * (f.stun > 0 && f.boss ? 1.5 : 1) * (G.player.bPower > 0 ? 1.4 : 1) * (G.player.dWeak > 0 ? 0.7 : 1) * (G.show?.marked(f) ?? 1));
     // 방패 막내: 앞에서 맞으면 거의 막습니다. 뒤로 돌아가 치거나 범위 기술로 노리세요.
     if(f.kind==='shieldy' && (has('armband') || G.hitSrc==='shot')) f.openGuard=60;
     if (f.kind === 'shieldy' && !(f.openGuard>0) && kbDir === -f.dir && f.state !== 'tell') {
@@ -548,21 +735,30 @@ function createGame(rng = Math.random) {
     if (f.kind === 'circus') { dmg = circus.takeHit(f, dmg); if (dmg <= 0) return true; }   // 서커스: 전환·마지막 공연
     if (showKind(f.kind)) { dmg = sponsor.takeHit(f, dmg); if (dmg <= 0) return true; }   // 후원: 방송 화면 장치
     if (f.kind === 'magician') { dmg = magician.takeHit(f, dmg); if (dmg <= 0) return true; }   // 마술사: 공연 칸·타격 도둑
-    if (f.kind === 'wilds') { dmg = wilds.takeHit(f, dmg); if (dmg <= 0) return true; }   // 와일즈: 상쇄·날씨 전환·마지막 장면
+    if (star(f.kind)) { dmg = wilds.takeHit(f, dmg); if (dmg <= 0) return true; }   // 와일즈: 상쇄·날씨 전환·마지막 장면
     if (f.kind === 'bard') { dmg = bard.takeHit(f, dmg); if (dmg <= 0) return true; }   // 음유시인: 박자·곡 전환·마지막 마침표
     if (f.kind === 'sns') { dmg = sns.takeHit(f, dmg); if (dmg <= 0) return true; }   // SNS: 붙잡힘·생방송·마지막 장면
     if (f.kind === 'gamer') { dmg = gamer.takeHit(f, dmg); if (dmg <= 0) return true; }   // 게이머: 설정창·카트리지 장치
+    if((f.brain || f.heavy) && G.show) { dmg=G.show.take(f,dmg); if(dmg<=0) return true; }   // 새 알림의 추랑이들은 맞는 법이 저마다 다르다
     f.hp -= dmg;
+    if(f.state==='note' && dmg>0) {
+      f.state='rest'; f.t=8; f.stun=Math.max(f.stun,C.noter.fumble); f.noted=false;
+      G.fx.push({type:'num',x:f.x,y:f.y-f.h-18,text:'내 수첩!',t:44,color:'#cfe9ff'});
+    }
     if(!f.boss && dmg>0) emit('contact',{target:f,dir:kbDir||Math.sign(f.x-G.player.x)||G.player.facing,ms:kb>=5?50:40});
     f.flash = 8;
-    G.fx.push({ type: 'num', x: f.x + (rng() - 0.5) * 16, y: f.y - f.h - 4, text: String(dmg), t: 34, color: '#fff' });
+    // 치명타 숫자는 와일즈 화면이 따로 크게 그린다.
+    if(!(G.wx?.hunt && G.wx.crit?.t===G.wx.t)) G.fx.push({ type: 'num', x: f.x + (rng() - 0.5) * 16, y: f.y - f.h - 4, text: String(dmg), t: 34, color: '#fff' });
     // 맞은 적은 짧게 멈칫하고 거의 밀리지 않아, 다음 타를 바로 이어 넣을 수 있습니다.
-    if (f.kind === 'titan' && (f.state === 'tell' || f.state === 'act')) kb = 0;
+    if (f.heavy || f.kind === 'titan' && (f.state === 'tell' || f.state === 'act')) kb = 0;
     if (!f.boss && kb) { f.vx = kbDir * Math.min(kb, 2); f.stun = Math.max(f.stun, kb >= 5 ? 18 : 6); if (kb >= 5) f.vy = -3; }
     // 공중 띄우기 유지: 떠 있는 적을 치면 살짝 다시 올라가 콤보가 이어집니다.
-    if (!f.boss && !f.onGround) { f.vy = Math.min(f.vy, -2.6); f.stun = Math.max(f.stun, 22); }
+    if (!f.boss && !f.heavy && (!f.onGround || f.juggleUntil>G.frame)) {
+      f.juggleUntil=0; f.onGround=false;
+      f.vy = Math.min(f.vy, -2.6); f.stun = Math.max(f.stun, 22); }
     f.hurt = 14;
     G.hits++; G.hitT = Math.round(HITS.keep * (conceptIs('combo') ? 1.7 : 1)); G.bestHits = Math.max(G.bestHits, G.hits);
+    G.show?.combo();
     if (HITS.shout[G.hits]) {
       G.fx.push({ type: 'banner', text: G.hits + ' HIT · ' + HITS.shout[G.hits], t: 60, life: 60, color: '#ffe45c' });
       addTension(HITS.tension * 3);
@@ -573,10 +769,14 @@ function createGame(rng = Math.random) {
       flare(f.x,f.y-18,3,98); reflectInCircle(f.x,f.y-18,80);
     }
     if (f.hp <= 0) {
+      if(star(f.kind) && G.wx?.hunt && !G.wx.phase) {
+        wilds.awaken();
+        return true;
+      }
       // 보스는 체력바가 둘: 첫 번째가 다 닳으면 가득 채우고 2페이즈 (겜블러·게이머는 자기 막 구성 안에서 처리)
-      if (f.boss && !f.p2 && !OWN_PHASES.includes(f.kind) && !showKind(f.kind)) phase2(f); else killFoe(f);
+      if (f.boss && !f.p2 && !star(f.kind) && !OWN_PHASES.includes(f.kind) && !showKind(f.kind)) phase2(f); else killFoe(f);
     }
-    if(!f.boss && kb>=5 && kbDir) launch(f,kbDir*Math.max(9,kb*1.55));
+    if(!f.boss && kbDir && (kb>=5 || f.brain==='mini')) launch(f,kbDir*Math.max(9,kb*1.55));
     return true;
   }
   function phase2(f) {
@@ -585,9 +785,8 @@ function createGame(rng = Math.random) {
     for (const s of G.shots) if (!s.friendly) s.life = 0;
     for (const z of G.zones) z.t = 0;
     G.fx.push({ type: 'banner', text: '2페이즈! 체력 회복 · 대신 받는 피해 ' + P2_DMG + '배', t: 90, life: 90, color: '#ff3d5e' });
-    G.fx.push({ type: 'flash', t: 24, life: 24, color: '#ff3d5e' });
     G.fx.push({ type: 'num', x: f.x, y: f.y - f.h * f.scale - 20, text: BOSS_RAGE[f.kind] || '이제부터 진짜야!', t: 120, color: '#ff9db5' });
-    G.quake = Math.max(G.quake, 26); G.hitstop = Math.max(G.hitstop, 14);
+    G.quake = Math.max(G.quake, 26);
     if (Math.abs(p.x - f.x) < 140 && p.dash === 0) { p.vx = toward * 7; p.vy = -4; p.onGround = false; p.attack = null; }
     emit('rage', { kind: f.kind });
   }
@@ -605,7 +804,7 @@ function createGame(rng = Math.random) {
       emit('elitedown', { name: f.elite });
     }
     if (f.boss && has('overtime')) addViewers(200);
-    addViewers(f.boss ? 120 : f.kind === 'gold' ? 80 : conceptIs('horde') ? 16 : 8);
+    addViewers(f.boss ? 120 : f.kind === 'gold' ? 80 : conceptIs('horde') ? 16 : f.brain === 'mini' ? 3 : 8);
     if (f.kind === 'gold') G.fx.push({ type: 'banner', text: '황금 추랑이 격파! 대박!', t: 60, life: 60, color: '#ffe45c' });
     if (has('piggy') && !f.boss && rng() < 0.3) addViewers(15);
     if (has('snack') && !f.boss) {
@@ -623,10 +822,11 @@ function createGame(rng = Math.random) {
         G.fx.push({ type: 'num', x: G.player.x, y: G.player.y - 76, text: HAMMERS[id].name + ' 익숙함!', t: 80, color: HAMMERS[id].color });
         emit('mastery');
       }
-      G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 22, text: CHAT[Math.floor(rng() * CHAT.length)], t: 48, color: '#cfe9ff' });
+      if (G.frame - (G.cheerAt ?? -999) > 90 || G.frame < G.cheerAt) { G.cheerAt = G.frame; G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 22, text: CHAT[Math.floor(rng() * CHAT.length)], t: 48, color: '#cfe9ff' }); }
     }
     if (f.boss && HEIRS[f.kind]) G.beaten = (G.beaten || []).filter((k) => k !== f.kind).concat(f.kind);
     emit(f.boss ? 'bossdown' : 'kill', { x: f.x, y: f.y, kind: f.kind });
+    G.show?.killed(f);
     if (has('leech')) G.player.hp = Math.min(G.player.max, G.player.hp + 3);
     if (has('sticker')) addViewers(3);
     if (f.boss && has('popbox')) G.player.hp = Math.min(G.player.max, G.player.hp + 25);
@@ -640,7 +840,7 @@ function createGame(rng = Math.random) {
   // 저스트 회피: 대시를 막 시작했을 때 맞을 뻔하면 한 번만 발동합니다.
   function justDodge(fromX) {
     const p = G.player;
-    if (p.dash <= 0 || p.justDone || p.dash < DASH_TIME - JUST.window || G.state !== 'play') return false;
+    if (p.dash <= 0 || p.justDone || p.dash < DASH_TIME - JUST.window - (G.show?.leeway() ?? 0) || G.state !== 'play') return false;
     p.justDone = true;
     if(evolved(7)) p.afterSpot={x:p.x,y:p.y};
     p.justT = JUST.buff;
@@ -657,6 +857,7 @@ function createGame(rng = Math.random) {
     G.fx.push({ type: 'num', x: p.x, y: p.y - 50, text: '저스트 회피!', t: 50, color: '#9ff3ff' });
     G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, r: 46, t: 18, color: '#9ff3ff' });
     emit('just', { x: p.x, y: p.y - 20, from: fromX });
+    G.show?.dodged(fromX);
     if (G.mission && G.mission.id === 'just') missionDone();
     if (G.mission && G.mission.state === 'on' && G.mission.id === 'just2' && ++G.mission.n >= 2) missionDone();
     if (has('mirror')) {
@@ -670,7 +871,8 @@ function createGame(rng = Math.random) {
     return true;
   }
 
-  function hurtPlayer(amount, fromX) {
+  function hurtPlayer(amount, fromX, source) {
+    if(G.wx?.scene) return;
     const p = G.player;
     if (p.dash > 0) justDodge(fromX);
     if (p.invuln > 0 || G.state !== 'play') return false;
@@ -680,11 +882,14 @@ function createGame(rng = Math.random) {
       emit('block');
       return false;
     }
+    if (G.show?.guard()) return false;
     let dmg = amount * CHAPTERS[G.chapter].dmgMul * (G.hard ? HARD.dmgMul : 1) * (hammer().guard || 1) * (p.guardAura > 0 ? 0.3 : 1) * (conceptIs('glass') ? 1.4 : 1) * (conceptIs('donor') ? 1.2 : 1) * (conceptIs('combo') ? 1.15 : 1) * (1 + 0.25 * (G.loop || 0)) * (p.dFragile > 0 ? 1.5 : 1);
-    dmg = Math.max(1, Math.round(dmg));
+    dmg = Math.max(1, Math.round(dmg * (G.show?.soften() ?? 1)));
     p.hp -= dmg;
-    p.invuln = 70;
+    G.show?.hurt(source);
+    p.invuln = Math.round((G.wx?.hunt?C.fury.mercy:70)*(p.encore===1?.5:1));
     p.hurtPose = 16; p.charge=p.charged=p.attackBuf=0;
+    p.motion=p.loading=p.diveMotion=null; p.brake=0;
     if(has('cushion')) { reflectInCircle(p.x,p.y-18,90); flare(p.x,p.y,5,140); }
     p.vy = -3.5;
     p.vx = fromX > p.x ? -4 : 4;
@@ -694,11 +899,11 @@ function createGame(rng = Math.random) {
       for(const dir of [-1,1]) wave(p.x,dir,6,10,true);
     }
     p.attack = null; p.cast = null; p.plunge = false; p.combo = 0;
-    G.viewers = Math.max(1, Math.round(G.viewers * (has('loyal') ? 0.92 : 0.65)));
+    G.viewers = Math.max(1, Math.round(G.viewers * (has('loyal') ? 0.92 : G.show ? D.SHOW.FX.hurtViewers : 0.65)));
     G.chain = 0; G.hits = 0; G.hitT = 0; G.roomHurt = true;
     G.tension = Math.max(0, G.tension - TENSION.hurtDrop);
     G.fx.push({ type: 'num', x: p.x, y: p.y - 44, text: '-' + dmg, t: 40, color: '#ff7b7b' });
-    emit('contact',{target:p,dir:fromX>p.x?-1:1,ms:50});
+    emit('contact',{target:p,source,dir:fromX>p.x?-1:1,ms:50});
     emit('hurt');
     if (G.mission && G.mission.id === 'nohit') missionFail();
     if (has('thorn')) {
@@ -706,6 +911,7 @@ function createGame(rng = Math.random) {
       G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, r: 80, t: 16, color: '#ff9db5' });
       for (const o of G.foes) if (o.hp > 0 && circleHits(p.x, p.y - 20, 80, body(o))) damageFoe(o, 18 * power(), Math.sign(o.x - p.x) || 1, 4);
     }
+    if (p.hp <= 0) G.show?.spare(dmg);
     if (p.hp <= 0 && has('encore') && !p.encored) {
       // 앙코르: 한 번만 쓰러지다 말고 다시 일어납니다.
       p.encored = true;
@@ -717,13 +923,19 @@ function createGame(rng = Math.random) {
       emit('encore');
       return true;
     }
-    if (p.hp <= 0) { p.hp = 0; G.state = 'dead'; emit('dead'); }
+    if (p.hp <= 0) {
+      p.hp=0; G.state='dead'; p.deathAge=0;
+      C.spriteTick(p,p.maul?'maul':'rag','dead',0);
+      G.show?.fell(source);
+      emit('dead');
+    }
     return true;
   }
 
   // ---------- 알림(탄) ----------
   function shoot(x, y, vx, vy, opts) {
     const s = Object.assign({ x, y, vx, vy, r: 9, grav: 0, friendly: false, dmg: 10, text: pick(MESSAGES), life: 420, bomb: false, from: x }, opts);
+    s.r=Math.max(combatSize('projectile')/2,Math.min(PLAYER_SIZE*.8,s.r));
     G.shots.push(s);
     return s;
   }
@@ -747,7 +959,7 @@ function createGame(rng = Math.random) {
     const dmg = 24 * power();
     relay('reply');
     s.reply=true;
-    if(G.player.ownsSteel && s.arrow) {
+    if(G.player.ownsMaul && s.arrow) {
       G.player.boostUntil=G.frame+90;
       if(s.source?.hp>0) { wire(s,s.source); mark(s.source,true); }
     }
@@ -781,12 +993,14 @@ function createGame(rng = Math.random) {
       G.fx.push({ type: 'num', x: G.player.x, y: G.player.y - 60, text: '시청자 응원 ♥ ' + G.chain + '연속', t: 70, color: '#ff9db5' });
       emit('fan');
     }
-    G.hitstop = Math.max(G.hitstop, 4);
     G.fx.push({ type: 'ring', x: s.x, y: s.y, r: 20, t: 10, color: '#fff2a8' });
     emit('reflect', { x: s.x, y: s.y });
+    G.show?.replied(s);
   }
   function reflectInBox(box) {
-    for (const s of G.shots) if (!s.friendly && s.life > 0 && circleHits(s.x, s.y, s.r, box)) reflect(s);
+    // 스팸은 때를 맞춰야 한다. 망치가 내려오기 시작한 뒤에만 되받아친다.
+    const a=G.player.attack, late=!a || !a.holding && a.t>=a.def.wind-D.SHOW?.JOB.spam.early;
+    for (const s of G.shots) if (!s.friendly && s.life > 0 && (!s.spam || late) && circleHits(s.x, s.y, s.r, box)) reflect(s);
   }
   function reflectInCircle(x, y, r) {
     for (const s of G.shots) if (!s.friendly && s.life > 0 && Math.hypot(s.x - x, s.y - y) <= r + s.r) reflect(s);
@@ -812,12 +1026,17 @@ function createGame(rng = Math.random) {
       s.life--;
       if (s.friendly) {
         for (const f of G.foes) {
-          if (f.hp > 0 && (!s.route?.length || f===s.route[0]) && circleHits(s.x, s.y, s.r, body(f))) {
-            G.hitSrc = 'shot'; damageFoe(f, s.dmg * (s.big ? 2.2 : 1) * (s.mega ? 1.5 : 1), Math.sign(s.vx) || 1, 3); G.hitSrc = null;
+          if (f.hp > 0 && f !== s.skip && (!s.route?.length || f===s.route[0]) && circleHits(s.x, s.y, s.r, body(f))) {
+            G.hitBy = s; G.hitSrc = 'shot'; damageFoe(f, s.dmg * (s.big ? 2.2 : 1) * (s.mega ? 1.5 : 1), Math.sign(s.vx) || 1, 3); G.hitSrc = null; G.hitBy = null;
             if(s.reply && !f.boss) {
-              if(G.player.ownsSteel) { mark(f,true); if(s.source) wire(f,s.source); }
+              if(G.player.ownsMaul) { mark(f,true); if(s.source) wire(f,s.source); }
               const dir=Math.sign((s.source?.x??s.from)-f.x)||Math.sign(s.vx)||1;
-              launch(f,dir*11,undefined,evolved(1)&&!s.hooked);
+              launch(f,dir*(s.push??11),undefined,evolved(1)&&!s.hooked);
+              if(s.fromStore && evolved(1) && !s.hooked) {
+                for(const o of G.foes) if(o!==f && o.hp>0 && !o.bg && !o.boss && Math.abs(o.x-f.x)<122) {
+                  launch(o,dir*9,undefined,true); wire(f,o);
+                }
+              }
               s.hooked=true;
               flare(f.x,f.y-16,0,80,dir);
               if(has('bigback')) {
@@ -826,25 +1045,25 @@ function createGame(rng = Math.random) {
               }
               if(s.route?.length) { s.route.shift(); if(s.route.length) break; }
             }
-            if (f.boss && f.hp > 0 && f.stun <= 0 && ++f.poise >= 6) {
+            if (f.boss && f.hp > 0 && !s.auto && f.stun <= 0 && ++f.poise >= 6) {
               f.poise = 0; f.stun = f.p2 ? 60 : 150; f.state = 'rest'; f.t = 30; f.vx = 0;
               G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 18, text: '말문 막힘!', t: 80, color: '#fff2a8' });
               emit('stagger');
             }
-            s.life = 0;
+            if(!(s.reply && G.show?.replyHit(s,f))) s.life = 0;
             break;
           }
         }
       } else if (p.guardAura > 0 && Math.hypot(s.x - p.x, s.y - (p.y - 20)) <= 36 + s.r) {
         reflect(s);
-      } else if (s.life > 0 && circleHits(s.x, s.y, s.r - 2, body(p))) {
+      } else if (s.life > 0 && circleHits(s.x, s.y, s.r, body(p))) {
         if (p.dash > 0 && has('dashcut')) reflect(s);
-        else if (p.dash <= 0) { if (hurtPlayer(s.dmg, s.x) && s.debuff) p[s.debuff] = 300; s.life = 0; }
+        else if (p.dash <= 0) { if (hurtPlayer(s.dmg, s.x, s.source) && s.debuff) p[s.debuff] = 300; s.life = 0; }
         else justDodge(s.x);
       }
       if (s.bomb && !s.friendly && s.y >= GROUND - 6 && s.life > 0) {
         G.fx.push({ type: 'ring', x: s.x, y: GROUND - 8, r: 38, t: 18, color: '#ffab76' });
-        if (circleHits(s.x, GROUND - 8, 38, body(p))) hurtPlayer(s.dmg, s.x);
+        if (circleHits(s.x, GROUND - 8, 38, body(p))) hurtPlayer(s.dmg, s.x, s.source);
         emit('boom');
         s.life = 0;
       }
@@ -854,7 +1073,7 @@ function createGame(rng = Math.random) {
 
   // 바닥 충격파: 되칠 수 없고 뛰어넘어야 합니다.
   function wave(x, dir, speed, dmg, friendly) {
-    G.waves.push({ x, dir, speed, dmg, friendly, w: 14, h: friendly ? 26 : 18, life: 110, hit: new Set() });
+    G.waves.push({ x, dir, speed, dmg, friendly, w: combatSize('wave'), h: combatSize('wave'), life: 110, hit: new Set() });
   }
   function updateWaves() {
     for (const w of G.waves) {
@@ -864,7 +1083,7 @@ function createGame(rng = Math.random) {
       const box = { x: w.x - w.w / 2, y: GROUND - w.h, w: w.w, h: w.h };
       if (w.friendly) {
         if(w.bell) reflectInCircle(w.x,GROUND-22,26);
-        for (const f of G.foes) if (f.hp > 0 && !w.hit.has(f) && overlap(box, body(f))) { w.hit.add(f); damageFoe(f, w.dmg, w.dir, 5); }
+        for (const f of G.foes) if (f.hp > 0 && !w.hit.has(f) && overlap(box, body(f))) { w.hit.add(f); damageFoe(f, w.dmg, w.dir, 5); if(w.fromWall && f.flight) f.flight.bellBorn=true; }
       } else if (!w.hit.has(G.player) && overlap(box, body(G.player))) {
         if (G.player.dash > 0) justDodge(w.x);
         else if (hurtPlayer(w.dmg, w.x)) w.hit.add(G.player);
@@ -900,10 +1119,11 @@ function createGame(rng = Math.random) {
 
   // ---------- 물리 ----------
   function physics(e, drop) {
-    const floaty = false;
-    e.vy = Math.min(e.vy + GRAVITY * (floaty ? 0.45 : 1), MAX_FALL);
+    // 라그는 올라갈 때보다 빠르게 떨어져 발이 바로 땅에 붙는다.
+    const quick=e===G.player && e.vy>0 && !e.plunge, slam=e===G.player && e.plunge;
+    e.vy = Math.min(e.vy + GRAVITY*(quick?C.footwork.fall:1), slam?C.footwork.plunge:quick?C.footwork.maxFall:MAX_FALL);
     e.x = clamp(e.x + e.vx, e.w / 2, G.layout.width - e.w / 2);
-    const prevY = e.y;
+    const prevY = e.y, fell = e.vy;
     e.y += e.vy;
     e.onGround = false;
     if (e.vy >= 0 && !drop) {
@@ -911,8 +1131,12 @@ function createGame(rng = Math.random) {
         if (prevY <= py + 0.01 && e.y >= py && e.x + e.w / 2 > px && e.x - e.w / 2 < px + pw) { e.y = py; e.vy = 0; e.onGround = true; break; }
       }
     }
-    const erased = false;
-    if (e.y >= GROUND && !erased) { e.y = GROUND; e.vy = 0; e.onGround = true; }
+    if (e.y >= GROUND) { e.y = GROUND; e.vy = 0; e.onGround = true; }
+    // 뛰어내린 라그는 짧게 웅크리며 먼지를 낸다. 움직이거나 치면 바로 이어진다.
+    if (e===G.player && e.onGround && fell>3 && !e.plunge) {
+      e.landAt=G.frame;
+      G.fx.push({type:'dust',x:e.x,y:e.y,t:14,life:14,big:fell>7});
+    }
   }
 
   // ---------- 플레이어 ----------
@@ -925,7 +1149,6 @@ function createGame(rng = Math.random) {
     G.delayed=G.delayed.filter(e=>{
       if(--e.delay>0) return true;
       const box=strikeBox(e,e.def,0);
-      flare(e.x+e.facing*e.def.reach*.5,e.y-22,1,e.def.reach*1.6,e.facing);
       G.fx.push({...e,type:'replay',t:12,life:12});
       reflectInBox(box);
       G.hitSrc='echo';
@@ -934,11 +1157,11 @@ function createGame(rng = Math.random) {
       return false;
     });
   }
-  function bellWaves(p) {
+  function bellWaves(p,fromWall=false) {
     if(!evolved(4)) return;
     for(const dir of [-1,1]) {
       wave(p.x,dir,7,14*power(),true);
-      G.waves[G.waves.length-1].bell=true;
+      Object.assign(G.waves.at(-1),{bell:true,fromWall});
     }
   }
   function wire(from,to) {
@@ -974,10 +1197,36 @@ function createGame(rng = Math.random) {
     }
     emit('bolt');
   }
-  function steelHit(a,f) {
-    if(f.boss) return;
+  function maulHit(a,f) {
     const p=G.player;
     wire(p,f);
+    // 뇌각추와 종·자석 진화의 결합. 한 번의 스윙으로 여러 대상을 맞혀도 한 번만 발동한다.
+    if(!a.resounded && a.level && (evolved(4)||evolved(5))){
+      a.resounded=true;
+      const tune=C.rain;
+      if(evolved(5)){
+        for(const o of G.foes){
+          const dx=f.x-o.x;
+          if(o===f || o.boss || o.hp<=0 || Math.abs(dx)>tune.pull) continue;
+          o.flight=null;
+          o.vx=clamp(dx/12,-tune.pullSpeed,tune.pullSpeed);
+          o.stun=Math.max(o.stun||0,12);
+          mark(o,true); wire(o,f);
+        }
+      }
+      if(evolved(4) && a.level===3){
+        for(const dir of [-1,1]){
+          wave(f.x,dir,tune.splitSpeed,tune.splitDamage*power(),true);
+          const pulse=G.waves.at(-1);
+          pulse.hit.add(f); pulse.bell=true;
+        }
+      }
+    }
+    if(f.boss) return;
+    if(a.def.motion==='swing' && f.hp>0) {
+      f.flight=null; f.stun=18; f.onGround=false;
+      f.vx=clamp((p.x+p.facing*C.maulPull-f.x)*.21,-16,16); f.vy=-2;
+    }
     if(a.level===3) {
       if(!a.discharged) {
         a.discharged=true;
@@ -1007,54 +1256,210 @@ function createGame(rng = Math.random) {
       return false;
     });
   }
+  const M=C.motion;
+  // 이미 사용한 이동분은 다시 더하지 않는다. 벽·발판·상대 몸 앞에서 남은 보폭은 버린다.
+  function safeStep(e,dx,targets) {
+    const sign=Math.sign(dx), half=e.w/2;
+    let room=sign>0?G.layout.width-half-e.x:e.x-half;
+    if(e.onGround && e.y<GROUND) {
+      const ledge=G.layout.plats.find(([x,y,w])=>y===e.y && e.x+half>x && e.x-half<x+w);
+      if(!ledge) return 0;
+      room=Math.min(room,(sign>0?ledge[0]+ledge[2]-e.x:e.x-ledge[0])-M.grip);
+    }
+    for(const o of targets) {
+      if(o.hp<=0 || o.forceHide || o.bg || o.state==='spawn' || o.y<=e.y-e.h || o.y-o.h>=e.y) continue;
+      const gap=(o.x-e.x)*sign;
+      if(gap>=0) room=Math.min(room,gap-half-o.w/2);
+    }
+    return sign*Math.max(0,Math.min(Math.abs(dx),room));
+  }
+  function carry(e,action,pose,dir,targets,input=0) {
+    const delta=(pose.offset-(action.offset||0))*dir;
+    action.offset=pose.offset;
+    if(delta && delta*input>=0) {
+      const allowed=safeStep(e,delta,targets);
+      e.x+=allowed;
+    }
+    e.motion=pose;
+  }
+  function bracePlayer(p) {
+    if(p.onGround) p.vx=0;
+    p.blinkTicks=0;
+    if(p.motion) p.motion={...p.motion,speed:0,fixed:true};
+  }
+  function hammerStep(p,dir,down,spd) {
+    const a=p.attack,c=p.cast;
+    const mass=M.hammer[p.maul?'maul':p.hammers[p.active]]||1;
+    p.motion=null;
+    if(p.dash || p.hurtPose || p.drop || (G.wx?.duck && down && p.onGround && !p.plunge)) { // 회피 우선
+      p.diveMotion=p.loading=null;
+      p.brake=0;
+      if(a) a.detached=true;
+      if(c) c.detached=true;
+      return;
+    }
+    if(p.plunge) {
+      const dive=p.diveMotion||(p.diveMotion={age:0});
+      const k=p.onGround?1:p.vy<0?0:clamp(++dive.age/M.swingTicks,0,1);
+      carry(p,dive,weaponMotion(mass,1,k,M.strideBase),p.facing,G.foes,dir);
+      return;
+    }
+    p.diveMotion=null;
+    if(!a && !c && !(p.charge>=M.chargeStart)) {
+      p.loading=null;
+      if(p.brake>0 && !dir && p.onGround) {
+        p.brake--; p.vx=0;
+        p.motion={...weaponMotion(mass,1,1),fixed:true,land:true};
+      } else p.brake=0;
+      return;
+    }
+    p.brake=0;
+    const action=a||c||(p.loading ||= {});
+    const weight=Math.min(M.maxMass,mass+(a?.finished||c?M.heavy:0)+(a?.level||0)*M.charge);
+    const d=a?.def;
+    const travel=M.strideBase+M.strideGain*(d?.dash||d?.lunge||c?.push||0)+(a?.rush?M.rushBonus:0);
+    let load=clamp((p.charge-M.chargeStart)/(M.chargeFull-M.chargeStart),0,1), swing=0;
+    if(a || c) {
+      if(a) {
+        p.loading=null;
+        const F=C.footwork,lifting=a.t<d.lift,past=a.t>=d.wind,free=a.t>=d.ends[9];
+        // 들어 올리는 동안에는 걸으면서 방향도 바꿀 수 있다. 찍은 뒤 눌러앉는 동안만 발이 묶인다.
+        if(lifting && dir && dir!==p.facing) p.facing=dir;
+        const step=heavyStep(a,weight,dir*p.facing);
+        a.run??=p.vx;
+        a.run+=((free?dir*spd:lifting?dir*spd*(a.holding?F.hold:F.lift):0)-a.run)*F.ease;
+        if(past && !free) a.run=0;
+        if(p.onGround && !p.sliding) p.vx=a.run;
+        if(a.t===d.lift && p.onGround && !a.holding) G.fx.push({type:'dust',x:p.x,y:p.y,t:14,life:14,big:false});
+        if(free) { p.motion=null; return; }
+        if(past && a.t>=d.wind+d.active && !p.onGround) a.detached=true;
+        if(a.detached) { p.motion=step; return; }
+        carry(p,a,step,p.facing,G.foes,0);
+        if(past && !p.sliding && !p.blinkTicks) bracePlayer(p);
+        return;
+      }
+      const wind=c.wind;
+      // 제동 뒤 방향키로 바로 빠져나갈 수 있고 다음 몰아치기는 새로 디딘다.
+      const last=wind;
+      if(action.t>=last && (dir || !p.onGround)) action.detached=true;
+      const t=action.t+1;
+      const left=wind-t;
+      const span=Math.max(1,wind);
+      const release=Math.min(M.swingTicks,Math.max(1,Math.floor(span/2)));
+      load=a?.level?1:clamp((span-left)/Math.max(1,span-release),0,1);
+      swing=clamp(1-left/release,0,1);
+      p.loading=null;
+    }
+    const pose=weaponMotion(weight,load,swing,travel);
+    if(action.detached) {
+      // 입력으로 고정을 풀어도 손과 몸은 같은 궤적을 마친다. 남은 이동량은 버린다.
+      p.motion=pose;
+      if(dir && p.onGround) p.vx=dir*spd;
+      return;
+    }
+    if(p.onGround && (a||c) && !p.sliding) p.vx=0;
+    carry(p,action,pose,p.facing,G.foes,dir);
+    if(swing===1 && !p.sliding && !p.blinkTicks) bracePlayer(p);
+  }
+  // 들 때는 뒤로 조금 물러나고, 떨어지는 망치의 무게가 몸을 앞으로 끌고 간다.
+  function heavyStep(a,weight,push) {
+    const {lift,fall,wind}=a.def,back=2,t=a.t+1,F=C.footwork;
+    // 떨어뜨리기 시작한 순간의 기세로 뛰어드는 거리를 정한다. 뒤로 누르면 제자리에서 찍는다.
+    if(t>lift) a.leap??=push<0?a.def.advance*.5:a.def.advance*F.leap+(a.running?F.runLeap:0);
+    const advance=a.leap||0;
+    const up=clamp(t/lift,0,1),down=clamp((t-lift)/fall,0,1);
+    // 낙하는 세제곱으로 가속한다. 망치 머리가 떨어지는 만큼 몸도 끝에서 확 끌려간다.
+    const drop=down**3,offset=t<=lift?-back*up*(2-up):-back+(back+advance)*drop;
+    return {...weaponMotion(weight,up,drop,0),speed:down>0&&down<1?advance*3*down*down/fall:0,offset};
+  }
   function startAttack(step) {
     const user=G.player;
-    const bonus=user.steel && user.boostUntil>G.frame;
+    const bonus=user.maul && user.boostUntil>G.frame;
     const level=Math.min(3,(user.charged||0)+(bonus?1:0));
     if(bonus) user.boostUntil=0;
-    if(level || user.steel && step>2) step=user.steel?0:hammer().combo.length-1;
+    if(level || user.maul && step>2) step=user.maul?0:hammer().combo.length-1;
     const p = G.player, h = hammer();
-    p.attack = { step, def: h.combo[step], t: 0, hit: new Set(), finished: step === h.combo.length - 1, rush: p.dashStrike > 0, just: p.justT > 0 };
+    p.attack = { step, def: h.combo[step], t: 0, hitInstanceId: ++G.hitSerial, hitTargets: new Set(), finished: step === h.combo.length - 1, rush: p.dashStrike > 0, just: p.justT > 0 };
     const a=p.attack;
     a.running=Math.abs(p.vx)>1.7 || a.rush;
-    a.level=level;
-    if(level) {
-      p.charged=0;
-      a.def={...a.def,wind:4,reach:a.def.reach+level*15,kb:6+level*2,
-        dmg:a.def.dmg+level*6,up:a.def.up+level*6,launch:0,grab:false,pull:0};
-    }
-    if(p.steel) {
-      const kind=level?['','thrust','rise','slam'][level]:['cut','rise','slam'][step];
-      const slam=kind==='slam', rise=kind==='rise';
-      a.finished=!!level || step===2;
-      a.steel=true;
-      a.def={steel:true,motion:kind,wind:slam?9:4,active:slam?6:4,rec:slam?11:6,
-        dmg:level?[0,26,32,45][level]:[16,18,28][step],kb:slam?8:2,
-        reach:kind==='thrust'?154:rise?82:96,up:rise?55:18,lunge:slam?2:kind==='thrust'?10:5,
-        launch:rise?-6:0,frames:slam?[18,19,19]:rise?[20,21,22]:kind==='thrust'?[15,16,17]:[12,13,14]};
-    }
-    if(has('spotlight') && isBossRoom()) a.def={...a.def,reach:a.def.reach+30};
-    if(has('firstblow')&&!G.firstBlowUsed) a.def={...a.def,reach:a.def.reach+95};
+    a.maul=p.maul; a.bonus=bonus;
+    // 누르고 있으면 머리 위에서 힘을 모으고, 놓을 때 한 번만 내려친다.
+    a.holding=!level && !!p.prev.attack && p.charge>0;
+    if(level && p.loading) a.offset=p.loading.offset;
+    heavyAttack(a,level);
+    // 이미 모은 힘은 들어 올리기를 되풀이하지 않고 바로 떨어진다.
+    if(level && p.charged) a.t=a.def.lift-1;
+    // 대시하던 기세로 치면 들어 올리는 앞부분을 건너뛴다.
+    else if(a.rush) a.t=Math.floor(a.def.lift*.5);
+    p.charged=0;
     if (p.attack.just) { p.justT = 0; G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, r: 34, t: 12, color: '#9ff3ff' }); }
     if (p.attack.rush && has('rush')) replay({x:p.x,y:p.y},{def:a.def,step:a.step,id:p.hammers[p.active],h:p.h,facing:p.facing},10);
-    if (p.attack.rush) { p.dashStrike = 0; p.vx = p.facing * DASH_SPEED; G.fx.push({ type: 'burst', x: p.x, y: p.y - 20, r: 40, t: 10, life: 10, color: h.color }); }
+    if (p.attack.rush) { p.dashStrike = 0; G.fx.push({ type: 'burst', x: p.x, y: p.y - 20, r: 40, t: 10, life: 10, color: h.color }); }
     if (!p.onGround && G.mission && G.mission.state === 'on' && G.mission.id === 'air' && ++G.mission.n >= 4) missionDone();
-    p.attackBuf = 0;
-    emit('swing', { heavy: p.attack.finished });
+    p.attackBuf = 0; p.attackDown=false;
+    a.animation=G.wx?.ally?.open?'joint_attack':'heavy';
+    a.sequence=G.frame;
+    emit('heavy',{part:'lift'});
+  }
+  const HEAVY=C.heavy;
+  // 설계표 한 줄을 판정, 이동, 그림이 함께 읽는 한 번의 휘두름으로 바꾼다.
+  function heavyDef(base,row,extra) {
+    const {special}=row,ends=[];
+    row.ticks.reduce((sum,n)=>(ends.push(sum+n),sum+n),0);
+    return {...base,launch:0,hop:0,dive:false,slam:false,spin:false,grab:false,pull:0,dash:0,teleport:false,bolt:0,
+      ...special,frames:base.frames,lift:row.lift,fall:row.fall,wind:row.lift+row.fall,active:row.active,
+      rec:row.sink+row.recover,chainAt:row.chainAt,ends,dmg:row.dmg,kb:row.kb,stop:row.hitstop,advance:row.advancePx,...extra};
+  }
+  // 평타와 모아치기가 모두 이 표를 쓴다. 공격 속도로 다시 나누지 않는다.
+  function heavyAttack(a,level) {
+    const p=G.player,id=p.maul?'maul':p.hammers[p.active],rows=HEAVY.swing[id]||HEAVY.swing.blade;
+    const row=level?HEAVY.swing.charge[level-1]:rows[Math.min(a.step,rows.length-1)];
+    const base=hammer().combo[p.maul?Math.min(a.step,hammer().combo.length-1):a.step],tool=ragTool(p);
+    const arc=combatSize('arc');
+    a.level=level;
+    a.finished=!!level || a.step===(p.maul?2:hammer().combo.length-1);
+    // 뇌각추는 끌어오기, 띄우기, 찍기가 차례로 이어진다.
+    const motion=p.maul?(level?['','drive','rise','slam'][level]:['swing','rise','slam'][a.step]):base.motion;
+    a.def=heavyDef(base,row,{maul:p.maul,motion,arc,reach:tool.length+20,
+      up:Math.max(arc-PLAYER_SIZE,tool.length-PLAYER_SIZE*.5),
+      dmg:Math.round(row.dmg*(level && p.maul?1.15:1))});
+    const extra=(has('spotlight') && isBossRoom()?18:0)+(has('firstblow') && !G.firstBlowUsed?95:0);
+    a.def.reach+=extra;
+    const {special}=row;
+    a.swing=level || special.slam || special.dive?'heavy':special.spin || special.launch?'whirl':
+      special.dash || special.hop || special.pull || special.grab || p.maul || a.running?'lunge':p.onGround?'heavy':'whirl';
+    a.extraReach=(level&&!p.maul?level*6:0)+extra;
+  }
+  // 버튼을 놓는 순간의 단계로 바꾼다. 들어 올린 자세는 그대로 이어진다.
+  function releaseHold(a) {
+    const p=G.player;
+    a.holding=false;
+    const at=HEAVY.chargeThresholds;
+    const level=p.charge>=at[2]?3:p.charge>=at[1]?2:p.charge>=at[0]?1:0;
+    if(!level) return;
+    heavyAttack(a,Math.min(3,level+(a.bonus?1:0)));
+    a.t=Math.max(a.t,a.def.lift-1);
   }
   // 마술사의 '반으로 자르기' 동안에는 망치가 떨어져 있는 상반신에서 나갑니다.
   const striker = () => G.player;
   function strikeBox(p, def, pad) {
     const reach = def.reach + pad, at = p;
     p = at;
-    return { x: p.facing > 0 ? p.x - 6 - pad : p.x + 6 + pad - reach, y: p.y - p.h - def.up - pad, w: reach, h: p.h + def.up + pad * 2 };
+    return { x: p.facing > 0 ? p.x - M.inset - pad : p.x + M.inset + pad - reach, y: p.y - p.h - def.up - pad, w: reach, h: p.h + def.up + pad * 2 };
   }
   function updateAttack() {
     const p = G.player, a = p.attack;
     if (!a) return;
     const d = a.def;
-    a.t++;
-    if (a.t === d.wind) {
+    // 머리 위에서 멈춘 동안에는 시간이 가지 않는다. 놓으면 그 자리에서 떨어진다.
+    if(a.holding && !p.prev.attack) a.holding=false;
+    if(!a.holding || a.t<d.lift-1) a.t++;
+    const pose=attackFrame(p,a);
+    if(a.t===d.lift) emit('heavy',{part:'wind'});
+    if(a.t===d.wind+d.active+a.def.ends[9]-a.def.ends[7]) emit('heavy',{part:'drag'});
+    const lastHead=a.head;
+    a.head=p.headAt=headOf(p,pose);
+    if (pose.impact && a.t===d.wind) {
       if(p.micReady) { p.micReady=false; wave(p.x,p.facing,6,10,true); }
       if(p.cheerReady) { p.cheerReady=false; replay({x:p.x,y:p.y},{id:p.hammers[p.active],h:p.h,step:a.step,def:d,facing:p.facing},22); }
       if(p.warm && a.level) {
@@ -1067,11 +1472,12 @@ function createGame(rng = Math.random) {
       if(has('nightowl') && p.hp<=p.max/2) reflectInCircle(p.x,p.y-18,92);
       if(has('lastsong') && p.hp<=p.max*.3 && a.finished) for(const dir of [-1,1]) wave(p.x,dir,7,16,true);
       if(a.level>=2) reflectInCircle(p.x,p.y-20,d.reach);
-      if(!a.steel && a.level===3) for(const dir of [-1,1]) wave(p.x,dir,6,14,true);
-      if(a.level && p.onGround) bellWaves(p);
+      if(!a.maul && a.level===3) for(const dir of [-1,1]) wave(p.x,dir,6,14,true);
+      if((a.level || a.maul && d.slam) && p.onGround) bellWaves(p);
+      if(a.maul && d.slam && !p.onGround) p.vy=MAX_FALL;
       if(a.level && p.stored) {
         shoot(p.x+p.facing*Math.min(48,d.reach),p.y-20,p.facing*10,0,
-          {...p.stored,x:p.x+p.facing*38,y:p.y-20,vx:p.facing*10,vy:0,life:100});
+          {...p.stored,fromStore:true,x:p.x+p.facing*38,y:p.y-20,vx:p.facing*10,vy:0,life:100});
         p.stored=null;
       }
       if (d.teleport) {
@@ -1085,76 +1491,122 @@ function createGame(rng = Math.random) {
           G.fx.push({ type: 'burst', x: p.x, y: p.y - 20, r: 60, t: 14, life: 14, color: hammer().color });
         }
       }
-      // 회전 공격: 판정 범위만큼 해머 색 고리와 방사선을 그립니다.
-      if (d.spin) {
-        G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, r: d.reach + 10, t: 14, color: hammer().color });
-        G.fx.push({ type: 'burst', x: p.x, y: p.y - 20, r: d.reach + 16, t: 12, life: 12, color: hammer().color, spokes: 10 });
-      }
       if (d.hop) { p.vy = d.hop; p.onGround = false; }
-      else if (!p.onGround) p.vy = Math.min(p.vy, -1.6);
-      p.vx = p.facing * ((d.dash || d.lunge) + (a.rush ? 5 : 0));
+      else if (!p.onGround && !(a.maul && d.slam)) p.vy = Math.min(p.vy, -1.6);
       if (d.bolt) {
         const f = nearestFoe(p.x, p.y - 20);
         if (f && Math.hypot(f.x - p.x, f.y - p.y) < 260) bolt(f, d.bolt);
       }
       if (a.finished && has('finisher')) { wave(p.x + p.facing * 24, p.facing, 6, 18 * power(), true); }
+      G.show?.impact(a);
     }
-    // 되치기는 타격 3프레임 전부터 받아 줍니다.
-    if (a.t >= d.wind - 3 && a.t < d.wind + d.active) reflectInBox(strikeBox(p, d, 4 + (hammer().reflectPad || 0)));
-    if (a.t >= d.wind && a.t < d.wind + d.active) {
-      const box = strikeBox(p, d, 0);
-      const at = striker(), inside = (f) => (d.spin ? circleHits(at.x, at.y - 20, d.reach, body(f)) : overlap(box, body(f)));
+    // 되치기는 누른 순간부터 망치가 땅에 닿을 때까지 받아 줍니다.
+    if (a.t >= HEAVY.reflectFrom && a.t < d.wind + d.active) reflectInBox(strikeBox(p, d, 4 + (hammer().reflectPad || 0)));
+    if (pose.active && a.t >= d.wind && a.t < d.wind + d.active) {
+      const at=striker(),tool=ragTool(p),shape=tool.blades[pose.weaponFrame];
+      const x=p.x+p.facing*pose.anchor.x,y=p.y+pose.anchor.y;
+      const contact=f=>{
+        const target=body(f);
+        if(d.spin && circleHits(at.x,at.y-20,d.reach,target))
+          return {x:f.x,y:f.y-f.h/2};
+        const left=p.facing>0?target.x-x:x-target.x-target.w;
+        for(const [row,l,r] of shape.spans){
+          if(y+row<target.y || y+row>=target.y+target.h) continue;
+          if(left<r+a.extraReach && left+target.w>l)
+            return {x:x+p.facing*Math.max(l,left),y:y+row};
+        }
+        // 지난 틱의 망치 머리와 지금 머리 사이도 훑어, 빠른 낙하가 상대를 건너뛰지 않게 한다.
+        const from=lastHead||a.head,far=Math.hypot(a.head.x-from.x,a.head.y-from.y);
+        for(let i=0,n=Math.ceil(far/C.engine.sweepStep);i<=n;i++){
+          const k=n?i/n:1,hx=from.x+(a.head.x-from.x)*k,hy=from.y+(a.head.y-from.y)*k;
+          if(circleHits(hx,hy,a.head.r,target)) return {x:clamp(hx,target.x,target.x+target.w),y:clamp(hy,target.y,target.y+target.h)};
+        }
+        return null;
+      };
       for (const f of G.foes) {
-        if (f.hp > 0 && !a.hit.has(f) && inside(f)) {
-          a.hit.add(f);
+        const point=f.hp>0 && !a.hitTargets.has(f) && contact(f);
+        if (point) {
+          a.hitTargets.add(f);
+          bracePlayer(p);
           G.firstBlowUsed=true;
           if(has('power') && !a.shard) {
             a.shard=true;
             shoot(f.x+p.facing*(f.w/2+10),f.y-f.h/2,p.facing*7,0,{friendly:true,dmg:10,life:26,text:'파편',shard:true});
           }
-          damageFoe(f, d.dmg * power() * (a.rush ? 1.4 : 1) * (a.just ? JUST.mul : 1), p.facing, d.kb);
-          if(a.steel) steelHit(a,f);
+          const beforeHit=f.hp;
+          a.contactPoint=point;
+          damageFoe(f, d.dmg * power() * (a.rush ? 1.4 : 1) * (a.just ? JUST.mul : 1) * (G.show?.blow(a) ?? 1), p.facing, d.kb);
+          if(G.wx?.scene) return; // 무릎을 꿇힌 타격 뒤에는 뇌각추 반동과 추가타를 남기지 않는다.
+          if(a.maul) maulHit(a,f);
+          G.show?.struck(a,f,point);
+          if(!a.drained && f.hp<beforeHit && (p.encore===1 && a.just || p.encore===2 && a.level)) {
+            a.drained=true;
+            p.hp=Math.min(p.max,p.hp+(p.encore===1?8:a.level*2));
+            if(p.encore===2) p.dashCd=0;
+            flare(p.x,p.y-20,3,60);
+          }
           // 끌어당기기: 판정 안의 적을 라그 쪽으로 당깁니다(너무 가까우면 멈춤).
           if (d.pull && f.hp > 0) {
             const gap = Math.abs(p.x - f.x) - 30;
-            if (gap > 0 && !f.boss) { f.flight=null; f.vx=Math.sign(p.x-f.x)*Math.min(gap,d.pull)*.23; }
+            if (gap > 0 && !f.boss && !f.heavy) { f.flight=null; f.vx=Math.sign(p.x-f.x)*Math.min(gap,d.pull)*.23; }
           }
           if (d.grab && f.hp > 0) {
-            if(!f.boss) { f.flight=null; f.vx=(p.x+p.facing*26-f.x)*.15; }
+            if(!f.boss && !f.heavy) { f.flight=null; f.vx=(p.x+p.facing*26-f.x)*.15; }
             if (!f.onGround) f.vy = 9;
             f.stun = Math.max(f.stun, 24);
           }
           // 띄우기: 적을 공중으로 올립니다. 떨어지는 동안 다시 맞힐 수 있습니다.
-          if (d.launch && !(a.steel && a.level===2) && f.hp > 0) { f.vy = d.launch; f.onGround = false; f.stun = Math.max(f.stun, 26); }
+          if (d.launch && !f.heavy && !(f.boss && a.maul) && !(a.maul && a.level===2) && f.hp > 0) { f.vy = d.launch; f.onGround = false; f.stun = Math.max(f.stun, 26); }
           if (d.slam && f.hp > 0) {
             // 떠 있는 적을 내려치면 바닥으로 꽂힙니다(튕겨 오르면 추가타).
             if (!d.launch && !f.boss && !f.onGround) f.vy = 10;
-            G.fx.push({ type: 'ring', x: f.x, y: GROUND - 4, r: 60, t: 16, color: hammer().color });
-            G.fx.push({ type: 'sig', id: 'quake', x: f.x, y: GROUND - 2, size: 120, t: 20, life: 20 });
+            if(!p.onGround && f.onGround) ragLayer(p,'ground',point.x,f.y);
           }
           if(!f.boss && f.flight && (a.level || a.finished)) {
-            f.vy=-1.8;
+            f.vy=a.maul && d.slam ? 10 : -1.8;
             if(a.running && a.finished && evolved(3) && f.hp>0) {
               f.flight=null; f.vx=p.vx; f.vy=p.vy=-8; f.onGround=p.onGround=false;
               p.jumps=0; p.dashCd=0;
+              if(evolved(6)) for(const o of G.linked||[]) {
+                if(o===f || o.hp<=0 || o.linkUntil<G.frame) continue;
+                wire(f,o); o.flight=null; o.vy=-8; o.vx=(f.x-o.x)/14; o.onGround=false; o.stun=24;
+              }
             }
           }
-          if(!f.boss) emit('contact',{target:f,dir:p.facing,ms:a.level?70:(a.finished||d.slam||d.launch||f.flight)?50:40,steel:!!a.steel});
+          if(!f.boss) emit('contact',{target:f,dir:p.facing,ms:a.level?70:(a.finished||d.slam||d.launch||f.flight)?50:40,maul:!!a.maul,sheetHit:true});
           if (a.finished || d.slam) G.quake = Math.max(G.quake, 9);
-          G.fx.push({ type: 'spark', x: clamp(f.x, box.x, box.x + box.w), y: f.y - f.h / 2, t: 10, color: hammer().color });
+          if(f.hp<beforeHit){
+            ragLayer(p,'flash',point.x,point.y);
+            // 히트스톱은 한 번 휘두를 때 첫 적중에만 건다.
+            if(!a.stopped && G.wx?.hunt) G.wx.stop=Math.max(G.wx.stop||0,d.stop);
+            if(!a.stopped && !G.wx?.hunt){
+              p.stop=d.stop; p.stopUnlock=G.frame+C.sword.lock;
+              emit('huntKick',{dir:p.facing,mass:p.maul?M.mass[13]:M.hammer[p.hammers[p.active]],vertical:d.slam?C.huntFX.vertical:C.huntFX.low});
+            }
+          }
+          if(!a.stopped) { a.stopped=true; emit('heavy',{part:'contact'}); }
           emit('hit', { heavy: a.finished });
         }
       }
     }
-    if (d.dive && a.t === d.wind + d.active && !p.onGround) { p.plunge = true; p.vy = MAX_FALL; }
+    if (d.dive && a.t === d.wind + d.active && !p.onGround) { p.plunge = true; p.vy = C.footwork.plunge; }
     const done = a.t >= d.wind + d.active + d.rec;
-    const canChain = a.t >= d.wind + d.active + Math.floor(d.rec / 2);
-    if (p.attackBuf > 0 && canChain && !a.finished) startAttack(a.step + 1);
-    else if (done) {
+    const F=C.footwork, free=d.ends[9];
+    const canChain = a.t >= Math.min(d.chainAt, free+F.chain);
+    // 되찾는 동작은 달리거나 뛰어서 바로 끊고 빠져나갈 수 있다.
+    const leave = a.t >= free+F.cancel && !p.attackBuf && (p.prev.jump || p.prev.left!==p.prev.right);
+    if (p.attackBuf > 0 && !p.plunge && canChain && !a.finished) startAttack(a.step + 1);
+    else if (done || leave) {
       p.combo = a.finished ? 0 : a.step + 1;
       p.comboWindow = 20;
-      p.attack = null;
+      p.attack = null; p.headAt = null;
     }
+  }
+  // 망치 머리의 중심. 충돌, 모으기 불빛, 궤적이 같은 점을 쓴다.
+  function headOf(p,pose) {
+    const tool=ragTool(p),i=pose.weaponFrame,r=tool.length*.24;
+    const tx=tool.tips[i][0]-tool.grips[i][0],ty=tool.tips[i][1]-tool.grips[i][1],k=1-r/(Math.hypot(tx,ty)||1);
+    return {x:p.x+p.facing*(pose.anchor.x+tx*k),y:p.y+pose.anchor.y+ty*k,r};
   }
 
   function bolt(f, dmg) {
@@ -1169,7 +1621,7 @@ function createGame(rng = Math.random) {
   function flair(id, x, y, dir, big) {
     const hc = HAMMERS[id].color, f = G.fx, k = big ? 1.6 : 1;
     const shock = (r, life, color) => f.push({ type: 'shock', x, y: GROUND - 2, r: r * k, t: life, life, color: color || hc });
-    const sprite = (row, size) => { f.push({ type: 'sig', id, x, y: GROUND - 2, size: size * k, t: 48, life: 48 }); f.push({ type: 'cutin', color: hc, t: 30, life: 30 }); };
+    const sprite = (row, size) => { f.push({ type: 'sig', id, x, y: GROUND - 2, size: size * k, t: 48, life: 48 }); };
     const embers = (n, spread, up, color, fall) => f.push({ type: 'embers', x, y: y, n: Math.round(n * k), spread: spread * k, up, fall, color: color || hc, t: 40, life: 40 });
     if (id === 'blade') {
       sprite(0, 260); shock(150, 26);
@@ -1195,7 +1647,6 @@ function createGame(rng = Math.random) {
     } else {
       shock(90, 20); embers(16, 60, 60);
     }
-    if (big) f.push({ type: 'flash', color: '#ffffff', t: 10, life: 10 });
   }
 
   // 물에 젖으면 스킬이 엉뚱한 쪽으로 나갑니다(방향이 자주 뒤집힘).
@@ -1208,37 +1659,36 @@ function createGame(rng = Math.random) {
     const p = G.player, id = p.hammers[p.active], s = HAMMERS[id].skill;
     p.skillCd[id] = Math.round(s.cd * (has('haste') ? 0.65 : 1) * (conceptIs('skill') ? 0.6 : 1));
     p.attack = null;
-    p.cast = { id, t: 0 };
+    p.cast = { id, t: 0, wind:s.wind||M.quick };
     const managed = p.cast.fieldManaged = skills.cast(id, 1);
     emit('skill');
     const hc = HAMMERS[id].color;
     G.fx.push({ type: 'banner', text: HAMMERS[id].skill.name, color: hc, t: 64, life: 64 });
-    if (!managed) {   // 관리 스킬은 맞는 순간에만 멈추고 터집니다.
+    if (!managed) {
       G.fx.push({ type: 'burst', x: p.x, y: p.y - 20, r: 70, t: 18, life: 18, color: hc });
-      G.fx.push({ type: 'flash', color: hc, t: 12, life: 12 });
-      G.hitstop = Math.max(G.hitstop, 5);
     }
-    if (!managed && id === 'bastion') { flair('bastion', p.x + p.facing * 20, p.y - 30, p.facing); }
     if (rng() < 0.4) G.fx.push({ type: 'num', x: p.x, y: p.y - 92, text: TAUNT[Math.floor(rng() * TAUNT.length)], t: 110, color: '#ff9db5' });
     if (!managed && id === 'reed') { G.fx.push({ type: 'burst', x: p.x, y: p.y, r: 46, t: 14, life: 14, color: hc }); flair('reed', p.x, p.y, p.facing); }
     if (id === 'reed') { p.vy = -9.2; p.onGround = false; p.plunge = true; p.cast = null; p.invuln = Math.max(p.invuln, 20); }
-    if (id === 'bastion') p.guardAura = 150;
+    if (id === 'bastion') p.guardAura = 150; // 방어 판정은 누르는 즉시 시작한다.
     if (G.hype > 0) superMove(id);
   }
   // 두 번째 스킬(C): 해머마다 모양이 다른 짧은 기술입니다.
   function useSkill2() {
     wetSlip();
-    const p = G.player, id = p.hammers[p.active], s = HAMMERS[id].skill2, hc = HAMMERS[id].color, dir = p.facing;
+    const p = G.player, id = p.hammers[p.active], s = HAMMERS[id].skill2, hc = HAMMERS[id].color;
     p.skillCd[id + '2'] = Math.round(s.cd * (has('haste') ? 0.65 : 1) * (conceptIs('skill') ? 0.6 : 1));
     if (G.mission && G.mission.state === 'on' && G.mission.id === 'skill2') missionDone();
     p.attack = null; p.invuln = Math.max(p.invuln, 14);
     emit('skill');
     G.fx.push({ type: 'banner', text: s.name, color: hc, t: 56, life: 56 });
+    p.cast={id,t:0,wind:M.quick,second:true,push:M.rushSkill[id]||0};
+  }
+  function releaseSecond(id) {
+    const p=G.player, dir=p.facing, hc=HAMMERS[id].color;
     if (skills.cast(id, 2)) return;
-    G.fx.push({ type: 'flash', color: hc, t: 8, life: 8 });
     const sigFx = { type: 'sig', id: id + '2', dir, x: p.x, y: GROUND - 2, size: 230, t: 44, life: 44 };
     G.fx.push(sigFx);
-    G.fx.push({ type: 'cutin', color: hc, t: 24, life: 24 });
     const hit = (f, dmg, kb, stun) => { damageFoe(f, dmg * power(), Math.sign(f.x - p.x) || dir, kb); if (f.hp > 0 && stun) { if (f.boss) f.poise = (f.poise || 0) + 1; else f.stun = Math.max(f.stun, stun); } };
     const near = (r) => G.foes.filter((f) => f.hp > 0 && circleHits(p.x, p.y - 20, r, body(f)));
     const sh = (r, color) => G.fx.push({ type: 'shock', x: p.x, y: GROUND - 2, r, t: 26, life: 26, color: color || hc });
@@ -1251,7 +1701,7 @@ function createGame(rng = Math.random) {
       G.fx.push({ type: 'crescent', x: p.x - 20, y: p.y - 22, r: 60, dir: -1, color: '#ffe9a8', t: 12, life: 12 });
       G.quake = Math.max(G.quake, 8);
     } else if (id === 'reed') {
-      p.vx = dir * 9; p.invuln = Math.max(p.invuln, 24);
+      p.invuln = Math.max(p.invuln, 24);
       for (const f of G.foes) if (f.hp > 0 && f.y - 0 > p.y - 70 && (f.x - p.x) * dir > 0 && (f.x - p.x) * dir < 150) hit(f, 16, 6, 30);
       sh(100); em(20, 60, 40, '#aef7e6');
     } else if (id === 'storm') {
@@ -1260,7 +1710,7 @@ function createGame(rng = Math.random) {
       for (const f of list) { bolt(f, 14); if (f.hp > 0 && !f.boss) f.stun = Math.max(f.stun, 50); }
       sh(110, '#d8f3ff'); em(20, 80, 70, '#fff7a8');
     } else if (id === 'bastion') {
-      p.guardAura = 120; p.vx = dir * 7;
+      p.guardAura = 120;
       for (const f of G.foes) if (f.hp > 0 && (f.x - p.x) * dir > -10 && (f.x - p.x) * dir < 90 && Math.abs(f.y - p.y) < 60) hit(f, 20, 8, 25);
       reflectInCircle(p.x + dir * 30, p.y - 20, 80);
       sh(90, '#c4e6ad'); G.fx.push({ type: 'crescent', x: p.x + dir * 24, y: p.y - 22, r: 48, dir, color: '#d9f2c4', t: 14, life: 14 });
@@ -1278,7 +1728,6 @@ function createGame(rng = Math.random) {
       sh(100, '#ffd45c'); sh(200, '#ffe9a0'); sh(300, '#fff4cc'); em(30, 160, 60, '#ffd45c');
       G.quake = Math.max(G.quake, 10);
     }
-    G.hitstop = Math.max(G.hitstop, 5);
   }
   // 필살기: 하이라이트를 모두 태워 화면 안의 적을 한꺼번에 띄우고 칩니다.
   function superMove(id) {
@@ -1288,7 +1737,6 @@ function createGame(rng = Math.random) {
     clip('super', '필살 ' + HAMMERS[id].skill.name + '로 화면 정리');
     p.invuln = Math.max(p.invuln, SUPER.invuln);
     G.fx.push({ type: 'banner', text: '필살! ' + HAMMERS[id].skill.name, color: '#ffe45c', t: 90, life: 90 });
-    G.fx.push({ type: 'flash', color: '#ffffff', t: 18, life: 18 });
     G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, r: SUPER.range * 0.6, t: 26, color: hc });
     G.fx.push({ type: 'burst', x: p.x, y: p.y - 20, r: 160, t: 26, life: 26, color: '#ffe45c', spokes: 24 });
     flair(id, p.x, p.y - 20, p.facing, true);
@@ -1299,7 +1747,7 @@ function createGame(rng = Math.random) {
       if (f.boss) f.poise = (f.poise || 0) + 3;
       G.fx.push({ type: 'sig', id: 'zap', x: f.x, y: f.y + 12, size: 110, t: 22, life: 22 });
     }
-    G.hitstop = Math.max(G.hitstop, 14); G.quake = Math.max(G.quake, 20);
+    G.quake = Math.max(G.quake, 20);
     emit('super', { x: p.x, y: p.y });
   }
   function updateCast() {
@@ -1307,13 +1755,18 @@ function createGame(rng = Math.random) {
     if (!c) return;
     const s = HAMMERS[c.id].skill;
     c.t++;
-    p.vx *= 0.7;
+    if(c.second) {
+      if(c.t===c.wind) releaseSecond(c.id);
+      if(c.t>=c.wind+M.castHold) p.cast=null;
+      return;
+    }
+    if(c.id==='bastion' && c.t===c.wind) flair('bastion',p.x+p.facing*20,p.y-30,p.facing);
     if (c.fieldManaged) { if (c.t >= s.wind + s.rec) p.cast = null; return; }
     if (c.id === 'ember' && c.t === s.wind) {
       const x = p.x + p.facing * 110, y = GROUND - 10;
       for (const f of G.foes) if (f.hp > 0 && circleHits(x, y, 70, body(f))) damageFoe(f, 28 * power(), Math.sign(f.x - x) || 1, 6);
       flair('ember', x, y, p.facing);
-      G.quake = Math.max(G.quake, 12); G.hitstop = Math.max(G.hitstop, 6);
+      G.quake = Math.max(G.quake, 12);
       emit('boom');
     }
     if (c.id === 'frost' && c.t === s.wind) {
@@ -1326,12 +1779,15 @@ function createGame(rng = Math.random) {
       G.quake = Math.max(G.quake, 6);
       emit('boom');
     }
-    if (c.id === 'wilds' && c.t >= s.wind && c.t <= s.wind + 24 && (c.t - s.wind) % 8 === 0) {
-      const box = strikeBox(p, { reach: 74, up: 40 }, 0);
-      for (const f of G.foes) if (f.hp > 0 && overlap(box, body(f))) damageFoe(f, 12 * power(), p.facing, 3);
-      flair('wilds', box.x + box.w / 2, p.y - 24, ((c.t - s.wind) / 8) % 2 ? -p.facing : p.facing);
-      G.hitstop = Math.max(G.hitstop, 3);
-      emit('hit');
+    if (c.id==='wilds') {
+      const x1=HEAVY.swing.skills.wildsX,late=c.t===s.wind+x1.wave.afterContact;
+      if(c.t===s.wind || late) {
+        const row=late?x1.wave:x1,box=strikeBox(p,{reach:late?x1.wave.reach:ragTool(p).length+20,up:40},0);
+        for(const f of G.foes) if(f.hp>0 && overlap(box,body(f))) damageFoe(f,row.dmg*power(),p.facing,row.kb);
+        if(late) flair('wilds',box.x+box.w/2,p.y-24,p.facing);
+        G.quake=Math.max(G.quake,late?6:9);
+        emit('hit',{heavy:!late});
+      }
     }
     if (c.id === 'gong' && c.t === s.wind) {
       for (const f of G.foes) {
@@ -1341,7 +1797,7 @@ function createGame(rng = Math.random) {
       }
       reflectInCircle(p.x, p.y - 20, 400);
       flair('gong', p.x, p.y - 20, p.facing);
-      G.quake = Math.max(G.quake, 14); G.hitstop = Math.max(G.hitstop, 8);
+      G.quake = Math.max(G.quake, 14);
       emit('boom');
     }
     if (c.t >= s.wind + s.rec) p.cast = null;
@@ -1350,23 +1806,39 @@ function createGame(rng = Math.random) {
   function doSwap(slot) {
     const p = G.player, m=G.wx;
     if(m?.ending && !m.practice) return;
-    const brace=!slot && p.curse===5 && !p.ownsSteel && p.hammers.length===1 && m?.cue?.id==='ride';
-    const steel=slot===2 || (!slot && p.ownsSteel && !p.steel && p.active===p.steelBase);
-    const target=steel?p.active:slot===1?0:p.hammers.length===1?0:1-p.active;
-    if((steel && !p.ownsSteel) || (!brace && steel===p.steel && target===p.active)) return;
+    const brace=!slot && p.curse===5 && !p.ownsMaul && p.hammers.length===1 && m?.cue?.id==='ride';
+    const maul=slot===2 || (!slot && p.ownsMaul && !p.maul && p.active===p.maulBase);
+    const target=maul?p.active:slot===1?0:p.hammers.length===1?0:1-p.active;
+    if((maul && !p.ownsMaul) || (!brace && maul===p.maul && target===p.active)) return;
     if(m?.hunt) {
       m.bat=null; m.buffer=m.load=m.cd=0;
       if(p.curse===5 && m.cue?.id==='ride') m.parry=m.autoCash=true;
       if(m.practice) p.attackBuf=0;
     }
-    if(evolved(2)) replay({x:p.x,y:p.y},p.lastSwing,18);
+    if(evolved(2)) {
+      replay({x:p.x,y:p.y},p.lastSwing,18);
+      if(evolved(7) && p.afterSpot && p.lastSwing) {
+        replay(p.afterSpot,{...p.lastSwing,facing:-p.lastSwing.facing},30);
+        p.afterSpot=null;
+      }
+    }
     p.charge=p.charged=p.attackBuf=0;
-    p.active=target; p.steel=steel;
+    p.motion=p.loading=p.diveMotion=null; p.brake=0;
+    p.active=target; p.maul=maul;
     p.swapAt=G.frame;
-    G.fx.push({type:'weaponStroke',x:p.x,y:p.y,h:p.h,id:p.hammers[p.active],steel,
-      facing:p.facing,t:12,life:12});
-    if(steel) G.fx.push({type:'steelSwap',x:p.x,y:p.y-24,dir:p.facing,t:15});
-    p.swapCd = has('swap') ? SWAP_CD / 2 : SWAP_CD;
+    G.fx.push({type:'weaponStroke',x:p.x,y:p.y,h:p.h,id:p.hammers[p.active],maul,
+      facing:p.facing,t:C.actorTiming.swap,life:C.actorTiming.swap});
+    if(maul) G.fx.push({type:'maulSwap',x:p.x,y:p.y-24,dir:p.facing,t:15});
+    const cooldown=p.ownsMaul?Math.max(1,Math.round(C.maulSwapMs*.06)):SWAP_CD;
+    p.swapCd=has('swap')?Math.ceil(cooldown/2):cooldown;
+    if(p.encore===0 && p.hp>3 && !m?.ending) {
+      p.hp-=3;
+      for(const dir of [-1,1]) {
+        wave(p.x,dir,9,18*power(),true);
+        G.waves.at(-1).bell=true;
+      }
+      emit('bolt');
+    }
     p.attack = null; p.cast = null; p.combo = 0; p.plunge = false; p.guardAura = 0;
     const dmg=18*power();
     if(has('swap')) {
@@ -1379,19 +1851,20 @@ function createGame(rng = Math.random) {
         if(m.cue?.id!=='ride' || p.curse===5) G.wilds.swapHit(dir);
       } else {
         const end=G.circuit?.slice().reverse().find(o=>o!==f && o.hp>0 && o.markUntil>=G.frame);
-        damageFoe(f,dmg,!steel && end?Math.sign(end.x-f.x)||dir:dir,!steel && end?9:5);
-        if(steel) electrify(f);
+        damageFoe(f,dmg,!maul && end?Math.sign(end.x-f.x)||dir:dir,!maul && end?9:5);
+        if(maul) electrify(f);
       }
     }
     reflectInCircle(p.x, p.y - 20, 64);
     G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, r: 68, t: 20, color: hammer().color });
-    G.fx.push({ type: 'num', x: p.x, y: p.y - 66, text: steel?"할부 승계!":HAMMER_QUOTE[p.hammers[p.active]], t: 90, color: hammer().color });
+    G.fx.push({ type: 'num', x: p.x, y: p.y - 66, text: maul?"뇌각추!":HAMMER_QUOTE[p.hammers[p.active]], t: 90, color: hammer().color });
     if (rng() < 0.3) G.fx.push({ type: 'num', x: p.x, y: p.y - 92, text: TAUNT[Math.floor(rng() * TAUNT.length)], t: 110, color: '#ff9db5' });
     if(p.curse!==5 && (!p.shieldSwapUntil || G.frame>=p.shieldSwapUntil)) { p.shieldSwapUntil=G.frame+30; p.invuln = Math.max(p.invuln, 18); }
     emit('swap');
   }
 
   function updatePlayer(input) {
+    const foot=G.player.x;
     const p = G.player;
     const press = {};
     // taps: 지난 처리 뒤 새로 눌린 버튼. 타격 정지 중에 뗐다 다시 눌러도 살아남습니다.
@@ -1400,6 +1873,7 @@ function createGame(rng = Math.random) {
 
     for (const k of ['invuln', 'dashCd', 'swapCd', 'jumpBuf', 'attackBuf', 'comboWindow', 'guardAura', 'drop', 'hurtPose', 'padT', 'justT', 'sneakerT', 'bPower', 'bHaste', 'dSlow', 'dWeak', 'dFragile', 'dFlip', 'dSilence']) if (p[k] > 0) p[k]--;
     for (const id in p.skillCd) if (p.skillCd[id] > 0) p.skillCd[id]--;
+    iFrames(p);
     if (p.comboWindow === 0 && !p.attack) p.combo = 0;
 
     if (p.guardAura > 0) {
@@ -1407,32 +1881,50 @@ function createGame(rng = Math.random) {
     }
 
     const dir = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (p.dFlip > 0 ? -1 : 1);
-    const spd = hammer().speed * (p.bHaste > 0 ? 1.3 : 1) * (p.dSlow > 0 ? 0.7 : 1);
-    if (press.jump) p.jumpBuf = 8;
+    const pending=p.pending||(p.pending={});
+    for(const key of ['dash','skill','skill2','swap','mainSlot','maulSlot']) {
+      if(press[key]) {
+        if(['swap','mainSlot','maulSlot'].includes(key)) pending.swap=pending.mainSlot=pending.maulSlot=0;
+        pending[key]=BUFFER;
+      } else if(pending[key]>0) pending[key]--;
+      press[key]=pending[key]>0;
+    }
+    if(!p.attackBuf) p.charged=0;
+    const spd = (p.encore===2 && p.charge>0 ? .5:1) * C.playerSpeed * (hammer().speed/3.3) * (p.bHaste > 0 ? 1.3 : 1) * (p.dSlow > 0 ? 0.7 : 1);
+    if (press.jump) { p.jumpBuf=BUFFER; p.jumpDown=!!input.down; }
     if(!G.wx || G.wx.practice) {
       // 첫 누름은 즉시 연타에 넘기고 길게 유지한 입력만 별도로 방출한다.
-      if(press.attack) { p.attackBuf=14; p.charge=0; p.charged=0; }
-      if(input.attack && (press.attack || p.charge>0) && !p.plunge && !p.cast) {
-        p.charge++;
-        if([18,42,72].includes(p.charge)) emit('clank',{level:p.charge===18?1:p.charge===42?2:3});
-        if(p.charge>=18 && evolved(5) && !p.stored) {
+      if(press.attack) { p.attackDown=!!input.down; p.attackBuf=BUFFER; p.charge=0; p.charged=0; }
+      if(input.attack && (press.attack || p.charge>0 || p.attackBuf>0) && !p.plunge && !p.cast) {
+        for(let n=G.show?.chargeSteps()||1;n>0;n--) {
+          p.charge++;
+          const step=HEAVY.chargeThresholds.indexOf(p.charge);
+          if(step>=0) {
+            emit('clank',{level:step+1});
+            if(p.headAt) ragLayer(p,'flash',p.headAt.x,p.headAt.y);
+          }
+        }
+        if(p.charge>=M.chargeFull && evolved(5) && !p.stored) {
           const s=G.shots.find(s=>s.reply && s.life>0 && Math.hypot(s.x-p.x,s.y-p.y+20)<112);
           if(s) { p.stored={...s}; s.life=0; flare(p.x,p.y-20,2,64); }
         }
       } else if(p.charge) {
-        if(!input.attack && p.charge>=18) {
+        if(p.attack?.holding) releaseHold(p.attack);
+        else if(!input.attack && !p.attack && p.charge>=M.chargeFull) {
           p.charged=p.charge>=72?3:p.charge>=42?2:1;
-          p.attackBuf=40;
+          p.attackBuf=BUFFER;
         }
         p.charge=0;
       }
     }
 
-    if (press.dash && p.dashCd === 0) {
-      if (dir) p.facing = dir;
-      p.charge=p.charged=p.attackBuf=0;
+    if(pending.dash===BUFFER) p.dashDir=dir;
+    if (press.dash && p.dashCd === 0 && !p.dash) {
+      pending.dash=0;
+      if (dir || p.dashDir) p.facing=dir||p.dashDir;
+      p.charge=p.charged=0; p.attackBuf=press.attack?BUFFER:0;
       p.dash = DASH_TIME; p.dashCd = p.sneakerT > 0 ? 0 : has('rush') ? DASH_CD >> 1 : DASH_CD; p.justDone = false;
-      p.invuln = Math.max(p.invuln, DASH_TIME + 3);
+      p.iFrameAt = G.frame; iFrames(p); // 무적 구간은 C.dodge.iFrameWindow가 정한다.
       p.attack = null; p.cast = null; p.plunge = false;
       emit('dash');
       if (!G.wx?.ending && has('dashcoin')) {
@@ -1442,27 +1934,32 @@ function createGame(rng = Math.random) {
       }
       if (G.mission && G.mission.state === 'on' && G.mission.id === 'dashes' && ++G.mission.n >= 3) missionDone();
     }
-    if(press.mainSlot || press.steelSlot) doSwap(press.mainSlot?1:2);
-    else if (press.swap && (p.hammers.length>1 || p.ownsSteel || p.curse===5) && p.swapCd===0) doSwap();
+    if(p.recoil && (--p.recoil.t<=0 || p.dash || p.hurtPose)) p.recoil=null;
+    if(!p.swapCd && !p.dash && (press.mainSlot || press.maulSlot || press.swap)) {
+      pending.swap=pending.mainSlot=pending.maulSlot=0;
+      doSwap(press.mainSlot?1:press.maulSlot?2:undefined);
+    }
     if (G.gx && G.gx.stolen && press[G.gx.stolen]) {   // 게이머에게 뜯긴 스킬
-      press[G.gx.stolen] = false;
+      pending[G.gx.stolen]=0; press[G.gx.stolen] = false;
       if (G.frame - (p.silMsgF || -99) > 30) { p.silMsgF = G.frame; G.fx.push({ type: 'num', x: p.x, y: p.y - 70, text: '스킬을 뜯겼어!', t: 36, color: '#ff8b9f' }); }
     }
     if ((press.skill || press.skill2) && p.dSilence > 0) {
       if (G.frame - (p.silMsgF || -99) > 30) { p.silMsgF = G.frame; G.fx.push({ type: 'num', x: p.x, y: p.y - 70, text: '채팅 금지!', t: 36, color: '#ff8b9f' }); }
     } else {
     if (press.skill && !G.wx?.ending && !p.cast && p.dash === 0 && !(p.skillCd[p.hammers[p.active]] > 0)) {
+      pending.skill=0;
       if(has('haste')) { reflectInCircle(p.x,p.y-20,80); flare(p.x,p.y-20,3,120); }
       useSkill();
     }
     if (press.skill2 && !G.wx?.ending && !p.cast && p.dash === 0 && !(p.skillCd[p.hammers[p.active] + '2'] > 0)) {
+      pending.skill2=0;
       if(has('haste')) { reflectInCircle(p.x,p.y-20,80); flare(p.x,p.y-20,3,120); }
       useSkill2();
     }
     }
 
     // 대시 중 공격: 대시를 끊고 그 속도 그대로 돌진 일격으로 이어집니다.
-    if (p.dash > 0 && press.attack && p.dash < DASH_TIME - 1) { p.dash = 0; p.dashStrike = 16; }
+    if (p.dash > 0 && p.attackBuf>0 && p.dash < DASH_TIME - 1) { p.dash = 0; p.dashStrike = 16; }
     if (p.dashStrike > 0) p.dashStrike--;
     if (p.dash > 0) {
       p.dash--;
@@ -1473,6 +1970,10 @@ function createGame(rng = Math.random) {
         if(p.curse===3) p.sliding=8;
         else { p.vx *= Math.exp(-.35); p.coast=5; }
       }
+    } else if(p.recoil?.lock>0) {
+      // 맞부딪쳐 밀려나는 동안. 눌러 둔 다음 행동은 풀리자마자 나간다.
+      p.vx=p.recoil.dir*p.recoil.push/C.clash.free;
+      p.recoil.lock--;
     } else {
       const busy = p.attack || p.cast;
       const slip = G.wet > 0;
@@ -1480,44 +1981,79 @@ function createGame(rng = Math.random) {
       else if (p.coast>0 && !busy && !slip) {
         p.coast--; p.vx+=(dir*spd-p.vx)*(1-Math.exp(-.42));
         if(dir) p.facing=dir;
-      } else if (dir && !busy) { p.facing = dir; p.vx += clamp(dir * spd - p.vx, -(slip && p.onGround ? 0.22 : 0.7), slip && p.onGround ? 0.22 : 0.7); }
-      else if (dir && busy && !p.onGround) p.vx += clamp(dir * spd - p.vx, -0.3, 0.3);
-      else p.vx *= p.onGround ? (slip ? 0.97 : 0.7) : 0.92;
+      } else if (dir && !busy) { p.facing = dir; 
+        if(p.onGround && dir*p.vx<-2.4) G.fx.push({type:'dust',x:p.x,y:p.y,t:14,life:14,big:false}); // 급히 돌아설 때 먼지
+        const grip=slip && p.onGround?.22:C.footwork.accel;
+        p.vx += clamp(dir * spd - p.vx, -grip, grip); }
+      else if (dir && busy && !p.onGround) p.vx += clamp(dir * spd - p.vx, -C.footwork.air, C.footwork.air);
+      else {
+        p.vx *= p.onGround ? (slip ? 0.97 : 0.7) : 0.92;
+        if(p.onGround && Math.abs(p.vx)<C.footwork.rest) p.vx=0;   // 끝없이 줄어들기만 하면 선 뒤에도 걷는 그림이 남는다
+      }
 
       if (p.onGround) { p.coyote = 7; p.jumps = 0; } else if (p.coyote > 0) p.coyote--;
-      if (p.jumpBuf > 0 && !p.cast) {
+      if (p.jumpBuf > 0) {
         const airMax = has('triple') ? 2 : 1;
-        if (input.down && p.onGround && p.y < GROUND) { p.drop = 12; p.jumpBuf = 0; }
+        if ((input.down || p.jumpDown) && p.onGround && p.y < GROUND) { p.drop = 12; p.jumpBuf = 0; }
         else if (p.coyote > 0) { p.vy = -JUMP_V; p.coyote = 0; p.jumpBuf = 0; p.onGround = false; emit('jump'); }
         else if (p.jumps < airMax) { p.vy = -JUMP_V * 0.9; p.jumps++; p.jumpBuf = 0; emit('jump'); }
+        if(!p.jumpBuf) {
+          p.brake=0; p.plunge=false; p.diveMotion=null;
+          if(p.cast) p.cast.detached=true;
+        }
       }
       // 버튼을 일찍 떼면 낮게 뜁니다.
       if (!input.jump && p.vy < -3 && !p.plunge && p.hurtPose === 0 && !(p.padT > 0)) p.vy = -3;
       // 공중에서 ↓+공격: 망치를 아래로 내리꽂으며 떨어집니다.
-      if (!p.charged && p.attackBuf > 0 && input.down && !p.onGround && !p.attack && !p.cast && !p.plunge) {
-        p.plunge = true; p.vy = MAX_FALL; p.attackBuf = 0;
+      if (!p.charged && p.attackBuf > 0 && (input.down || p.attackDown) && !p.onGround && !p.attack && !p.cast && !p.plunge) {
+        p.plunge = true; p.vy = C.footwork.plunge; p.attackBuf = 0;
         emit('swing', { heavy: true });
       }
-      if (p.attackBuf > 0 && !p.attack && !p.cast) {
+      if (p.attackBuf > 0 && !p.attack && !p.cast && !p.plunge) {
         if (dir) p.facing = dir;
-        startAttack(p.combo < (p.steel?3:hammer().combo.length) ? p.combo : 0);
+        startAttack(p.combo < (p.maul?3:hammer().combo.length) ? p.combo : 0);
       }
     }
 
-    if (p.plunge && p.vy > -1) p.vy = MAX_FALL;
-    if(p.blinkTicks>0) {
+    if (p.plunge && p.vy > -1) p.vy = C.footwork.plunge;
+    if(p.blinkTicks>0) { // 점멸도 벽과 반대 방향 입력을 넘지 않는다.
       if(p.dash || !p.attack || p.hurtPose) p.blinkTicks=0;
-      else { p.vx=(p.blinkTarget-p.x)*.44; if(--p.blinkTicks===0) p.vx*=.5; }
+      else {
+        const dx=(p.blinkTarget-p.x)*.44;
+        p.vx=dx*dir<0?0:safeStep(p,dx,G.foes);
+        if(--p.blinkTicks===0) p.vx*=.5;
+      }
+    }
+    if(!p.plunge) hammerStep(p,dir,input.down,spd);
+    if(!p.dash && (p.attack || p.cast || p.plunge || p.loading)) {
+      if(dir*p.vx<0) p.vx=0;
+      if(p.onGround || p.blinkTicks || p.plunge) p.vx=safeStep(p,p.vx,G.foes);
     }
     physics(p, p.drop > 0);
+    if(p.plunge) {
+      hammerStep(p,dir,input.down,spd);
+      if(p.onGround) {
+        bracePlayer(p);
+        p.brake=M.hold;
+        p.diveMotion=null;
+        if(p.motion) p.motion.land=true;
+      }
+    }
+    p.walking=p.onGround && !p.dash && !p.motion && !p.hurtPose && Math.abs(p.x-foot)>=(dir?C.footwork.rest:C.footwork.walkOut);
+    p.roll=p.walking?groundStride(p,p.x-foot,PLAYER_SIZE):0;
     // 밟아 튀기: 내리꽂다 적 머리에 닿으면 치고 다시 튀어 오릅니다(2단 점프와 대시가 돌아옴).
     if (p.plunge && !p.onGround && p.vy > 0) {
       const feet = { x: p.x - 12, y: p.y - 14, w: 24, h: 18 };
       const f = G.foes.find((o) => o.hp > 0 && o.state !== 'spawn' && !o.forceHide && overlap(feet, body(o)));   // 숨은 보스는 밟지 않음
       if (f) {
+        p.diveMotion=null;
         p.plunge = false; p.vy = -8.6; p.jumps = 0; p.dashCd = 0;
         p.invuln = Math.max(p.invuln, 10);
+        if(G.wx?.field?.style==='skim' && f.kind==='wilds') G.wx.field.stomp=G.wx.t;
+        G.hitSrc='pogo';
         damageFoe(f, 22 * power() * (has('pogo') ? 2 : 1), Math.sign(f.x - p.x) || p.facing, 3);
+        G.hitSrc=null;
+        if(G.wx?.scene) return;
         if (has('pogo')) {
           G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 60, t: 16, color: '#ffe45c' });
           for (const o of G.foes) if (o !== f && o.hp > 0 && circleHits(p.x, p.y, 60, body(o))) damageFoe(o, 14 * power(), Math.sign(o.x - p.x) || 1, 4);
@@ -1525,7 +2061,6 @@ function createGame(rng = Math.random) {
         if (!f.boss && f.hp > 0) { f.vy = 6; f.stun = Math.max(f.stun, 30); }
         G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 34, t: 12, color: hammer().color });
         G.fx.push({ type: 'spark', x: p.x, y: p.y, t: 10, color: hammer().color });
-        if (!G.wx) G.hitstop = Math.max(G.hitstop, 5);
         emit('pogo');
         if (G.mission && G.mission.state === 'on' && G.mission.id === 'pogo') missionDone();
       }
@@ -1534,16 +2069,26 @@ function createGame(rng = Math.random) {
     if (p.onGround) { if (p.airT > 8) G.fx.push({ type: 'dust', x: p.x, y: p.y, t: 18, life: 18, big: p.airT > 30 }); p.airT = 0; }
     else p.airT = (p.airT || 0) + 1;
     if (p.plunge && p.onGround) {
+      p.diveHits=p.attack?.def.dive?p.attack.hitTargets:null;
+      if(p.attack?.def.dive) p.attack=null;
       bellWaves(p);
-      p.plunge = false;
+      p.plunge=false; p.landAt=G.frame;
+      ragLayer(p,'ground',p.x+p.facing*ragTool(p).length,p.y);
+      emit('heavy',{part:'contact'});
       if (!skills.land()) {   // 용수철 도약 착지는 skills-c.js가 처리
-      for (const f of G.foes) if (f.hp > 0 && circleHits(p.x, p.y - 8, 62, body(f))) damageFoe(f, 30 * power(), Math.sign(f.x - p.x) || 1, 6);
+      const drop=HEAVY.swing.plunge,seen=p.diveHits;
+      let struck=false;
+      for (const f of G.foes) if (f.hp > 0 && !seen?.has(f) && circleHits(p.x, p.y - 8, 62, body(f))) {
+        struck=damageFoe(f, drop.dmg * power(), Math.sign(f.x - p.x) || 1, drop.kb) || struck;
+        if(G.wx?.scene) return;
+      }
+      if(struck) {
+        if(G.wx?.hunt) G.wx.stop=Math.max(G.wx.stop||0,drop.hitstop); else p.stop=drop.hitstop;
+      }
       reflectInCircle(p.x, p.y - 12, 62);
-      G.fx.push({ type: 'ring', x: p.x, y: p.y - 4, r: 66, t: 18, color: '#aef7e6' });
-      G.fx.push({ type: 'sig', id: 'reed', x: p.x, y: p.y + 4, size: 120, t: 24, life: 24 });
-      G.fx.push({ type: 'burst', x: p.x, y: p.y - 2, r: 110, t: 24, life: 24, color: '#aef7e6', spokes: 16 });
+      settle(p,drop);
+      // 낙하 충격파는 실제 발이 닿은 바닥에 고정한다.
       G.quake = 14;
-      if (!G.wx) G.hitstop = 7;
       emit('boom');
       }
     }
@@ -1559,26 +2104,79 @@ function createGame(rng = Math.random) {
         }
       }
     }
+    separate(p);
     updateAttack();
     updateCast();
   }
+  // 회피 무적: 대시를 시작한 뒤 정해진 틱에만 켠다.
+  function iFrames(p) {
+    if (p.iFrameAt == null) return;
+    const [from, to] = C.dodge.iFrameWindow, age = G.frame - p.iFrameAt;
+    if (age > to) { p.iFrameAt = null; return; }
+    if (age >= from) p.invuln = Math.max(p.invuln, 1);
+  }
+  // 라그와 추랑이가 한 점에 포개지지 않게 천천히 밀어낸다. 회피 중에는 몸을 통과한다.
+  function separate(p) {
+    if (!G.wx?.hunt || G.wx.scene || G.wx.ending || G.wx.ghost || p.dash > 0 || p.plunge || p.invuln > 0 && p.iFrameAt != null) return;
+    const f = G.foes.find((o) => star(o.kind) && o.hp > 0);
+    if (!f || p.y < f.y - f.h * .7 || f.y < p.y - p.h * .7) return;
+    const gap = p.x - f.x, need = C.engine.separate - Math.abs(gap);
+    if (need <= 0) return;
+    const side = Math.sign(gap) || -f.dir;
+    p.x = clamp(p.x + side * Math.min(need, C.engine.separateSpeed), 16, G.layout.width - 16);
+  }
 
+  // 착지한 망치를 눌러앉혔다가 되찾는다. 피해는 이미 주었으므로 판정은 비워 둔다.
+  function settle(p,row) {
+    const def=heavyDef(hammer().combo[0],row,{reach:ragTool(p).length,up:0,arc:combatSize('arc'),dive:false,slam:false});
+    p.attack={step:0,def,t:def.wind,hitInstanceId:++G.hitSerial,hitTargets:new Set(G.foes),finished:true,level:0,
+      maul:p.maul,extraReach:0,stopped:true,landed:true,animation:'heavy',sequence:G.frame};
+  }
+  function foeStroke(f,load,swing) {
+    const mass=M.foe[f.kind]||M.light;
+    const travel=M.advance[f.kind]?M.advance[f.kind]/mass:M.shotStep;
+    const pose=weaponMotion(mass,load,swing,travel);
+    const action=f.stroke||(f.stroke={});
+    carry(f,action,pose,f.dir,[G.player]);
+    if(f.kind==='runner') f.laneLength=Math.abs(safeStep(f,f.dir*(M.advance.runner-pose.offset),[])); // 전조도 같은 벽·발판에 닿는다.
+    if(f.kind==='bow') f.launchX=f.x+safeStep(f,f.dir*(mass*travel-pose.offset),[G.player]);
+    if(swing===1) f.motion={...pose,fixed:true};
+  }
+  function beginTell(f,s) {
+    f.stroke={}; f.motion=null; f.laneLength=f.launchX=null;
+    f.state='tell';
+    if(f.kind==='bow') {
+      const mouth=f.y-f.h+6;
+      f.aimLock=f.scriptShot?[f.dir*4,0]:aim(f.x,mouth,3.1);
+    }
+    f.t=f.tellTotal=f.kind==='runner'?tellTicks(C.runnerMs):f.kind==='bow'?tellTicks(C.archerMs):s.tell;
+    if(C.sprites.gear[f.kind]) f.t=f.tellTotal=tellTicks(f.t*1000/60);
+    f.vx=0;
+    if(f.kind==='runner'||f.kind==='bow') emit('tell');
+  }
   function updateFoe(f) {
     const p = G.player, s = FOES[f.kind], dx = p.x - f.x, dist = Math.abs(dx), dy = p.y - f.y;
+    if(f.state!=='tell' && f.state!=='act' && !(f.state==='rest' && G.frame<f.holdUntil)) f.motion=null;
     if (f.flash > 0) f.flash--;
     if (f.hurt > 0) f.hurt--;
     if (f.openGuard>0) f.openGuard--;
+    if (f.heavy) { f.flight=null; f.juggleUntil=0; f.stun=f.reel>0?f.reel--:0; }   // 큰 애들은 많이 맞았을 때만 휘청한다
     if (f.flight && fly(f)) return;
     if (f.state === 'down') { f.t--; physics(f); return; }
     if (f.cue) {
       if (f.stun>0) f.cue=false;
       else if (--f.t<=0) {
-        f.cue=false; f.scriptShot=true; f.state='tell'; f.t=s.tell;
+        f.cue=false; f.scriptShot=true; beginTell(f,s);
         if (G.room===1) f.dir=Math.sign(dx)||-1;
         if(f.kind==='runner') f.hitDone=false;
         physics(f); return;
       } else { physics(f); return; }
     }
+    if(f.kind==='bow' && f.state==='tell' && !f.stun && (!f.aimLock || f.t>16)) {
+      const mouth=f.y-f.h+6;
+      f.aimLock=f.scriptShot?[f.dir*4,G.room===1?(GROUND-22-mouth)/Math.max(16,Math.abs(p.x-(f.launchX??f.x))/4):0]:aim(f.launchX??f.x,mouth,3.1);
+    }
+    if(f.kind==='runner' && f.state==='tell' && f.t===9) emit('dash');
     if(f.kind==='bow' && f.state==='tell' && f.t===8) {
       flare(f.x+f.dir*12,f.y-16,0,34); emit('swing',{heavy:false});
     }
@@ -1588,9 +2186,11 @@ function createGame(rng = Math.random) {
       if (!f.onGround) f.vy -= GRAVITY * 0.4;
       const fall = f.vy;
       physics(f);
-      // 세게 내리꽂힌 적은 바닥에서 한 번 튕겨 올라 추가타를 받을 수 있습니다.
-      if (f.onGround && fall > 6 && !f.bounced) {
-        f.bounced = true; f.vy = -4.5; f.onGround = false; f.stun = Math.max(f.stun, 24);
+      // 지반 충격은 한 번만 발생한다. 다시 맞을 때만 띄워 공중 연타를 이어 간다.
+      if (f.onGround && fall > 6 && !f.slammed) {
+        f.slammed=true; f.vx=f.vy=0;
+        f.juggleUntil=G.frame+C.motion.juggle;
+        f.stun=Math.max(f.stun,C.motion.juggle);
         G.fx.push({ type: 'dust', x: f.x, y: f.y, t: 18, life: 18, big: true });
         G.quake = Math.max(G.quake, 6);
         if (has('ground')) {
@@ -1601,17 +2201,28 @@ function createGame(rng = Math.random) {
       }
       return;
     }
-    f.bounced = false;
+    f.slammed = false;
+    if (G.show?.hold(f)) { physics(f); return; }
     if (f.drive) { f.drive(f); physics(f); return; }   // 조종판에서 직접 움직이는 추랑이
     if (f.bg && f.kind === 'bystander' && f.state !== 'spawn' && --f.bgT <= 0) {
       // 구경 끝: 하늘에서 라그 곁으로 뛰어내려 착지 후 잠깐 허점을 보입니다.
       f.bg = false; f.x = clamp(p.x + (rng() < 0.5 ? -1 : 1) * (90 + rng() * 60), 30, G.layout.width - 30); f.y = -50; f.vy = 3; f.vx = 0; f.onGround = false; f.state = 'rest'; f.t = 40; f.stun = 36;
       G.fx.push({ type: 'num', x: f.x, y: 20, text: '↓', t: 30, color: '#fff' });
     }
+    if(f.state==='note') {
+      // 라그의 버릇을 적는다. 이때 맞으면 수첩을 떨어뜨린다(damageFoe).
+      f.vx=0; f.dir=Math.sign(dx)||f.dir;
+      if(--f.t<=0) { f.noted=true; f.state='move'; }
+      physics(f); return;
+    }
     const toward = Math.sign(dx) || 1;
     if (f.rally > 0) f.rally--;
-    const rally = f.rally > 0 ? 1.4 : 1;
-    const rest = () => { f.state = 'rest'; f.t = Math.round((s.rest + Math.floor(rng() * 20)) / rally); f.vx = 0; };
+    const rally = (f.rally > 0 ? 1.4 : 1) * (G.heat || 1);
+    const rest = () => {
+      f.state='rest'; f.holdUntil=G.frame+M.hold;
+      f.t=Math.round((s.rest+Math.floor(rng()*20))/rally); f.vx=0;
+      f.recoverAt=G.frame+(f.kind==='bow'?C.actorTiming.arrowRelease:0);
+    };
 
     if (f.kind === 'gold') {
       // 황금 추랑이는 싸우지 않고 도망 다니다가 시간이 되면 사라집니다.
@@ -1622,17 +2233,19 @@ function createGame(rng = Math.random) {
       return;
     }
     if (f.kind === 'balloon') {
-      // 풍선 추랑이: 공중에 둥실 떠서 라그 머리 위로 따라오다가 폭탄 선물을 떨어뜨립니다.
-      f.bob = (f.bob || 0) + 1; if (f.cd == null) f.cd = 50;
-      f.vy += (GROUND - 92 + Math.sin(f.bob * 0.05) * 6 - GRAVITY / 0.03 - f.y) * 0.03 - f.vy * 0.12;
+      // 일정한 고도로 접근해 폭탄 선물을 떨어뜨린다.
+      if (f.cd == null) f.cd = 50;
+      f.vy += (GROUND - 92 - GRAVITY / 0.03 - f.y) * 0.03 - f.vy * 0.12;
       f.dir = toward;
       if (f.state === 'spawn' || f.state === 'rest') { f.t--; f.vx = clamp(dx * 0.02, -s.speed, s.speed) * 0.5; if (f.t <= 0) { f.state = 'move'; f.cd = 30; } }
       else if (f.state === 'move') {
         f.vx = clamp(dx * 0.03, -s.speed, s.speed);
-        if (dist < 90 && --f.cd <= 0) { f.state = 'tell'; f.t = s.tell; f.vx = 0; }
+        if (dist < 90 && --f.cd <= 0) beginTell(f,s);
       } else if (f.state === 'tell') {
         f.vx = 0;
-        if (--f.t <= 0) {
+        f.t--;
+        foeStroke(f,clamp(1-f.t/s.tell,0,1),clamp(1-f.t/M.release,0,1));
+        if (f.t <= 0) {
           for (const vx of [-1.3, 0, 1.3]) shoot(f.x, f.y - 8, vx, 0.6, { dmg: s.dmg, grav: 0.18, bomb: true, text: '선물', r: 10 });
           G.fx.push({ type: 'ring', x: f.x, y: f.y - 14, r: 28, t: 12, color: '#ff9fd0' });
           emit('shoot'); rest();
@@ -1649,21 +2262,32 @@ function createGame(rng = Math.random) {
       if (f.kind === 'guard') ready = dist < 40 && Math.abs(dy) < 30;
       if (f.kind === 'shieldy') ready = dist < 100 && Math.abs(dy) < 30;
       if (f.kind === 'runner') ready = dist < 190 && Math.abs(dy) < 30;
+      if (f.kind === 'noter') {
+        ready = f.noted && dist < 130 && Math.abs(dy) < 60;
+        if(!f.noted && dist<C.noter.near && f.onGround) { f.state='note'; f.t=C.noter.write; f.waited=0; emit('clash',{sfx:'note'}); }
+      }
       if (f.kind === 'roller') ready = dist < 260 && Math.abs(dy) < 40;
       if (f.kind === 'blink') ready = dist < 300 && Math.abs(dy) < 60;
       if (f.kind === 'titan') ready = dist < 120 && Math.abs(dy) < 50;
       if (f.kind === 'pillow') ready = dist < 170;
-      if (f.kind === 'bow' || f.kind === 'bomber' || f.kind === 'dusk' || f.kind === 'mega' || f.kind === 'medic' || f.kind === 'cam' || f.kind === 'glow' || f.kind === 'mic' || f.kind === 'cotton' || f.kind === 'bell' || f.kind === 'party' || f.kind === 'laser' || f.kind === 'zzz' || f.kind === 'caller' || f.kind === 'mage' || f.kind === 'donor' || f.kind === 'bystander' || f.kind === 'h_sponsor') {
+      if (f.kind === 'bow' || f.kind === 'carrier' || f.kind === 'bomber' || f.kind === 'dusk' || f.kind === 'mega' || f.kind === 'medic' || f.kind === 'cam' || f.kind === 'glow' || f.kind === 'mic' || f.kind === 'cotton' || f.kind === 'bell' || f.kind === 'party' || f.kind === 'laser' || f.kind === 'zzz' || f.kind === 'caller' || f.kind === 'mage' || f.kind === 'donor' || f.kind === 'bystander' || f.kind === 'h_sponsor') {
         ready = dist < 330;
         if (dist < 100) want = -toward * s.speed;
         else if (dist < 200) want = 0;
       }
       f.vx = want;
       if (f.onGround && dy < -50 && dist < 140 && rng() < 0.02) f.vy = -8;
-      if (ready && f.onGround) { f.state = 'tell'; f.t = s.tell; f.vx = 0; }
+      if (ready && f.onGround) beginTell(f,s);
     } else if (f.state === 'tell') {
+      // 받아적이는 연필을 겨눈 채 라그가 대시할 때까지 잠깐 기다린다.
+      if(f.kind==='noter' && f.t===10 && !p.dash && f.waited<C.noter.wait) { f.waited++; f.dir=toward; f.vx=0; physics(f); return; }
+      if(f.kind==='noter' && f.t===10 && p.dash) f.dir=Math.sign(p.x+p.facing*C.noter.lead-f.x)||f.dir; // 대시가 끝날 자리를 노린다
       f.t--; f.vx = 0;
-      if (f.kind !== 'runner' && f.kind !== 'roller' && !(f.scriptShot && G.room===2)) f.dir = toward;
+      const total=f.tellTotal||s.tell;
+      const delayed=M.act[f.kind] || f.kind==='roller' || f.kind==='blink' || f.kind==='pillow';
+      const release=delayed?0:Math.min(M.release,Math.floor(total/2));
+      if(f.t>M.release && !(f.kind==='bow' && f.t<=16) && !M.act[f.kind] && f.kind!=='roller' && !(f.scriptShot && G.room===2)) f.dir=toward;
+      foeStroke(f,clamp((total-f.t)/Math.max(1,total-release),0,1),release?clamp(1-f.t/release,0,1):0);
       if (f.t <= 0) {
         f.state = 'act'; f.hitDone = false;
         const mouth = f.y - f.h + 6;
@@ -1675,13 +2299,22 @@ function createGame(rng = Math.random) {
           }
           emit('shoot'); rest();
         }
-        if (f.kind === 'guard') { f.t = 10; f.vx = f.dir * 2.5; }
-        if (f.kind === 'shieldy') { f.t = 22; f.vx = f.dir * 4.2; }
-        if (f.kind === 'runner') f.t = 28;
-        if (f.kind === 'roller') { f.t = 80; f.count = 0; }
-        if (f.kind === 'pillow') { f.t = 120; f.vy = -8; f.vx = clamp(dx / 42, -4.5, 4.5); f.onGround = false; }
-        if (f.kind === 'bow') { const [vx, vy] = f.scriptShot ? [f.dir*4,G.room===1?(GROUND-22-mouth)/Math.max(16,dist/4):0] : aim(f.x,mouth,3.1);
-          shoot(f.x,mouth,vx,vy,{dmg:s.dmg,arrow:true,source:f}); f.scriptShot=false; emit('shoot'); rest(); }
+        if(M.act[f.kind]) f.t=M.act[f.kind];
+        if (f.kind === 'roller') { f.t = M.rollTicks; f.count = 0; }
+        if (f.kind === 'pillow') { f.t = 120; f.vy = -8; f.vx=0; f.targetX=p.x; f.fromX=f.x; f.onGround = false; }
+        if (f.kind === 'bow') { const [vx, vy] = f.aimLock || aim(f.x,mouth,3.1);
+          f.aimLock=null;
+          const release=()=>{shoot(f.x,mouth,vx,vy,{dmg:s.dmg,arrow:true,source:f}); f.scriptShot=false; emit('shoot');};
+          if(C.sprites.gear[f.kind]){
+            f.releaseAt=G.frame; f.actionStart=G.frame;
+            C.spriteTick(f,'churang','swing_active',0,C.actorTiming.arrowRelease,s=>{if(s.strike) release();},G.frame);
+          }else release();
+          rest(); }
+        if (f.kind === 'noter') f.noted=false;
+        if (f.kind === 'carrier') {
+          shoot(f.x+f.dir*24,f.y-C.crate.r,f.dir*C.crate.speed,0,{dmg:s.dmg,crate:true,r:C.crate.r,source:f,life:150,text:''});
+          f.releaseAt=G.frame; emit('swing',{heavy:true}); rest();
+        }
         if (f.kind === 'bomber') {
           const T = 62, tx = p.x - f.x;
           shoot(f.x, mouth, tx / T, (GROUND - 6 - mouth - 0.5 * 0.18 * T * (T + 1)) / T, { dmg: s.dmg, grav: 0.18, bomb: true, text: '폭탄 후원', r: 10 });
@@ -1737,7 +2370,7 @@ function createGame(rng = Math.random) {
           wave(f.x + 24, 1, 3.2, s.dmg, false); wave(f.x - 24, -1, 3.2, s.dmg, false);
           for (const vx of [-1.6, 0, 1.6]) shoot(f.x, f.y - f.h, vx, -4.2, { dmg: Math.round(s.dmg * 0.6), grav: 0.18, bomb: true, text: '먼지', r: 9 });
           G.quake = Math.max(G.quake, 8); G.fx.push({ type: 'ring', x: f.x, y: f.y - 6, r: 60, t: 16, color: '#ffe0a3' });
-          if (overlap({ x: f.x - 34, y: f.y - 24, w: 68, h: 24 }, body(p))) hurtPlayer(s.dmg, f.x);
+          if (overlap({ x: f.x - 34, y: f.y - 24, w: 68, h: 24 }, body(p))) hurtPlayer(s.dmg, f.x, f);
           emit('boom');
         }
         if (f.kind === 'blink') {
@@ -1825,9 +2458,23 @@ function createGame(rng = Math.random) {
       }
     } else if (f.state === 'act') {
       f.t--;
-      if (f.kind === 'runner') f.vx = f.dir * 5.5;
+      if(M.act[f.kind]) {
+        f.vx=0;
+        if(!f.hitDone) foeStroke(f,1,1-f.t/M.act[f.kind]);
+      }
+      if(f.kind==='blink' && f.armT>0 && !f.drive) foeStroke(f,1,clamp(1-(f.armT-1)/M.release,0,1));
+      if(f.kind==='pillow') {
+        const swing=f.onGround?1:clamp(f.vy/MAX_FALL,0,1);
+        const pose=weaponMotion(M.foe.pillow,1,swing);
+        f.vx=0;
+        f.x+=safeStep(f,f.fromX+(f.targetX-f.fromX)*pose.drive-f.x,[]);
+        f.motion=f.onGround?{...pose,fixed:true}:pose;
+      }
       if (f.kind === 'roller') {
-        f.vx = f.dir * 4.2;
+        const phase=clamp((M.rollTicks-f.t)/M.release,0,1);
+        const pose=weaponMotion(M.foe.roller,1,phase);
+        f.motion=pose;
+        f.vx=f.dir*M.rollerSpeed*pose.drive;
         if ((f.x <= f.w / 2 + 1 && f.dir < 0) || (f.x >= G.layout.width - f.w / 2 - 1 && f.dir > 0)) {
           f.dir = -f.dir; f.hitDone = false;
           if (++f.count > 1) f.t = 0;
@@ -1838,11 +2485,19 @@ function createGame(rng = Math.random) {
         const hit = body(f);
         if (f.kind === 'guard') { hit.x = f.dir > 0 ? f.x : f.x - 34; hit.w = 34; }
         if (f.kind === 'blink') { hit.x = f.x - 34; hit.w = 68; }
-        if (overlap(hit, body(p)) && f.kind !== 'pillow' && hurtPlayer(s.dmg, f.x)) f.hitDone = true;
+        if (f.kind === 'noter') { hit.y=f.y-C.noter.low; hit.h=C.noter.low; hit.x+=f.dir*12; }
+        const touch=M.act[f.kind] && Math.abs(f.x-p.x)<=(f.w+p.w)/2 &&
+          p.y>f.y-(f.kind==='noter'?C.noter.low:f.h) && p.y-p.h<f.y;
+        if ((touch || overlap(hit, body(p))) && f.kind !== 'pillow' && hurtPlayer(s.dmg, f.x, f)) {
+          f.hitDone=true;
+          f.vx=0;
+          if(f.motion) f.motion={...f.motion,speed:0,fixed:true};
+          if(f.kind==='roller') rest();
+        }
       }
       if (f.kind === 'pillow' && f.onGround && f.t < 116) {
         if (f.y >= GROUND) { wave(f.x + 14, 1, 3.4, s.dmg, false); wave(f.x - 14, -1, 3.4, s.dmg, false); }
-        if (overlap({ x: f.x - 26, y: f.y - 22, w: 52, h: 22 }, body(p))) hurtPlayer(s.dmg, f.x);
+        if (overlap({ x: f.x - 26, y: f.y - 22, w: 52, h: 22 }, body(p))) hurtPlayer(s.dmg, f.x, f);
         emit('boom');
         rest();
       } else if (f.t <= 0) rest();
@@ -1863,7 +2518,7 @@ function createGame(rng = Math.random) {
     if (b.kind === 'circus') { circus.update(b); return; }
     if (showKind(b.kind)) { sponsor.update(b); return; }
     if (b.kind === 'sns') { sns.update(b); return; }
-    if (b.kind === 'wilds') { wilds.update(b); return; }
+    if (star(b.kind)) { wilds.update(b); return; }
     if (b.kind === 'bard') { bard.update(b); return; }
     if (b.kind === 'magician') { magician.update(b); return; }
     const p = G.player, dx = p.x - b.x, toward = Math.sign(dx) || 1, mouth = b.y - b.h * 0.65;
@@ -1879,7 +2534,7 @@ function createGame(rng = Math.random) {
       G.fx.push({ type: 'banner', text: '분노!', t: 70, life: 70, color: '#ff6b8a' });
       G.fx.push({ type: 'num', x: b.x, y: b.y - b.h * b.scale - 20, text: BOSS_RAGE[b.kind] || '분노!', t: 120, color: '#ff9db5' });
       G.fx.push({ type: 'ring', x: b.x, y: b.y - 20, r: 120, t: 22, color: '#ff6b8a' });
-      G.quake = Math.max(G.quake, 18); G.hitstop = Math.max(G.hitstop, 10);
+      G.quake = Math.max(G.quake, 18);
       if (Math.abs(p.x - b.x) < 120 && p.dash === 0) { p.vx = toward * 7; p.vy = -4; p.onGround = false; p.attack = null; }
       emit('rage', { kind: b.kind });
     }
@@ -2337,12 +2992,14 @@ function createGame(rng = Math.random) {
   }
   function rewardText(r) {
     if(r.type==='curse') {
-      const [name,desc,note]=D.CURSES[r.id];
+      const [name,desc,note]=(r.encore?D.ENCORE:D.CURSES)[r.id];
       return {kind:'저주 계약',name,desc,note,color:'#ffc880'};
     }
     const p = G.player;
     if (r.type==='evolution') {
       const [name,desc]=D.EVOLUTIONS[r.id];
+      const link=D.SYNERGIES.find(([a,b])=>a===r.id && evolved(b) || b===r.id && evolved(a));
+      if(link) return {name,desc,kind:'연계 진화',note:link[2],color:'#eed1a2'};
       return {name,desc,kind:'진화',color:'#ffdf87'};
     }
     if (r.type === 'heal') return { kind: '휴식', name: '컵라면', desc: '생명 45 회복', color: '#ff9db5' };
@@ -2358,7 +3015,14 @@ function createGame(rng = Math.random) {
     const p = G.player;
     if (id === 'thick') { p.max += 20; p.hp = Math.min(p.max, p.hp + 20); }
   }
+  G.offerEncore=function(practice=false) {
+    G.practiceContract=practice;
+    G.encoreOffer=true;
+    G.rewards=D.ENCORE.map((_,id)=>({type:'curse',id,encore:true}));
+    G.state='reward';
+  };
   G.offerContract=function(practice) {
+    G.encoreOffer=false;
     G.practiceContract=practice;
     G.rewards=shuffle(D.CURSES.map((_,id)=>({type:'curse',id}))).slice(0,3);
     G.state='reward';
@@ -2381,11 +3045,21 @@ function createGame(rng = Math.random) {
     }
     emit('select');
     if(r.type==='evolution') p.evolutions.push(r.id);
+    G.show?.gained(r);
     const contract=G.rewards[0]?.type==='curse';
+    if(contract && G.encoreOffer) {
+      p.encore=i<0?-1:r.id;
+      G.encoreOffer=false; G.state='play';
+      if(G.practiceContract) { G.practiceContract=false; return; }
+      G.wx.signed=true;
+      checkClear();
+      return;
+    }
     if(contract) {
       p.curse=i<0?-1:r.id;
       if(G.practiceContract) { G.practiceContract=false; G.state='play'; return; }
     }
+    if(!contract && G.mail && !isBossRoom()) { nextMail(); return; }
     if(!contract && !isBossRoom() && G.rewards[0]?.type!=='evolution') {
       const pool=shuffle(D.EVOLUTIONS.map((_,i)=>i).filter(i=>!evolved(i)));
       if(pool.length) {
@@ -2398,7 +3072,7 @@ function createGame(rng = Math.random) {
     }
     // 보스가 아직 없는 장은 보스 방을 건너뛰고 다음 장으로 갑니다.
     if (isBossRoom() && !lastBossRoom()) { G.bossAt++; p.hp = Math.min(p.max, p.hp + 40); }
-    else if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && !bossRooms().length)) { G.chapter++; G.room = 0; G.bossAt = 0; p.hp = Math.min(p.max, p.hp + 40); }
+    else if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && !bossRooms().length)) { G.chapter++; G.room = 0; G.bossAt = 0; p.hp = Math.min(p.max, p.hp + 60); if(G.mail) { openChapter(); return; } }
     else G.room++;
     enterRoom();
   }
@@ -2407,33 +3081,39 @@ function createGame(rng = Math.random) {
   function skipChoice() {
     if (G.state === 'pick') start(pick(G.offer));
     else if (G.state === 'reward') chooseReward(-1);
+    else if (G.state === 'inbox') openMail(Math.floor(rng()*G.mail.offer.length));
+    else if (G.state === 'shop') G.show.leaveShop();
     else if (G.state === 'vote') G.state = 'play';
   }
   function goEndless() {
     if (G.state !== 'win') return;
-    G.player.curse=-1; G.player.h=38; G.player.prev={...NO_INPUT}; G.loop = (G.loop || 0) + 1;
+    G.player.curse=-1; G.player.h=PLAYER_SIZE; G.player.prev={...NO_INPUT}; G.loop = (G.loop || 0) + 1;
     G.chapter = 0; G.room = 0; G.bossAt = 0; G.foes = []; G.hype = 0; G.tension = 0;
+    if(G.run) { G.run.over = false; G.vod = null; }   // 이 다음에 쓰러지면 다시보기를 새로 올린다
     const p = G.player;
     p.hp = Math.min(p.max, p.hp + 60);
-    enterRoom();
+    if(G.mail) openChapter(); else enterRoom();
     G.fx.push({ type: 'banner', text: '방송 연장 ' + G.loop + '회차!', t: 90, life: 90, color: '#ffe45c' });
   }
 
   function checkClear() {
+    if (G.job && !G.job.done) return;
     if (G.foes.some((f) => f.hp > 0 || f.flight)) return;
     if (G.waveLeft > 0) { spawnWave(); return; }
     if(G.wx?.hunt) {
       if(!G.wx.settled) return;
       G.player.curse=-1; G.clearTimer=109;
+      if(G.wx.story && !G.wx.signed && G.chapter===CHAPTERS.length-1) { G.offerEncore(); return; }
     }
     // 쓰러지는 모습을 잠깐 보여 주고 넘어갑니다.
+    if (!G.clearTimer) G.show?.cleared();
     if (++G.clearTimer < (isBossRoom() ? 110 : 55)) return;
     const boss = G.foes.find((f) => f.boss);
     if (boss && G.bossQueue && G.bossQueue.length) { handOff(boss); return; }
     // 마지막 장의 마지막 보스를, 보스가 없는 장이면 마지막 방을 끝내면 클리어입니다.
     if (G.chapter === CHAPTERS.length - 1 && (boss ? lastBossRoom() : !bossRooms().length && G.room + 1 === ROOMS_PER_CHAPTER)) {
       addViewers(500);
-      say(TALK.win, () => { G.state = 'win'; emit('win'); });
+      say(TALK.win, () => { G.state = 'win'; G.show?.finish('win'); emit('win'); });
       return;
     }
     addViewers(30 + (G.roomMod && G.roomMod.id === 'blackout' ? 80 : 0) + (G.roomMod && G.roomMod.id === 'trolls' ? 40 : 0));
@@ -2441,16 +3121,113 @@ function createGame(rng = Math.random) {
     if (G.mission && G.mission.state === 'on' && (G.mission.id === 'nohit' || G.mission.id === 'fast')) missionDone();
     G.shots = []; G.waves = []; G.zones = [];
     skills.clear();
-    G.rewards = makeRewards();
+    if(G.mail && !isBossRoom()) { settleMail(); return; }
+    G.rewards = G.show?.bossGifts() || makeRewards();
     G.state = 'reward';
     emit('clear');
   }
 
+  function ragTool(p){
+    return p.maul?C.sprites.hammers.maul:C.sprites.hammers[p.hammers[p.active]]||C.sprites.hammers.blade;
+  }
+  function ragLayer(p,id,x,y){
+    // 히트스톱 동안 가장 크게 터진 칸이 멈춰 보이도록 몇 틱 앞선 칸부터 켠다.
+    G.fx.push({type:'ragLayer',id,x,y,at:G.frame-(id==='flash'?1:2),dir:p.facing,length:ragTool(p).length,
+      t:Math.ceil(60*C.sprites.vfx['rag-'+id].frames/C.sprites.vfx['rag-'+id].fps)+1});
+  }
+  // 칸은 설계표의 ticks만 따른다. 들기 0~4, 넘기기 5~6, 접촉 7, 눌러앉기 8~9, 되찾기 10~11.
+  function attackFrame(p,a){
+    const id=p.maul?'maul':'rag',{ends}=a.def,count=ends.length;
+    let cell=ends.findIndex(end=>a.t<end);
+    if(cell<0) cell=count-1;
+    return C.spriteTick(p,id,a.swing||'heavy',cell,count,s=>{
+      if(a.landed) return; // 내리꽂기의 소리와 먼지는 착지할 때 이미 냈다.
+      if(s.ground && p.onGround) {
+        const x=headOf(p,s).x;
+        ragLayer(p,'ground',x,p.y); ragLayer(p,'flash',x,p.y-4);
+        emit('huntKick',{dir:p.facing,mass:(p.maul?1.2:.8)*(a.finished?1:.7),vertical:C.huntFX.vertical});
+        if(!a.stopped) emit('heavy',{part:'contact'});
+      }
+    },a.sequence);
+  }
+  // 떨어지는 동안에는 머리 위에 멈춰 두었다가 땅이 가까워지면 넘긴다.
+  function plungeFrame(p){
+    let floor=GROUND;
+    for(const [x,y,w] of G.layout.plats||[]) if(p.x>x-8 && p.x<x+w+8 && y>=p.y) floor=Math.min(floor,y);
+    const left=(floor-p.y)/C.footwork.plunge,cell=p.vy<0 || left>5?4:left>2?5:6;
+    return C.spriteTick(p,p.maul?'maul':'rag','heavy',cell,12,null,'plunge');
+  }
+  function castFrame(p,c){
+    const wind=c.wind||M.quick,cell=c.t<wind?Math.floor(7*c.t/wind):7+Math.floor(5*(c.t-wind)/(M.castHold+1));
+    return C.spriteTick(p,p.maul?'maul':'rag','heavy',Math.min(11,cell),12,s=>{
+      if(s.slash) emit('heavy',{part:'wind'});
+      if(s.ground && p.onGround) ragLayer(p,'ground',headOf(p,s).x,p.y);
+    },c);
+  }
+  // 점프 그림은 시간이 아니라 속도를 따른다. 차고 오르고, 정점에서 감고, 다리를 뻗으며 떨어진다.
+  function leapFrame(p,land){
+    const v=p.vy,cell=land ?? (v<-8?0:v<-5?1:v<-2?2:v<1.2?3:v<3.6?4:v<7?5:6);
+    return C.spriteTick(p,p.maul?'maul':'rag','jump',cell,8);
+  }
+  function playerFrame(p){
+    const id=p.maul?'maul':'rag',t=C.actorTiming;
+    const attack=p.attack,cast=p.cast,swinging=p.plunge||attack||cast;
+    // 이름은 ENGINE.STATE_PRIORITY의 순위를 따르고, 같은 순위면 먼저 적은 쪽을 쓴다.
+    const chosen=ENGINE.pickState([
+      ['dead',p.hp<=0 && (()=>actorFrame(p,id,'dead'))],
+      ['dodge',p.dash>0 && (()=>actorFrame(p,id,'dash',DASH_TIME,DASH_TIME-p.dash))],
+      ['hit',p.recoil && !swinging && !p.hurtPose && (()=>actorFrame(p,id,'clash',C.clash.body,C.clash.body-p.recoil.t))],
+      ['hit',G.wx?.grit && !p.recoil && (()=>actorFrame(p,id,'grit'))],
+      ['hit',p.hurtPose>0 && (()=>actorFrame(p,id,'hit',t.hit))],
+      ['recovery_groggy',!swinging && p.onGround && !p.walking && p.charge<M.chargeStart && G.frame-p.landAt<t.land &&
+        (()=>leapFrame(p,7))],
+      ['joint_attack',G.wx?.bat && !p.plunge && (()=>{})], // 전리품을 휘두르는 그림은 wilds-hunt.js가 고른다.
+      ['joint_attack',attack?.animation==='joint_attack' && !p.plunge && (()=>attackFrame(p,attack))],
+      ['swing_active',p.plunge && (()=>plungeFrame(p))],
+      ['swing_active',attack && (()=>attackFrame(p,attack))],
+      ['swing_active',cast && (()=>castFrame(p,cast))],
+      ['windup',p.charge>=M.chargeStart && (()=>actorFrame(p,id,'windup',M.chargeFull,p.charge-M.chargeStart))],
+      ['walk',G.wx?.duck && (()=>actorFrame(p,id,'crouch',t.crouch))],
+      ['walk',!p.onGround && (()=>leapFrame(p))],
+      ['walk',p.walking && (()=>actorFrame(p,id,'walk'))],
+      ['idle',()=>actorFrame(p,id,'idle')]
+    ]);
+    chosen[1]();
+  }
+  function actorFrame(actor,id,state,duration,age) {
+    if(actor.actionStart==null || actor.sprite?.actor!==id || actor.sprite?.state!==state) actor.actionStart=G.frame;
+    C.spriteTick(actor,id,state,age??(G.frame-actor.actionStart),duration);
+  }
   function step(input) {
     if (G.state === 'scene') { updateScene(); return; }
     if (G.state !== 'play') {
+      if(G.state==='dead' && G.player?.deathAge!=null){
+        const p=G.player;
+        C.spriteTick(p,p.maul?'maul':'rag','dead',++p.deathAge);
+        if(G.wx?.hunt && G.wx.ally) C.spriteTick(G.wx.ally,'sol','dead',p.deathAge);
+      }
+      // 걷다가 대화나 알림함이 열리면 걷는 자세로 굳지 않게 세운다.
+      if(G.player?.sprite?.state==='walk') { G.player.walking=false; C.spriteTick(G.player,G.player.maul?'maul':'rag','idle',0); }
       if (G.player) G.player.prev = Object.assign({}, input || NO_INPUT);
       return;
+    }
+    if(G.wx?.hunt || G.player?.stop || G.player?.stopTaps) {
+      const m=G.wx?.hunt?G.wx:G.player;
+      if(m.stop>0) {
+        m.stop--;
+        const taps=m.stopTaps??=new Set();
+        for(const key of input?.taps||[]) taps.add(key);
+        // 정지 전에 누르고 있던 키는 새 입력으로 되풀이하지 않는다.
+        const prev=m.stopHeld||G.player.prev||NO_INPUT;
+        for(const key of ['attack','dash','jump','skill','skill2','swap','mainSlot','maulSlot'])
+          if(input?.[key] && !prev[key]) taps.add(key);
+        m.stopHeld={...(input||NO_INPUT)};
+        return;
+      }
+      if(m.stopTaps) {
+        input={...(input||NO_INPUT),taps:new Set([...m.stopTaps,...(input?.taps||[])])};
+        m.stopTaps=m.stopHeld=null;
+      }
     }
     G.frame++;
     G.time++;
@@ -2458,14 +3235,15 @@ function createGame(rng = Math.random) {
     if (G.wet > 0) G.wet--;
     if (G.quake > 0) G.quake--;
     // 게이머의 등장·일시정지·카트리지 교체·마무리 동안은 평소 진행을 멈춥니다.
-    if (G.gx && gamer.locked()) { if (G.hitstop > 0) G.hitstop--; else gamer.lockedStep(input || NO_INPUT); return; }
-    if (G.cx && circus.locked()) { if (G.hitstop > 0) G.hitstop--; else circus.lockedStep(input || NO_INPUT); return; }
-    if (G.gm && gambler.locked()) { if (G.hitstop > 0) G.hitstop--; else gambler.lockedStep(input || NO_INPUT); return; }
-    if (G.sp && sponsor.locked()) { if (G.hitstop > 0) G.hitstop--; else sponsor.lockedStep(input || NO_INPUT); return; }
-    if (G.mg && magician.locked()) { if (G.hitstop > 0) G.hitstop--; else magician.lockedStep(input || NO_INPUT); return; }
-    if (G.sx && sns.locked()) { if (G.hitstop > 0) G.hitstop--; else sns.lockedStep(input || NO_INPUT); return; }
-    if (G.bd && bard.locked()) { if (G.hitstop > 0) G.hitstop--; else bard.lockedStep(input || NO_INPUT); return; }
-    if (G.wx && wilds.locked()) { if (G.hitstop > 0) G.hitstop--; else wilds.lockedStep(input || NO_INPUT); return; }
+    G.hitstop=0;
+    if (G.gx && gamer.locked()) { gamer.lockedStep(input || NO_INPUT); return; }
+    if (G.cx && circus.locked()) { circus.lockedStep(input || NO_INPUT); return; }
+    if (G.gm && gambler.locked()) { gambler.lockedStep(input || NO_INPUT); return; }
+    if (G.sp && sponsor.locked()) { sponsor.lockedStep(input || NO_INPUT); return; }
+    if (G.mg && magician.locked()) { magician.lockedStep(input || NO_INPUT); return; }
+    if (G.sx && sns.locked()) { sns.lockedStep(input || NO_INPUT); return; }
+    if (G.bd && bard.locked()) { bard.lockedStep(input || NO_INPUT); return; }
+    if (G.wx && wilds.locked()) { wilds.lockedStep(input || NO_INPUT); return; }
     if (G.hitT > 0 && --G.hitT === 0) G.hits = 0;
     if (G.hits >= 20) clip('combo', G.hits + ' HIT 연타');
     if (!G.wx?.hunt && --G.donateT <= 0) { G.donateT = ((has('magnet') ? 900 : 1500) + Math.floor(rng() * (has('magnet') ? 700 : 1200))) * (conceptIs('donor') ? 0.5 : 1); donate(); }
@@ -2486,16 +3264,13 @@ function createGame(rng = Math.random) {
       if (G.mission.id === 'combo' && G.hits >= 10) missionDone();
       if (G.mission.id === 'fast' && G.mission.t > 40 * 60) missionFail();
     }
-    if (G.hitstop > 0) {
-      G.hitstop--;
-      // 정지 중에 누른 버튼은 다음 프레임에 처리합니다.
-      return;
-    }
     updatePlayer((G.sx && G.sx.held) || (G.wx && G.wx.held) ? NO_INPUT : G.wx ? wilds.filter(input || NO_INPUT) : G.sx ? sns.filter(input || NO_INPUT) : G.mg ? magician.filter(input || NO_INPUT) : input || NO_INPUT);   // 와일즈: 섬광에 좌우 뒤집힘
-    if (G.state !== 'play') return;
+    if (G.state !== 'play' || G.wx?.scene) return;
+    playerFrame(G.player);
     discharge(); echoes();
+    if(G.wx?.scene) return;
     skills.step();
-    if (G.state !== 'play') return;
+    if (G.state !== 'play' || G.wx?.scene) return;
     if (G.gm) gambler.tick(input || NO_INPUT);
     if (G.gx) gamer.tick(input || NO_INPUT);
     if (G.cx) circus.tick(input || NO_INPUT);
@@ -2503,10 +3278,31 @@ function createGame(rng = Math.random) {
     if (G.mg) magician.tick(input || NO_INPUT);
     if (G.sx) sns.tick(input || NO_INPUT);
     if (G.wx) wilds.tick(input || NO_INPUT);
+    G.roomStep?.();
+    G.show?.tick();
+    if (G.wx?.scene) return;
     if (G.state !== 'play') return;
     for (const f of G.foes.slice()) {
       const n0 = G.shots.length;
+      const foot=f.x;
       (f.boss ? updateBoss : updateFoe)(f);
+      if(!f.boss && C.sprites.gear[f.kind]){
+        const since=G.frame-f.recoverAt;
+        const state=f.state==='down'?'dead':f.hurt>0?'hit':f.state==='tell'||f.state==='note'?'windup':
+          f.state==='act'||G.frame-f.releaseAt<C.actorTiming.arrowRelease?'swing_active':
+          f.state==='rest' && since>=0 && since<C.actorTiming.troopRecover?'recovery_groggy':
+          f.state==='move'?'walk':'idle';
+        if(state==='swing_active' && (f.kind==='bow'||f.kind==='carrier'))
+          C.spriteTick(f,'churang',state,G.frame-f.releaseAt,C.actorTiming.arrowRelease,null,f.releaseAt);
+        else if(state==='recovery_groggy')
+          C.spriteTick(f,'churang',state,since,C.actorTiming.troopRecover,null,f.recoverAt);
+        else actorFrame(f,'churang',state,state==='windup'?(f.state==='note'?C.noter.write:f.tellTotal):state==='hit'?C.actorTiming.hit:
+          state==='swing_active'?M.act[f.kind]:0);
+      }
+      if(!star(f.kind) || !G.wx?.hunt) {
+        const walking=f.state==='move' || (f.boss && f.state==='rest');
+        f.roll=walking && !f.stun && !f.hurt?groundStride(f,f.x-foot,f.h):0;
+      }
       // 큰손 후원 추랑이의 탄은 전부 '후원+험담' 말풍선입니다.
       if (f.boss && f.kind === 'sponsor') for (let i = n0; i < G.shots.length; i++) { const sh = G.shots[i]; if (!sh.friendly) { sh.coin = true; sh.text = '₩' + pick(SPONSOR.amounts).toLocaleString() + ' ' + pick(SPONSOR.insults); } }
     }
@@ -2519,8 +3315,12 @@ function createGame(rng = Math.random) {
     updateWaves();
     if (G.state !== 'play') return;
     updateZones();
-    for (const e of G.fx) e.t--;
-    G.fx = G.fx.filter((e) => e.t > 0);
+    for (const e of G.fx) {
+      if(e.type==='weaponStroke')
+        C.spriteTick(e,e.maul?'maul':'rag','swing_active',e.life-e.t,e.life);
+      e.t--;
+    }
+    ENGINE.trimFx(G.fx);
     G.foes = G.foes.filter((f) => !(f.state === 'down' && f.t <= 0 && !f.boss));
     if (G.state === 'play') checkClear();
   }
@@ -2551,8 +3351,9 @@ function createGame(rng = Math.random) {
   });
 
   Object.assign(G, {
-    skills, sponsor, gambler, gamer, circus, magician, sns, wilds, bard, openPick, start, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
-    debug: { bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect },
+    skills, sponsor, gambler, gamer, circus, magician, sns, wilds, bard, openMail, retryChapter, openPick, start, resetGame, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
+    debug: { justDodge, bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect,
+      wave, launch, power, addViewers, killFoe, openInbox, openChapter, saveChapter, reflectInCircle, reflectInBox },
   });
   return G;
 }

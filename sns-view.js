@@ -91,8 +91,7 @@
     const g = ground(), name = POSES[m.pose] || 'idle';
     const flip = m.pose === 'walk' ? b.dir > 0 : p.x > b.x;     // 그림은 왼쪽을 봅니다.
     let dx = 0, dy = 0;
-    if (m.pose === 'walk') dy = -Math.abs(Math.sin(m.t * 0.2)) * 3;
-    else if (m.pose === 'bucket' || m.pose === 'bucketidle') dx = Math.sin(m.t * 0.9) * 1.2;
+    if (m.pose === 'bucket' || m.pose === 'bucketidle') dx = Math.sin(m.t * 0.9) * 1.2;
     else if (m.pose === 'type' || m.pose === 'dual') dy = -(m.t % 10 < 5 ? 1 : 0);
     if (b.flash > 0) dx += b.flash % 2 ? 4 : -4;
     shadow(c, b.x, 30);

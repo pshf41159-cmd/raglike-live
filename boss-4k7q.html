@@ -6,53 +6,24 @@
 <title>테스트창</title>
 <link rel="icon" href="data:,">
 <style>
+  /* 메뉴와 싸움 화면의 모양은 show/ui.js에 있다. 여기는 화면 틀과 터치 단추만 둔다. */
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #11101c; color: #f1eefc; font-family: "Malgun Gothic", sans-serif; word-break: keep-all; }
+  html, body { margin: 0; height: 100%; background: #0a0d1a; color: #f4ecd8; font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; word-break: keep-all; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; }
   #frame { position: relative; width: min(100vw, calc((100vh - 130px) * 16 / 9)); aspect-ratio: 16 / 9; container-type: inline-size; }
-  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-  #ui { position: absolute; inset: 0; pointer-events: none; font-size: clamp(9px, 1.9cqw, 19px); }
-  #ui > * { pointer-events: auto; }
-  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: .6em; padding: 1em; background: rgba(15, 12, 32, .82); text-align: center; overflow: auto; }
-  .screen h1 { margin: 0; font-size: 3em; letter-spacing: .06em; color: #ffe7a1; }
-  .screen h2 { margin: 0; font-size: 1.3em; color: #ff9db5; }
-  .screen h3 { margin: 0; font-size: 1.4em; }
-  .screen p { margin: .2em 0; max-width: 34em; line-height: 1.5; }
-  .screen ul { text-align: left; margin: 0; line-height: 1.6; }
-  .screen th { text-align: left; padding-right: 1em; color: #b9b2dd; }
-  .screen td { text-align: left; }
-  .dim { color: #9a95b5; font-size: .85em; }
-  button { font: inherit; color: inherit; background: #322c55; border: 2px solid #6d63a8; border-radius: .5em; padding: .4em 1em; cursor: pointer; }
-  button:hover, button:focus-visible { background: #473e77; border-color: #ffe7a1; }
-  .main { font-size: 1.15em; }
-  .cards { display: flex; gap: .8em; width: 100%; justify-content: center; }
-  .card { flex: 1; max-width: 14em; display: flex; flex-direction: column; gap: .5em; padding: 1em .7em; text-align: center; border-color: var(--c); }
-  .card small { color: #b9b2dd; }
-  .card b { font-size: 1.15em; color: var(--c); }
-  .card span { line-height: 1.4; }
-  .card em { font-style: normal; font-size: .85em; color: #b9b2dd; }
-  .talk { position: absolute; left: 3%; right: 3%; bottom: 4%; display: flex; gap: 1em; align-items: flex-end; padding: .8em 1em; background: rgba(22, 18, 46, .94); border: 2px solid #8d80d0; border-radius: .6em; }
-  .talk img { height: 7em; image-rendering: pixelated; }
-  .talk b { color: #ffe7a1; }
-  .talk p { margin: .4em 0 .7em; font-size: 1.1em; }
-  footer { font-size: 12px; color: #9a95b5; text-align: center; padding: 0 8px; }
+  #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  #ui { position: absolute; inset: 0; pointer-events: none; }
+  .boot { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #94a0c0; font-weight: 700; font-size: 15px; }
   #touch { display: none; width: 100%; justify-content: space-between; gap: 8px; padding: 0 8px; }
-  #touch div { display: flex; gap: 4px; flex-wrap: wrap; }
-  #touch button { min-width: 46px; min-height: 46px; touch-action: none; user-select: none; }
-  @media (pointer: coarse) { #touch { display: flex; } footer { display: none; } }
+  #touch div { display: flex; gap: 5px; flex-wrap: wrap; }
+  #touch button { min-width: 48px; min-height: 48px; padding: 0 9px; border: 1px solid #4b5a86; border-radius: 6px; background: #1b2440; color: #f4ecd8; font-weight: 700; font-size: 14px; font-family: inherit; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #touch button:active { background: #2e3b64; }
+  @media (pointer: coarse) { #frame { width: min(100vw, calc((100vh - 76px) * 16 / 9)); } #touch { display: flex; } }
   #tr { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: center; font-size: 13px; padding: 0 8px; }
-  #tr b { color: #ffe7a1; }
-  #tr select { font: inherit; color: inherit; background: #322c55; border: 1px solid #6d63a8; border-radius: 4px; padding: 2px 4px; max-width: 16em; }
+  #tr b { color: #a4dacb; }
+  #tr select, #tr button { font: inherit; color: inherit; background: #1b2440; border: 1px solid #4b5a86; border-radius: 4px; padding: 2px 6px; max-width: 16em; cursor: pointer; }
   #tr button { padding: .2em .8em; }
-  .card.curse { flex:0 1 14em; min-height:18em; padding:2.1em .5em; align-items:center; justify-content:center;
-    gap:1em; background:url('assets/remake/cards.png') right center/200% 100% no-repeat; border:none; box-shadow:none;
-    image-rendering:pixelated; transition:transform .18s cubic-bezier(.2,.8,.2,1); }
-  .curse:hover,.curse:focus-visible { transform:translateY(-.35em); }
-  .curse b,.curse span,.curse em { background:#19142fee; padding:.3em .45em; white-space:nowrap; }
-  .curse b { color:#ffdc9a; }
-  .curse span,.curse em { color:#ffa69e; font-size:.83em; font-style:normal; }
-  .curse em { color:#a2f3d0; }
-  .evoIcon { display:block; width:3.4em; height:3.4em; background:url('assets/remake/icons.png') 0 0/400% 400%; }
+  footer { font-size: 12px; color: #94a0c0; text-align: center; padding: 0 8px; }
 </style>
 </head>
 <body>
@@ -69,20 +40,23 @@
 </div>
 <div id="frame">
   <canvas id="game" width="640" height="360" aria-label="라그라이크 게임 화면"></canvas>
-  <div id="ui"></div>
+  <div id="ui"><p class="boot">방송 준비 중</p></div>
 </div>
 <div id="touch">
   <div><button data-code="ArrowLeft">◀</button><button data-code="ArrowRight">▶</button><button data-code="ArrowDown">▼</button></div>
   <div><button data-code="KeyV">교체</button><button data-code="KeyX">스킬</button><button data-code="KeyC">스킬2</button><button data-code="ControlLeft">대시</button><button data-code="KeyZ">공격</button><button data-code="Space">점프</button></div>
 </div>
 <footer hidden></footer>
+<script src="asset-spec.js?v=12251518"></script>
+<script src="game-config.js?v=12251518"></script>
+<script src="engine.js?v=12251518"></script>
 <script>
   // 시험 기록이 본 게임의 최고 기록·설정에 섞이지 않게 저장을 막습니다.
   const keepSet = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k, v) { if (!String(k).startsWith('rag-remix-')) keepSet.call(this, k, v); };
   // 새로고침하면 고친 코드가 바로 반영되게 합니다.
   const v = Date.now();
-  for (const f of ['data.js', 'sponsor-acts.js', 'sponsor-p2.js', 'sponsor.js', 'gambler-acts.js', 'gambler-p2.js', 'gambler.js', 'gamer-acts.js', 'gamer-p2.js', 'gamer.js', 'circus-acts.js', 'circus-p2.js', 'circus.js', 'magician-acts.js', 'magician-p2.js', 'magician.js', 'sns-moves.js', 'sns-live.js', 'sns.js', 'wilds-acts.js', 'wilds-p2.js', 'wilds.js', 'bard.js', 'skills-a.js', 'skills-b.js', 'skills-c.js', 'skills.js', 'sim.js', 'assets/skins/layout.js', 'skin-loader.js', 'music.js', 'skills-view.js', 'skills-view-a.js', 'skills-view-b.js', 'skills-view-c.js', 'impact.js', 'view.js', 'gambler-view.js', 'gamer-view.js', 'sponsor-view.js', 'circus-view.js', 'magician-view.js', 'sns-view.js', 'wilds-view.js', 'bard-view.js', 'wilds-hunt.js', 'wilds-hunt-view.js', 'testroom.js']) document.write('<script src="' + f + '?v=' + v + '"><\/script>');
+  for (const f of ['data.js', 'chapters/data.js', 'show/data.js', 'sponsor-acts.js', 'sponsor-p2.js', 'sponsor.js', 'gambler-acts.js', 'gambler-p2.js', 'gambler.js', 'gamer-acts.js', 'gamer-p2.js', 'gamer.js', 'circus-acts.js', 'circus-p2.js', 'circus.js', 'magician-acts.js', 'magician-p2.js', 'magician.js', 'sns-moves.js', 'sns-live.js', 'sns.js', 'wilds-acts.js', 'wilds-p2.js', 'wilds.js', 'bard.js', 'skills-a.js', 'skills-b.js', 'skills-c.js', 'skills.js', 'sim.js', 'assets/skins/layout.js', 'skin-loader.js', 'music.js', 'chapters/songs.js', 'bgm-songs.js', 'bgm.js', 'skills-view.js', 'skills-view-a.js', 'skills-view-b.js', 'skills-view-c.js', 'impact.js', 'view.js', 'gambler-view.js', 'gamer-view.js', 'sponsor-view.js', 'circus-view.js', 'magician-view.js', 'sns-view.js', 'wilds-view.js', 'bard-view.js', 'wilds-film.js', 'wilds-hunt.js', 'wilds-hunt-view.js', 'chapters/cut.js', 'chapters/duel.js', 'chapters/rooms.js', 'chapters/bath.js', 'chapters/air.js', 'chapters/sea.js', 'chapters/photo.js', 'chapters/clock.js', 'chapters/view.js', 'show/save.js', 'show/jobs.js', 'show/run.js', 'show/ui.js', 'show/hud.js', 'show/pad.js', 'testroom.js']) document.write('<script src="' + f + '?v=' + v + '"><\/script>');
 </script>
 </body>
 </html>

@@ -101,7 +101,7 @@
           return;
         }
         hint('등이 노란 추랑이를 밟고 튀어 올라 큰손 때리기 · 화면의 치즈는 마우스를 누른 채 문질러 닦기');
-        b.x = TOP.x + Math.sin(m.actT * 0.025) * 60; b.y = TOP.y + Math.sin(m.actT * 0.06) * 6; b.dir = p.x < b.x ? -1 : 1;
+        b.x = TOP.x + Math.sin(m.actT * 0.025) * 60; b.y = TOP.y; b.dir = p.x < b.x ? -1 : 1;
         if (--d.next <= 0) {
           d.chunks.push({ x: 40 + rng() * 520, y: -30, vy: 1.8, r: 18 });
           d.next = 46 + Math.floor(rng() * 30);
@@ -182,7 +182,7 @@
           b.x = lerp(b.x, 330, 0.1); b.y = GROUND; b.forcePose = 'down';
           if (d.stagger === 0) d.grabT = 110;
         } else {
-          b.x = lerp(b.x, 556, 0.08); b.y = 236 + Math.sin(m.actT * 0.08) * 8; b.dir = -1;
+          b.x = lerp(b.x, 556, 0.08); b.y = 236; b.dir = -1;
           b.forcePose = m.grabbed ? 'tell' : null;
           if (!m.grabbed && --d.grabT <= 0) { m.grabbed = true; d.shake = 0; sfx('grab'); bubble(b.x - 20, b.y - 90, '끄지 말라고!', 70); }
           if (m.grabbed) {

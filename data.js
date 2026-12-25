@@ -38,7 +38,7 @@ const HAMMERS = {
       { wind: 5, active: 5, rec: 5, dmg: 13, reach: 54, up: 50, kb: 2, lunge: 1.2, frames: [18, 19, 19], motion: 'slam' },
       { wind: 10, active: 6, rec: 16, dmg: 26, reach: 60, up: 26, kb: 6, lunge: 1, frames: [18, 19, 17], motion: 'blink', teleport: true, slam: true, bolt: 14 },
     ],
-    skill: { name: '낙뢰', desc: '벼락 세 발을 가까운 적부터 나눠 꽂기', cd: 360, wind: 12, rec: 18 },
+    skill: { name: '낙뢰', desc: '벼락 세 발을 가까운 적부터 나눠 꽂기', cd: 360, wind: 16, rec: 16 },
     skill2: { name: '전기 사슬', desc: '가까운 적 네 마리를 전기로 묶어 감전', cd: 420 },
   },
   bastion: {
@@ -76,7 +76,7 @@ const HAMMERS = {
     skill2: { name: '빙결 구슬', desc: '넓게 얼려 적을 오래 멈춘다', cd: 480 },
   },
   wilds: {
-    name: '와일즈 해머', color: '#ffe7a1', tag: '몬헌 와일즈 한정판. 연타로 몰아친다.',
+    name: '와일즈 해머', color: '#ffe7a1', tag: '몬헌 와일즈 한정판. 가볍게 들고 무겁게 찍는다.',
     speed: 3.4,
     combo: [
       { wind: 3, active: 4, rec: 4, dmg: 8, reach: 46, up: 8, kb: 1, lunge: 1.8, frames: [12, 13, 14], motion: 'thrust', dash: 3.5 },
@@ -84,7 +84,7 @@ const HAMMERS = {
       { wind: 4, active: 7, rec: 4, dmg: 12, reach: 52, up: 20, kb: 2, lunge: 1.5, frames: [7, 8, 9], motion: 'flip', spin: true, hop: -6.5 },
       { wind: 5, active: 6, rec: 14, dmg: 20, reach: 56, up: 16, kb: 4, lunge: 2.2, frames: [18, 19, 19], motion: 'dive', dive: true, slam: true },
     ],
-    skill: { name: '몰아치기', desc: '네 번 연속 앞을 휩쓴다', cd: 300, wind: 6, rec: 26 },
+    skill: { name: '몰아치기', desc: '크게 한 번 내려찍고, 뒤이어 파동이 터진다', cd: 300, wind: 14, rec: 18 },
     skill2: { name: '야성의 포효', desc: '사방의 적을 밀어내고 텐션을 올린다', cd: 420 },
   },
   gong: {
@@ -105,12 +105,37 @@ const EVOLUTIONS = [
   ['낚시 방송','답장에 걸린 첫 상대를 코앞까지 낚는다.'],
   ['재방송','교체한 자리에 직전 한 방이 18틱 뒤 재생된다.'],
   ['이륙 허가','달리다 막타를 꽂으면 둘이 같이 뜬다.'],
-  ['종 쳤다','착지 강타가 양쪽 바닥을 타고 알림까지 쳐낸다.'],
-  ['자석 손','모을 때 답장 하나를 챙겼다가 망치 끝에서 쏜다.'],
+  ['종 쳤다','착지파가 알림을 쳐낸다. 뇌각추 완충 시 적에게서도 두 갈래로 퍼진다.'],
+  ['자석 손','모을 때 답장을 저장해 발사한다. 뇌각추 모아치기는 주변 적까지 당긴다.'],
   ['멀티탭','몸통끼리 부딪힌 둘을 다음 답장이 꿰뚫는다.'],
   ['조금 이따','저스트 회피 자리에 다음 한 방이 24틱 늦게 터진다.']
 ];
 const WALL_ROOMS = ['자리 좀요','답장 왔다','단체 반송'];
+// 부재중 알림 47건. 알림 하나가 싸움 하나다. 세 개 가운데 골라 열고, 47번째는 와일즈 추랑이.
+// waves: 무리마다 [종류, x, 나올 때까지 틱, y(발판)]. 둘째 무리부터는 라그의 반대편에서 나온다. room은 발판 배치 번호.
+const MAIL = {
+  total: 47, noHit: 3, heal: 6,       // 전체 건수, 안 맞고 끝냈을 때 더 지워지는 건수, 싸움마다 회복
+  count: { 1: [7, 9], 2: [9, 12], 3: [12, 15] }, twist: 3, rest: 4,   // 어려울수록 많이 지워진다
+  heat: .45, restHeal: 45, restMax: 2, restAt: .7,   // 끝으로 갈수록 졸개가 바빠지는 정도, 쉬는 알림의 회복·횟수·나오는 체력
+  tiers: [[1, 1], [1, 2], [2, 2], [2, 3], [3, 3]],
+  names: { guard: '방패병', shieldy: '큰방패', runner: '돌진', bow: '활', noter: '받아적이', carrier: '운반이' },
+  rests: [['보건실 추랑이', '손목 좀 돌리고 와'], ['간식 추랑이', '단백질은 내가 먹었어'], ['매점 추랑이', '파스 하나 남았어요'], ['졸린 추랑이', '다음 패턴은 낮잠입니다']],
+  fights: [
+    { tier: 1, room: 0, from: '방패병 추랑이', line: '오늘은 제가 선빵입니다', waves: [[['guard', 200, 36], ['guard', 300, 54]], [['guard', 470, 30], ['guard', 540, 50], ['runner', 610, 80]]] },
+    { tier: 1, room: 0, from: '돌진 추랑이', line: '브레이크는 안 배웠음', waves: [[['runner', 340, 40], ['guard', 220, 40]], [['runner', 460, 30], ['runner', 600, 84]]] },
+    { tier: 1, room: 1, from: '활 추랑이', line: '또 숙일 거 다 알아요', waves: [[['guard', 300, 40], ['bow', 440, 60, 276]], [['guard', 420, 36], ['guard', 500, 60], ['bow', 565, 44, 196]]] },
+    { tier: 1, room: 0, from: '운반이', line: '취급주의가 무슨 뜻임', waves: [[['carrier', 430, 40], ['guard', 230, 40]], [['carrier', 580, 36], ['guard', 430, 40], ['guard', 500, 64]]] },
+    { tier: 2, room: 2, from: '큰방패 추랑이', line: '뒤에 누가 자꾸 밀어요', waves: [[['shieldy', 430, 50], ['runner', 590, 70]], [['shieldy', 450, 36], ['guard', 540, 50], ['bow', 540, 70, 220]]] },
+    { tier: 2, room: 0, from: '받아적이', line: '오른쪽 대시만 열두 번', waves: [[['noter', 340, 40], ['guard', 230, 40]], [['noter', 460, 30], ['noter', 600, 90], ['bow', 500, 60, 216]]] },
+    { tier: 2, room: 1, from: '돌진 추랑이', line: '산재 되나요', waves: [[['carrier', 470, 40], ['runner', 600, 90]], [['runner', 450, 30], ['carrier', 540, 60], ['runner', 620, 100]]] },
+    { tier: 2, room: 1, from: '활 추랑이', line: '줄 좀 잡아주실 분', waves: [[['guard', 300, 36], ['bow', 440, 60, 276], ['bow', 565, 100, 196]], [['shieldy', 440, 40], ['bow', 400, 64, 276], ['bow', 565, 110, 196]]] },
+    { tier: 2, room: 2, from: '큰방패 추랑이', line: '택배가 저를 쳤어요', waves: [[['shieldy', 420, 44], ['carrier', 590, 60]], [['shieldy', 450, 36], ['guard', 520, 60], ['carrier', 620, 76]]] },
+    { tier: 3, room: 0, from: '와일즈 추랑이', line: '석 달 치 분석 끝났다', elite: true, waves: [[['noter', 330, 36], ['runner', 480, 60], ['noter', 600, 100]], [['shieldy', 440, 36], ['noter', 530, 60], ['bow', 500, 80, 216], ['runner', 630, 120]]] },
+    { tier: 3, room: 2, from: '와일즈 추랑이', line: '망치 들고 나와', elite: true, waves: [[['shieldy', 420, 40], ['guard', 500, 50], ['carrier', 610, 80]], [['runner', 450, 30], ['shieldy', 520, 60], ['runner', 620, 90], ['bow', 540, 100, 220]]] },
+    { tier: 3, room: 1, from: '받아적이', line: '이번엔 어디로 가세요', waves: [[['noter', 340, 36], ['bow', 440, 70, 276], ['runner', 600, 90]], [['noter', 440, 30], ['bow', 565, 60, 196], ['carrier', 600, 80], ['noter', 540, 120]]] },
+    { tier: 3, room: 2, from: '큰방패 추랑이', line: '공략집에 님 나왔어요', waves: [[['shieldy', 400, 40], ['shieldy', 520, 70], ['noter', 610, 90]], [['carrier', 480, 30], ['shieldy', 540, 50], ['bow', 540, 70, 220], ['noter', 620, 110]]] },
+  ],
+};
 const RELICS = {
   split:   { name: '단체 답장', desc: '되친 알림이 세 갈래로 갈라진다' },
   bigback: { name: '장문 해명', desc: '답장이 터져 옆 사람까지 날린다' },
@@ -170,6 +195,10 @@ const RELICS = {
 // hp, 접근 속도, 예고 시간, 휴식 시간, 피해
 const FOES = {
   guard:  { tier: 1, hp: 34, speed: 1.0,  tell: 30, rest: 36, dmg: 12, w: 28, h: 30 },
+  // 받아적이: 라그의 대시가 끝나는 순간을 노려 발목으로 미끄러진다. 적는 동안 맞으면 수첩을 놓친다.
+  noter:  { tier: 2, hp: 32, speed: 1.1,  tell: 36, rest: 40, dmg: 12, w: 28, h: 30 },
+  // 운반이: 상자를 굴린다. 되받아치면 상자가 돌아간다.
+  carrier:{ tier: 2, hp: 36, speed: 0.75, tell: 40, rest: 84, dmg: 13, w: 28, h: 30 },
   runner: { tier: 1, hp: 27, speed: 1.3,  tell: 34, rest: 44, dmg: 12, w: 28, h: 28 },
   bow:    { tier: 1, hp: 24, speed: 0.8,  tell: 40, rest: 68, dmg: 10, w: 28, h: 30 },
   bomber: { tier: 2, hp: 29, speed: 0.8,  tell: 36, rest: 76, dmg: 15, w: 24, h: 28 },
@@ -327,7 +356,7 @@ const TALK = {
   report: [['신고', '방송 정지 사유 접수. 석 달 미접속 및 무단 복귀입니다.'], ['라그', '내 방송인데 무단이 어딨어.'], ['신고', '심의 중에는 말씀 금지! 신고 도장 찍겠습니다!']],
   sponsor: [['큰손', '라그 너... 내가 얼마나 후원을 했는데, 지금까지 안 나타났다고?'], ['라그', '석 달 쉰 건 미안한데, 그게 후원이랑 무슨...'], ['큰손', '무슨 상관이냐고? 전부 상관있지! 알림 47개 중 절반이 내 거야!'], ['큰손', '됐어! 후원 맛 좀 받아봐!']],
   sns: [['SNS', '왔어? 잠깐 나가 있어 봐. 너 없는 사진이 필요해.'], ['라그', '거기 내 의자야.'], ['SNS', '어제 안 켰더라. 덕분에 나 오늘 출근했어.']],
-  wilds: [['헌터', '이 대검 보이지? 방금 할부로 긁었어.'], ['라그', '들 수는 있고?'], ['헌터', '24개월이야. 그 안에는 들겠지.']],
+  wilds: [['와일즈', '47번째 알림이다. 네 방송 다시보기 다 봤다.'], ['라그', '석 달 치를?'], ['와일즈', '어디로 구르는지도 안다. 무기 설명서는 버렸지만.']],
   bard: [['음유시인', '선술집에서 잘 팔리려면 영웅담에 악당이 있어야 하거든.'], ['라그', '내가 악당이야?'], ['음유시인', '오늘부터!']],
   magician: [['마술사', '오늘 방송 안 켜셨죠? 조수 좀 해 주세요.'], ['라그', '얼마 줘?'], ['마술사', '노출이 많이 됩니다.']],
   circus: [['서커스', '방송을 안 켠 애가 너지? 오늘 공연의 광대로 모셔 왔어!'], ['라그', '광대 지원한 적 없는데.'], ['서커스', '지원 안 해도 돼. 잡아 왔으니까!']],
@@ -488,14 +517,25 @@ const DONOR = {
 };
 
 const CURSES = [
-  ['가시 보험','그물 회복 없음','포획하면 별 둘'],
-  ['묶음 배송','두 별 이하 강타는 헛방','세 별부터 한 번 더 쾅'],
-  ['동전 앞면','첫 정면 약타 차단','첫 뒤치기 별 셋'],
+  ['가시 보험','상처 파괴 시 회복 없음','파괴 피해 25% 증가'],
+  ['묶음 배송','1단 모아치기 무효','2단 이상 피해 35% 증가'],
+  ['동전 앞면','기술마다 첫 정면 약타 차단','첫 뒤쪽 약타 피해 두 배'],
   ['급발진','대시 끝에 쭉 미끄러짐','그때 맞히면 대시 충전'],
-  ['무사고 특약','맞고 첫 약타는 빈손','연계 무사 통과 시 별 둘'],
-  ['방패 반납','교체 무적 없음','교체로 낙마 후 자동 강타']
+  ['무사고 특약','맞고 첫 약타는 빈손','무사 통과 뒤 한 타 50% 증가'],
+  ['방패 반납','교체 무적 없음','교체 타격 피해 두 배']
 ];
-const DATA = { CURSES, EVOLUTIONS, WALL_ROOMS, HEIRS, SPONSOR, DONOR, JUST, HARD,SUPER, BOSS_RAGE, ELITE, PAD, STREAM_CHAT, HAMMERS, RELICS, FOES, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, MISSIONS, CONCEPTS, foeTierRange, GROUND, LAYOUTS, BOSS_LAYOUT, MESSAGES, TALK, TENSION, FAN, MASTERY, HAMMER_QUOTE, CHAT, TAUNT, HITS };
+const ENCORE = [
+  ['낙뢰 임대','체력 4 이상에서 교체 시 3 소모','소모한 자리에 양방향 반사파'],
+  ['벼랑 끝','피격 후 무적 시간 절반','저스트 회피 후 첫 적중으로 체력 8 회복'],
+  ['피의 공명','모으는 동안 이동 속도 절반','모아치기 적중 시 흡혈과 대시 충전']
+];
+const SYNERGIES = [
+  [0,4,'벽 반송 지점에서 반사파'],
+  [1,5,'저장한 답장이 주변 적까지 견인'],
+  [2,7,'회피 후 교체하면 양쪽에서 직전 공격 재생'],
+  [3,6,'동반 이륙 시 연결된 적도 함께 이륙']
+];
+const DATA = { MAIL, ENCORE, SYNERGIES, CURSES, EVOLUTIONS, WALL_ROOMS, HEIRS, SPONSOR, DONOR, JUST, HARD,SUPER, BOSS_RAGE, ELITE, PAD, STREAM_CHAT, HAMMERS, RELICS, FOES, BOSSES, CHAPTERS, ROOMS_PER_CHAPTER, MISSIONS, CONCEPTS, foeTierRange, GROUND, LAYOUTS, BOSS_LAYOUT, MESSAGES, TALK, TENSION, FAN, MASTERY, HAMMER_QUOTE, CHAT, TAUNT, HITS };
 if (typeof module !== 'undefined') module.exports = DATA;
 else root.DATA = DATA;
 })(this);

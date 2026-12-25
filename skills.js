@@ -28,7 +28,7 @@
     function cast(id, slot) {
       const spec = extra[id + slot] || {
         blade1: ["fault", 18, 246],
-        storm1: ["arc", 12, 230],
+        storm1: ["arc", 16, 234],
         ember2: ["vent", 0, 222]
       }[id + slot];
 
@@ -78,9 +78,8 @@
       !e.bg &&
       e.state !== "down";
 
-    function impact(q, stop, heavy) {
+    function impact(q, heavy) {
       G.quake = Math.max(G.quake || 0, q);
-      G.hitstop = Math.max(G.hitstop || 0, stop);
 
       if (heavy) {
         emit("boom");
@@ -131,7 +130,7 @@
           }
         }
 
-        impact(18, 9, true);
+        impact(18, true);
       }
 
       f.fronts.length = 0;
@@ -184,7 +183,7 @@
         }
 
         if (struck) {
-          impact(3, 1, false);
+          impact(3, false);
         }
       }
 
@@ -278,7 +277,7 @@
           );
 
           emit("bolt");
-          impact(8, 2, false);
+          impact(8, false);
         }
       }
 
@@ -382,7 +381,7 @@
         // 지속 피해마다 화면이 흔들리지 않도록
         // 강한 타격 정지는 최초 분출에만 적용한다.
         if (!a) {
-          impact(6, 2, true);
+          impact(6, true);
         }
       }
     }

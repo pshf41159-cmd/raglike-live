@@ -1,0 +1,430 @@
+{
+  "fps": 60,
+  "base": "assets/master/",
+  "layout": "왼쪽부터 한 줄. 크기와 칸은 [폭,높이] px, 기준점은 칸 왼쪽 위 기준 [x,y].",
+  "notes": "자세 시간은 준비·공격 구간·회수 순서. 연속타는 설계 표 접촉마다 공격 칸을 재사용하고 사이에는 준비 칸으로 돌아간다. 태도 헛침은 공격 구간 6f. 회수 중 교체 시 다음 무기 준비 시간과 중첩한다. 효과는 접촉 6f 전부터 예비·임팩트·여운. 문양과 글자 소재는 독립 선택하며 0은 예고 종료까지 유지.",
+  "duo": {
+    "base": "assets/master/duo/",
+    "sprites": [
+      {"file":"sol.png","grid":[3,2],"cell":[512,512],"foot":[256,470],"poses":["등장","달리기","연주","북 받치기","피격","쓰러짐"]},
+      {"file":"fx.png","grid":[3,3],"cell":[384,384],"rows":["질주 선율","북돋움","반향"],"columns":["예비","임팩트","여운"]}
+    ]
+  },
+  "hammer": {
+    "name": "뇌각추",
+    "base": "assets/master/hammer/",
+    "sprites": [
+      {"file":"rag.png","grid":[5,6],"cell":[200,176],"foot":[94,154],"used":28},
+      {"file":"rag-moves.png","grid":[5,5],"cell":[200,176],"foot":[94,154],"used":22,"comboStarts":[1,10,16],"skillStart":19},
+      {"file":"core.png","size":[240,320],"use":"격파 직후 떨어진 머리"},
+      {"file":"maul.png","use":"합체 후 회전과 무기 칸"},
+      {"file":"fx.png","grid":[3,4],"cell":[256,256],"rows":["휘두르기","타격","모아치기","교체·전도"],"columns":["예비","임팩트","여운"]}
+    ]
+  },
+  "weapons": [
+    {
+      "id": "greatsword",
+      "name": "대검",
+      "markIndex": 0,
+      "pose": {
+        "file": "greatsword.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [144, 22, 78],
+          "rain": [84, 22, 24]
+        },
+        "use": "대검 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "greatsword-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "대검 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "longsword",
+      "name": "태도",
+      "markIndex": 1,
+      "pose": {
+        "file": "longsword.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [74, 37, 60],
+          "rain": [50, 37, 22]
+        },
+        "use": "태도 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "longsword-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "태도 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "sword-shield",
+      "name": "한손검",
+      "markIndex": 2,
+      "pose": {
+        "file": "sword-shield.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [56, 36, 50],
+          "rain": [38, 36, 50]
+        },
+        "use": "한손검 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "sword-shield-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "한손검 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "dual-blades",
+      "name": "쌍검",
+      "markIndex": 3,
+      "pose": {
+        "file": "dual-blades.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [60, 42, 54],
+          "rain": [40, 42, 54]
+        },
+        "use": "쌍검 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "dual-blades-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "쌍검 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "hammer",
+      "name": "해머",
+      "markIndex": 4,
+      "pose": {
+        "file": "hammer.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [82, 8, 82],
+          "rain": [56, 8, 82]
+        },
+        "use": "해머 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "hammer-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "해머 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "horn",
+      "name": "수렵피리",
+      "markIndex": 5,
+      "pose": {
+        "file": "horn.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [78, 38, 56],
+          "rain": [54, 38, 20]
+        },
+        "use": "수렵피리 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "horn-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "수렵피리 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "lance",
+      "name": "랜스",
+      "markIndex": 6,
+      "pose": {
+        "file": "lance.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [66, 8, 52],
+          "rain": [44, 8, 52]
+        },
+        "use": "랜스 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "lance-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "랜스 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "gunlance",
+      "name": "건랜스",
+      "markIndex": 7,
+      "pose": {
+        "file": "gunlance.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [68, 37, 66],
+          "rain": [46, 37, 66]
+        },
+        "use": "건랜스 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "gunlance-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "건랜스 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "switch-axe",
+      "name": "슬래시액스",
+      "markIndex": 8,
+      "pose": {
+        "file": "switch-axe.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [84, 36, 74],
+          "rain": [56, 36, 74]
+        },
+        "use": "슬래시액스 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "switch-axe-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "슬래시액스 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "charge-blade",
+      "name": "차지액스",
+      "markIndex": 9,
+      "pose": {
+        "file": "charge-blade.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [90, 35, 76],
+          "rain": [60, 35, 76]
+        },
+        "use": "차지액스 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "charge-blade-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "차지액스 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "glaive",
+      "name": "조충곤",
+      "markIndex": 10,
+      "pose": {
+        "file": "glaive.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 310],
+        "frames": {
+          "grass": [72, 9, 48],
+          "rain": [48, 9, 18]
+        },
+        "use": "조충곤 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "glaive-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "조충곤 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "light-bowgun",
+      "name": "라이트보우건",
+      "markIndex": 11,
+      "pose": {
+        "file": "light-bowgun.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [60, 39, 44],
+          "rain": [42, 39, 16]
+        },
+        "use": "라이트보우건 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "light-bowgun-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "라이트보우건 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "heavy-bowgun",
+      "name": "헤비보우건",
+      "markIndex": 12,
+      "pose": {
+        "file": "heavy-bowgun.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [64, 6, 58],
+          "rain": [44, 6, 20]
+        },
+        "use": "헤비보우건 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "heavy-bowgun-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "헤비보우건 공격 타점과 잔향"
+      }
+    },
+    {
+      "id": "bow",
+      "name": "활",
+      "markIndex": 13,
+      "pose": {
+        "file": "bow.png",
+        "size": [1632, 448],
+        "count": 3,
+        "cell": [544, 448],
+        "pivot": [191, 355],
+        "frames": {
+          "grass": [72, 61, 48],
+          "rain": [48, 61, 18]
+        },
+        "use": "활 발 위치, 오른쪽 기준"
+      },
+      "effect": {
+        "file": "bow-fx.png",
+        "size": [1440, 448],
+        "count": 3,
+        "cell": [480, 448],
+        "pivot": [240, 224],
+        "frames": [6, 4, 12],
+        "use": "활 공격 타점과 잔향"
+      }
+    }
+  ],
+  "graphics": [
+    {
+      "file": "marks.png",
+      "size": [3584, 256],
+      "count": 14,
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "frames": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "use": [
+        "대검",
+        "태도",
+        "한손검",
+        "쌍검",
+        "해머",
+        "수렵피리",
+        "랜스",
+        "건랜스",
+        "슬래시액스",
+        "차지액스",
+        "조충곤",
+        "라이트보우건",
+        "헤비보우건",
+        "활"
+      ]
+    },
+    {
+      "file": "lettering.png",
+      "size": [4096, 300],
+      "count": 4,
+      "cell": [1024, 300],
+      "pivot": [512, 150],
+      "frames": [0, 14, 6, 18],
+      "use": [
+        "기술명 붓질",
+        "단어가 밀릴 때 파편",
+        "고글·글자 빛",
+        "착지 먼지"
+      ]
+    }
+  ]
+}
