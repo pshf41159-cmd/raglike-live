@@ -127,6 +127,7 @@
     </div>
     <div class="tools">
       <span class="dim" style="flex:1">화면을 끌면 라그를 붙잡아요 · 빠르게 놓으면 던지기 · 망치 세 번이면 탈출</span>
+      <button id="saveLink" title="방송인의 지금 진행을 세이브 링크로 받아 복사해요">💾 세이브 링크</button>
       <button id="letgo">잡은 손 놓기</button>
     </div>
     </div>
@@ -176,6 +177,7 @@
   </div>
 </main>
 <footer>
+  <button id="fSave">💾 방송인 진행 세이브 링크 받기</button>
   <button id="fLetgo">잡은 손 놓기</button>
   <button data-cmd="mod_off"><span>화면 복구 · 사고 수습</span></button>
   <button id="fAim">위치 지정 취소</button>
@@ -367,6 +369,8 @@
   const letGo = () => { holding = false; view.classList.remove('hold'); if (connected) conn.send({ type: 'release' }); log('붙잡고 있던 라그를 놓았어요.'); };
   $('letgo').onclick = $('fLetgo').onclick = letGo;
   $('fAim').onclick = () => { if (aiming) aim(''); };
+  // 방송인의 진행을 세이브 링크로 받습니다. 그 링크를 열면 그 자리부터 이어서 할 수 있어요.
+  $('saveLink').onclick = $('fSave').onclick = () => { if (!connected) { log('세이브 링크: 방송인을 기다리고 있어요', 'bad'); return; } conn.send({ type: 'save' }); };
 
   // ---------- 반송된 택배가 조종판에 부딪힘 ----------
   const oc = $('over').getContext('2d');
@@ -440,6 +444,8 @@
       if (m.cmd.startsWith('prop_')) { if (!m.ok) log(name + ': ' + m.why, 'bad'); }
       else log(m.ok ? (m.cmd === 'block' ? '다음 고르기 화면에 예약했어요.' : name + ' — 장난을 보냈어요.') : name + ': ' + m.why, m.ok ? '' : 'bad');
       if (m.ok) for (const b of buttons) if (b.dataset.cmd === m.cmd) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
+    } else if (m.type === 'save') {
+      navigator.clipboard.writeText(m.link).then(() => log('💾 세이브 링크를 복사했어요 · ' + m.label + ' · 이 링크를 열면 이 자리부터 이어져요.', 'game'), () => { log('💾 세이브 링크(복사가 막혀 있어 아래를 길게 눌러 복사하세요) · ' + m.label, 'game'); const a = el('a', m.link); a.href = m.link; a.style.cssText = 'display:block;word-break:break-all;font-size:11px;color:#b9b1c0'; $('log').firstElementChild.append(a); });
     } else if (m.type === 'event') {
       log(m.text, 'game');
       if (m.crash && !crash) { crash = performance.now(); requestAnimationFrame(drawCrash); }
