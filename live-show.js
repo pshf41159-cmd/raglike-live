@@ -1,4 +1,4 @@
-// 생방송 연출: 화면 보내기, 조종판의 마우스, 포탈 댄스 파티. live.js 가 부를 때만 움직입니다.
+// 생방송 연출: 화면 보내기, 포탈 댄스 파티. live.js 가 부를 때만 움직입니다.
 (function () {
   'use strict';
   const G = window.RAG, D = window.DATA;
@@ -16,40 +16,8 @@
     conn.on('close', () => { const c = calls.get(conn); if (c) c.close(); calls.delete(conn); });
   }
 
-  // ---------- 마우스 ----------
-  // 조종하는 사람의 커서는 보여 주지 않습니다. 누르고 있는 동안만 추랑이가 라그를 붙잡고 옮기는 모습이 나옵니다.
-  let grab = null, target = null, lastMove = 0;
-  function mouse(m) {
-    if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
-    const x = Math.max(0, Math.min(1, m.x)), y = Math.max(0, Math.min(1, m.y));
-    target = m.down ? { x: x * W, y: y * H } : null;
-    lastMove = Date.now();
-  }
-  function holder(show) {
-    if (!show) { if (grab) grab.hidden = true; return; }
-    if (!grab) {
-      grab = document.createElement('div');
-      grab.style.cssText = 'position:absolute;z-index:4;width:12.5%;aspect-ratio:1;pointer-events:none;background:url(assets/fx/grab-churang.png) 0 0/200% 100%;image-rendering:pixelated';
-      frame.appendChild(grab);
-    }
-    const p = G.player;
-    grab.hidden = false;
-    grab.style.left = (p.x - (G.camX || 0) - 40) / W * 100 + '%';
-    grab.style.top = (p.y - 46 - 64) / H * 100 + '%';          // 앞발이 라그 머리에 닿는 높이
-    grab.style.backgroundPositionX = Math.floor(Date.now() / 180) % 2 ? '100%' : '0';
-  }
-  function drag() {
-    if (Date.now() - lastMove > 2500) target = null;   // 소식이 끊기면 놓습니다
-    const on = !!(target && G.player && G.state === 'play' && !G.paused);
-    if (on) {
-      const p = G.player;
-      const x = Math.max(12, Math.min(G.layout.width - 12, target.x + (G.camX || 0))), y = Math.max(50, Math.min(D.GROUND, target.y + 20));
-      p.x += (x - p.x) * 0.3; p.y += (y - p.y) * 0.3; p.vx = 0; p.vy = 0; p.dash = 0;
-    }
-    holder(on);
-    requestAnimationFrame(drag);
-  }
-  requestAnimationFrame(drag);
+  // 마우스(잡았다 요놈)는 live-play.js 로 옮겼습니다.
+
 
   // ---------- 포탈 댄스 파티 ----------
   // 그림은 사람 몸을 한 추랑이의 8프레임 춤 시트. 곡은 이 게임용으로 지은 80년대풍 댄스곡입니다(기존 노래를 옮긴 것이 아닙니다).
@@ -158,5 +126,5 @@
     return true;
   }
 
-  window.LIVESHOW = { cast, mouse, dance };
+  window.LIVESHOW = { cast, dance, mouse: (m) => window.LIVEPLAY?.mouse(m) };
 })();

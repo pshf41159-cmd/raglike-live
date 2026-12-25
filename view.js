@@ -734,6 +734,7 @@ function laneCue(f) {
   ctx.restore();
 }
 function drawFoe(f,part) {
+  if(f.liveDraw && f.liveDraw(ctx,f,part)) return;   // 생방송 조종모드의 내 추랑이, 택배, 선물(live-play.js)
   const show=classic()?null:window.SHOW_HUD, mark=()=>{ if(show && !f.boss && (!part || part==='front')) show.tag(ctx,f); };
   if(f.brain || G.wx?.duel && f.boss) {
     if(!part || part==='body') {
@@ -1526,6 +1527,7 @@ function draw() {
     if(G.wx?.hunt) window.WILDS_HUNT_VIEW.allyBody(ctx,G,part);
     drawRag(p,part);
   }
+  window.LIVEPLAY?.world(ctx);
   window.SKILL_VIEW.over(ctx, G, skillH);
   bossArt('over');
   if(own) own.gear(ctx,G,'over');
@@ -1548,6 +1550,7 @@ function draw() {
   }
   bossArt('screen');
   drawHUD();
+  window.LIVEPLAY?.screen(ctx);
   bossArt('top');
   for (const e of G.fx) if (e.type === 'cine') drawCine(e);
   drawSceneCard();

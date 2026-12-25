@@ -137,57 +137,29 @@
     if (blocker && (G.paused || !PICKING.includes(G.state))) unblock();   // 멈추면 막을 걷어 재개를 가리지 않습니다
   }, 100);
 
-  // ---------- 내 추랑이 ----------
-  // 조종판의 키로 움직이는 적 추랑이. 보통 추랑이보다 생명이 조금 많습니다.
-  let keys = {}, keysAt = 0;
-  const mine = () => G.foes.find((f) => f.drive === drive && f.hp > 0);   // 2~6장 졸개도 drive를 쓴다
-  function pad(m) { keys = { left: !!m.left, right: !!m.right, jump: !!m.jump || keys.jump, hit: !!m.hit || keys.hit, shot: !!m.shot || keys.shot, dash: !!m.dash || keys.dash }; keysAt = Date.now(); }
-  function drive(f) {
-    if (Date.now() - keysAt > 1200) keys = {};   // 소식이 끊기면 멈춥니다
-    const p = G.player, move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    if (move) f.dir = move;
-    if (f.dashCd > 0) f.dashCd--;
-    if (keys.dash && !f.dashCd) {                          // 대시: 길이·빠르기·쉬는 시간이 라그와 같습니다
-      f.dashT = 11; f.dashCd = 38;
-      G.fx.push({ type: 'dust', x: f.x, y: f.y, t: 14, life: 14, big: true });
-    }
-    f.vx = move * 3;
-    if (f.onGround) f.airJump = 0;
-    if (keys.jump && (f.onGround || !f.airJump)) {         // 땅에서 한 번, 공중에서 한 번 더
-      if (f.onGround) f.vy = -9.5; else { f.vy = -8.5; f.airJump = 1; }
-      f.onGround = false; f.dashT = 0;
-    }
-    if (f.dashT > 0) { f.dashT--; f.vx = f.dir * 8.4; f.vy = 0; }
-    if (f.swing > 0) f.swing--;
-    if (f.reload > 0) f.reload--;
-    if (keys.hit && !f.swing) {
-      f.swing = 24;
-      G.fx.push({ type: 'ring', x: f.x + f.dir * 30, y: f.y - 18, r: 30, t: 12, color: '#ffab76' });
-    }
-    if (f.swing === 16 && (p.x - f.x) * f.dir > -12 && Math.abs(p.x - f.x) < 58 && Math.abs(p.y - f.y) < 46) G.debug.hurtPlayer(13, f.x);
-    if (keys.shot && !f.reload) {
-      f.reload = 40;
-      const a = Math.atan2(p.y - 20 - (f.y - 20), p.x - f.x);
-      G.debug.shoot(f.x, f.y - 20, Math.cos(a) * 3, Math.sin(a) * 3, { dmg: 10, text: f.words || '자니?' });
-    }
-    keys.jump = keys.hit = keys.shot = keys.dash = false;   // 한 번 누른 것은 한 번만
-    f.state = f.swing > 14 ? 'tell' : 'move';
-  }
+  // ---------- 내 추랑이, 소품, 붙잡기, 택배: live-play.js ----------
+  const P = window.LIVEPLAY;
+  const mine = () => P.me();
+  const tell = (m) => { for (const c of directors) if (c.open) c.send(m); };
+  P.hook({ tell, shout: (t) => shout(t, '#ffd36b') });
 
   const ACTIONS = {
-    me_spawn(c) {
-      if (mine()) return '이미 나와 있어요';
-      const f = G.debug.spawnFoe('guard', clampX(G.player.x + (G.player.x < G.layout.width / 2 ? 180 : -180)), D.GROUND);
-      f.hp = f.max = Math.round(f.max * 1.35); f.scale = 1.15; f.state = 'move'; f.t = 0; f.drive = drive; f.tag = clean(c.name, 10) || '수상한 추랑이';
-      keys = {}; G.clearTimer = 0;
-      shout('수상한 추랑이 등장!', '#ffcf6b');
-    },
-    me_leave() {
-      const f = mine();
-      if (!f) return '나와 있는 추랑이가 없어요';
-      G.foes.splice(G.foes.indexOf(f), 1);
-      G.fx.push({ type: 'dust', x: f.x, y: f.y, t: 18, life: 18, big: true });
-    },
+    me_spawn(c) { const no = P.spawnMe(c.name); if (no) return no; shout('수상한 추랑이 등장!', '#ffcf6b'); },
+    me_leave() { return P.leave(); },
+    prop_bucket() { return P.setProp('bucket'); },
+    prop_glove() { return P.setProp('glove'); },
+    prop_water() { return P.setProp('water'); },
+    prop_gift() { return P.setProp('gift'); },
+    prop_camera() { return P.setProp('camera'); },
+    prop_stick() { return P.setProp('stick'); },
+    prop_flag() { return P.setProp('flag'); },
+    prop_lunch() { return P.setProp('lunch'); },
+    parcel_water(c) { return P.parcel('water', c.x); },
+    parcel_bundle(c) { return P.parcel('bundle', c.x); },
+    parcel_bomb(c) { return P.parcel('bomb', c.x); },
+    parcel_frozen(c) { return P.parcel('frozen', c.x); },
+    parcel_mystery(c) { return P.parcel('mystery', c.x); },
+    parcel_self(c) { return P.parcel('self', c.x); },
     dance() { if (!window.LIVESHOW.dance(shout)) return '이미 춤추는 중이에요'; },
     block() {
       if (armed || blocker) return '이미 방해 중이에요';
@@ -196,7 +168,7 @@
     foes() { const no = spawn(3); if (no) return no; shout('추랑이 난입!', '#ff8b9f'); },
     swarm() { const no = spawn(8); if (no) return no; shout('추랑이 대행진!!', '#ff8b9f'); },
     elite() { const no = spawn(1); if (no) return no; G.debug.makeElite(G.foes[G.foes.length - 1]); shout('엘리트 등장!', '#ffcf6b'); },
-    gold() { const g = G.debug.spawnFoe('gold', clampX(G.player.x + 160), D.GROUND); g.life = 480; G.clearTimer = 0; shout('황금 추랑이!', '#ffe45c'); },
+    gold() { if (boss()) return '보스전에는 일반 추랑이를 부를 수 없어요'; const g = G.debug.spawnFoe('gold', clampX(G.player.x + 160), D.GROUND); g.life = 480; G.clearTimer = 0; shout('황금 추랑이!', '#ffe45c'); },
     rain() { for (let i = 0; i < 9; i++) G.debug.shoot(clampX(G.player.x + (i - 4) * 60), 10 - (i % 3) * 30, 0, 1.6, { dmg: 7, grav: 0.02, text: '악플', r: 9 }); shout('악플 소나기!', '#ff8b9f'); },
     cross() { for (const s of [-1, 1]) for (const dy of [14, 40]) G.debug.shoot(clampX(G.player.x + s * 280), D.GROUND - dy, -s * 2.4, 0, { dmg: 8 }); shout('양옆에서 말풍선!', '#ff8b9f'); },
     bossheal() { const b = boss(); if (!b) return '지금은 보스가 없어요'; b.hp = Math.min(b.max, b.hp + Math.round(b.max * 0.1)); shout('보스 체력 회복!', '#ff8b9f'); },
@@ -246,7 +218,7 @@
     },
     stun() { for (const f of G.foes) if (f.hp > 0) f.stun = Math.max(f.stun, f.boss ? 90 : 180); shout('전원 정지!', '#b8f0ff'); },
     sweep() {
-      const list = G.foes.filter((f) => !f.boss && f.hp > 0);
+      const list = G.foes.filter((f) => !f.boss && f.hp > 0 && !f.liveObj && !f.liveMe);
       if (!list.length) return '치울 추랑이가 없어요';
       for (const f of list) G.debug.damageFoe(f, 99999, 1, 6);
       shout('추랑이 싹쓸이!', '#ffe45c');
@@ -291,7 +263,7 @@
   for (const [id, [text, fire]] of Object.entries(SKILLS)) ACTIONS['sk_' + id] = () => { fire(); shout(text, '#ff8b9f'); };
 
   // 싸우지 않는 미니게임 방에서는 화면 장난과 말만 받습니다. 적이나 공격이 들어오면 놀이가 끝나지 않습니다.
-  const MINI = new Set(['block', 'mirror', 'upside', 'blur', 'gray', 'tiny', 'spin', 'cover', 'shake', 'water', 'fullheal', 'viewersup', 'viewersdown', 'cine', 'party', 'donate', 'say', 'banner', 'chat']);
+  const MINI = new Set(L.MINI);
   function run(c) {
     if (!Object.prototype.hasOwnProperty.call(ACTIONS, c.cmd)) return '모르는 명령';
     if (c.cmd !== 'block' && (G.state !== 'play' || G.paused)) return '지금은 안 돼요 (메뉴·대화·일시정지 중)';
@@ -306,6 +278,7 @@
     hp: G.player ? Math.ceil(G.player.hp) : 0, max: G.player ? G.player.max : 0,
     boss: (G.foes.find((f) => f.boss && f.hp > 0) || {}).kind || '',
     me: mine() ? Math.ceil(mine().hp) + '/' + mine().max : '',
+    ...P.status(),
   });
 
   function serve(peer, conn) {
@@ -317,14 +290,17 @@
         return;
       }
       if (!directors.has(conn)) return;
-      if (m.type === 'mouse') { window.LIVESHOW.mouse(m); return; }
-      if (m.type === 'pad') { const f = mine(); if (f) { pad(m); if (typeof m.text === 'string') f.words = clean(m.text, 16); } return; }
+      if (m.type === 'mouse') { P.mouse(m); return; }
+      if (m.type === 'pad') { if (mine()) P.pad(m); return; }
+      if (m.type === 'release') { P.release(); return; }
       if (m.type !== 'cmd') return;
       const why = run(m);
       conn.send({ type: 'result', cmd: m.cmd, ok: !why, why: why || '' });
     });
-    conn.on('close', () => directors.delete(conn));
-    conn.on('error', () => directors.delete(conn));
+    // 조종하는 사람이 나가면 내 추랑이도 퇴장하고 잡은 손도 놓습니다.
+    const bye = () => { directors.delete(conn); if (!directors.size) { P.release(); if (mine()) P.leave(true); } };
+    conn.on('close', bye);
+    conn.on('error', bye);
   }
 
   function open() {

@@ -7,45 +7,59 @@
 <title>라그라이크 조종판</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --bg:#1b1a1f; --panel:#26252c; --key:#34323c; --edge:#4a4754; --text:#f6f1e8; --soft:#b5aebb; --pink:#ff9db5; --gold:#ffd98a; --mint:#8fe3bd; }
+  :root { --bg:#17151d; --panel:rgba(44,40,54,.72); --key:#34313d; --edge:#4c4858; --text:#f6f1e8; --soft:#b9b1c0; --pink:#ff9db5; --gold:#ffd98a; --mint:#8fe3bd; --hurt:#ff8a7a; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 "Malgun Gothic",sans-serif; word-break:keep-all; }
-  button,input,select { font:inherit; color:inherit; background:var(--key); border:1px solid var(--edge); border-radius:8px; padding:8px 12px; }
-  button { cursor:pointer; box-shadow:0 2px 0 #121116; }
+  body { margin:0; background:radial-gradient(120% 90% at 30% 0%, #2a2333 0%, var(--bg) 60%); color:var(--text); font:15px/1.4 "Malgun Gothic",sans-serif; word-break:keep-all; }
+  button,input,select { font:inherit; color:inherit; background:var(--key); border:1px solid var(--edge); border-radius:10px; padding:8px 12px; }
+  button { cursor:pointer; box-shadow:0 2px 0 #0f0e13; }
   button:hover:not(:disabled) { border-color:var(--pink); }
   button:active:not(:disabled) { transform:translateY(2px); box-shadow:none; }
-  button:disabled { opacity:.38; cursor:default; }
+  button:disabled { opacity:.35; cursor:default; }
   :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
   h2 { margin:0; font-size:15px; color:var(--gold); }
   .dim { color:var(--soft); font-size:13px; }
   .line { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-  .panel { background:var(--panel); border-radius:12px; padding:12px; }
+  .panel { background:var(--panel); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid rgba(255,255,255,.06); border-radius:16px; padding:12px; }
 
-  header { display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; padding:10px 16px; background:var(--panel); }
-  #lamp { padding:5px 12px; border-radius:6px; background:#4a4754; font-weight:bold; }
+  header { display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; padding:10px 16px; background:rgba(30,27,37,.85); backdrop-filter:blur(14px); border-bottom:1px solid rgba(255,255,255,.06); }
+  #lamp { padding:5px 12px; border-radius:8px; background:#4c4858; font-weight:bold; }
   .on #lamp { background:#e0405e; }
   #state { font-weight:bold; }
-  #hp { width:150px; height:12px; border-radius:6px; background:#121116; overflow:hidden; }
-  #hp i { display:block; height:100%; width:0; background:var(--mint); transition:width .25s; }
-  #hp.low i { background:#ff6f7d; }
-  .invite { margin-left:auto; display:flex; gap:8px; flex:0 1 480px; min-width:0; }
+  .bar { width:130px; height:10px; border-radius:6px; background:#0f0e13; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--mint); transition:width .25s; }
+  .bar.low i, #bossBar i { background:var(--hurt); }
+  .meter { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--soft); }
+  .invite { margin-left:auto; display:flex; gap:8px; flex:0 1 460px; min-width:0; }
   .invite input { flex:1; min-width:0; color:var(--soft); }
   #copy { background:var(--pink); border-color:var(--pink); color:#33111d; font-weight:bold; white-space:nowrap; }
 
   main { display:grid; gap:12px; padding:12px; }
   #left,#right { display:grid; gap:12px; align-content:start; min-width:0; }
-  #stage { position:relative; border-radius:12px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+  #stage { position:relative; border-radius:16px; overflow:hidden; background:#000; aspect-ratio:16/9; }
   #view { width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
   #view.hold { cursor:grabbing; }
-  #wait { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:16px; background:#1b1a1f; }
-  #wait img { height:34%; image-rendering:pixelated; }
-  .pad { display:grid; grid-template-columns:1fr 1fr repeat(4,1.3fr); gap:8px; margin-top:10px; }
-  .pad button { min-height:54px; padding:4px; touch-action:none; user-select:none; }
+  #stage.aim #view { cursor:crosshair; }
+  #over { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #aimTip { position:absolute; left:50%; top:10px; transform:translateX(-50%); background:rgba(20,18,26,.85); border:1px solid var(--gold); color:var(--gold); padding:6px 14px; border-radius:99px; font-size:13px; pointer-events:none; }
+  #wait { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:16px; background:#17151d; }
+  #wait .face { width:120px; height:120px; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; }
+
+  .face { width:64px; height:64px; background:url(assets/live/ui_portrait.png) 0 0/400% 200% no-repeat; flex:none; }
+  .face.none { background:url(assets/churang-portrait-pixel.png) center/contain no-repeat; image-rendering:pixelated; }
+  #meCard .head { display:flex; gap:12px; align-items:center; }
+  #meCard .who { flex:1; min-width:0; display:grid; gap:4px; }
+  .bag { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin-top:10px; }
+  .bag button { padding:4px; aspect-ratio:1; position:relative; }
+  .bag button i { display:block; width:100%; height:100%; background:url(assets/live/ui_props.png) 0 0/400% 200% no-repeat; }
+  .bag button.pick { border-color:var(--gold); background:#4a4030; }
+  .bag button span { position:absolute; inset:auto 0 -2px; font-size:10px; color:var(--soft); }
+  .pad { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-top:10px; }
+  .pad button { min-height:50px; padding:4px; touch-action:none; user-select:none; font-size:14px; }
   .pad button.down { background:var(--pink); color:#33111d; }
-  kbd { display:block; font:12px "Malgun Gothic",sans-serif; color:var(--soft); }
+  kbd { display:block; font:11px "Malgun Gothic",sans-serif; color:var(--soft); }
   .down kbd { color:inherit; }
-  .face { width:34px; height:34px; object-fit:contain; image-rendering:pixelated; }
   #say { display:grid; grid-template-columns:1fr 140px 110px; gap:8px; margin:10px 0 8px; }
   #say > * { min-width:0; width:100%; }
   #sends { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
@@ -53,9 +67,11 @@
   .keys { display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:8px; margin-top:10px; }
   .key { position:relative; display:grid; grid-template-columns:34px 1fr; align-items:center; column-gap:8px; min-height:58px; text-align:left; border-left:4px solid var(--tone,var(--edge)); }
   .key i { font-style:normal; font-size:23px; grid-row:1/3; text-align:center; }
+  .key i.pic { width:34px; height:34px; background:url(assets/live/parcel_contents.png) 0 0/300% 200% no-repeat; }
   .key span { font-weight:bold; align-self:end; }
   .key small { color:var(--soft); font-size:12px; line-height:1.3; align-self:start; }
   .key.sent { background:#5a4a3a; }
+  .key.armed { outline:2px solid var(--gold); }
   #favs .key { min-height:50px; padding-right:30px; }
   #favs .key span { align-self:center; grid-row:1/3; }
   #favs .key small { display:none; }
@@ -67,16 +83,20 @@
   #tabs button[aria-selected="true"] { background:var(--gold); border-color:var(--gold); color:#33240c; font-weight:bold; }
   #find { width:190px; margin-left:auto; }
   #log { margin:8px 0 0; padding:0; list-style:none; min-height:84px; }
-  #log li { padding:3px 0; } #log li.bad { color:#ffb0a6; }
+  #log li { padding:3px 0; } #log li.bad { color:#ffb0a6; } #log li.game { color:var(--gold); }
   #log time { color:var(--soft); margin-right:8px; }
+  #tally { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; font-size:12px; color:var(--soft); }
+  #tally b { color:var(--text); font-size:15px; display:block; }
+  footer { display:flex; gap:8px; flex-wrap:wrap; padding:0 12px 12px; }
+  footer button { flex:1; min-width:130px; }
 
   @media (min-width:980px) {
     html,body { height:100%; }
     body { display:flex; flex-direction:column; overflow:hidden; }
-    main { flex:1; min-height:0; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); }
+    main { flex:1; min-height:0; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
     #left,#right { overflow:auto; min-height:0; }
   }
-  @media (max-width:560px) { .invite { flex-basis:100%; margin:0; } #say { grid-template-columns:1fr 1fr; } #text { grid-column:1/3; } #find { width:100%; } }
+  @media (max-width:560px) { .invite { flex-basis:100%; margin:0; } #say { grid-template-columns:1fr 1fr; } #text { grid-column:1/3; } #find { width:100%; } .pad { grid-template-columns:repeat(4,1fr); } .bag { grid-template-columns:repeat(4,1fr); } }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
@@ -84,7 +104,8 @@
 <header>
   <div id="lamp">대기</div>
   <div><div id="state" role="status">연결 준비 중…</div><div id="info" class="dim"></div></div>
-  <div id="hp" hidden><i></i></div>
+  <div class="meter" id="ragMeter" hidden>라그<div class="bar" id="hp"><i></i></div></div>
+  <div class="meter" id="bossMeter" hidden><span id="bossName">보스</span><div class="bar" id="bossBar"><i></i></div></div>
   <div class="invite">
     <input id="link" readonly aria-label="방송인에게 보낼 링크">
     <button id="copy">방송인 링크 복사</button>
@@ -94,15 +115,28 @@
   <div id="left">
     <div id="stage">
       <video id="view" autoplay muted playsinline></video>
-      <div id="wait"><img src="assets/foes/churang-normal.png" alt=""><b id="waitText">위의 링크를 복사해 방송인에게 보내세요</b><span class="dim">방송인이 링크를 열면 여기에 게임 화면이 나와요. 조종판 주소는 보내지 마세요.</span></div>
+      <canvas id="over" width="640" height="360"></canvas>
+      <div id="aimTip" hidden>화면에서 사용할 자리를 골라 주세요. Esc를 누르면 위치 지정을 취소해요.</div>
+      <div id="wait"><div class="face" id="waitFace"></div><b id="waitText">방송인에게 위의 링크를 보내세요.</b><span class="dim">조종판 주소는 보내지 마세요. 방송인이 링크를 열면 여기에 게임 화면이 나와요.</span></div>
     </div>
-    <div class="dim">화면을 누른 채 움직이면 추랑이가 라그를 붙잡고 옮겨요. 메뉴와 대화 글자는 이 화면에 안 보여요.</div>
-    <section class="panel">
-      <div class="line"><img class="face" src="assets/churang-portrait-pixel.png" alt=""><h2>내 추랑이</h2><span id="me" class="dim">아직 안 불렀어요</span>
-        <button data-cmd="me_spawn" style="margin-left:auto"><span>추랑이 부르기</span></button><button data-cmd="me_leave"><span>돌려보내기</span></button></div>
+    <div class="tools">
+      <span class="dim" style="flex:1">화면을 누른 채 끌면 추랑이가 라그를 붙잡아요. 빠르게 끌다 놓으면 던지고, 바닥에 천천히 놓으면 토닥여요. 라그가 망치를 세 번 휘두르면 빠져나가요.</span>
+      <button id="letgo">잡은 손 놓기</button>
+    </div>
+    <section class="panel" id="meCard">
+      <div class="head">
+        <div class="face none" id="face"></div>
+        <div class="who">
+          <div class="line"><h2>내 추랑이</h2><span id="me" class="dim">아직 안 불렀어요</span></div>
+          <div class="bar" id="meBar" hidden><i></i></div>
+        </div>
+        <button data-cmd="me_spawn"><span>추랑이 부르기</span></button><button data-cmd="me_leave"><span>퇴장</span></button>
+      </div>
+      <div class="bag" id="bag"></div>
       <div class="pad">
         <button data-pad="left" aria-label="왼쪽">◀<kbd>←</kbd></button><button data-pad="right" aria-label="오른쪽">▶<kbd>→</kbd></button>
-        <button data-pad="jump">점프<kbd>Space (두 번)</kbd></button><button data-pad="dash">대시<kbd>Ctrl</kbd></button><button data-pad="hit">때리기<kbd>Z</kbd></button><button data-pad="shot">말풍선<kbd>X</kbd></button>
+        <button data-pad="jump">점프<kbd>Space (두 번)</kbd></button><button data-pad="dash">대시<kbd>Ctrl</kbd></button><button data-pad="hit">때리기<kbd>Z · 길게 모아치기</kbd></button>
+        <button data-pad="shot">말풍선<kbd>X</kbd></button><button data-pad="down">죽은 척<kbd>↓ 누르는 동안</kbd></button><button data-pad="up">약 올리기<kbd>↑</kbd></button><button data-pad="prop">소품 쓰기<kbd>C</kbd></button><button data-pad="leave">퇴장<kbd>V</kbd></button>
       </div>
     </section>
     <section class="panel">
@@ -113,22 +147,31 @@
         <select id="amount" aria-label="후원 금액"><option value="1000">₩1,000</option><option value="10000">₩10,000</option><option value="100000">₩100,000</option></select>
       </div>
       <div id="sends"></div>
-      <div class="dim" style="margin-top:8px">내 추랑이의 말풍선에도 이 글이 나가요. 후원은 게임 속 연출이고 실제 돈은 오가지 않아요.</div>
+      <div class="dim" style="margin-top:8px">이름은 후원창과 내 추랑이 머리 위에 나와요. 이름을 비워 두면 익명으로 표시해요. 후원은 게임 속 연출이며 실제 돈은 오가지 않아요.</div>
     </section>
   </div>
   <div id="right">
     <section class="panel">
-      <div class="line"><h2>빠른 버튼</h2><span class="dim" id="favHelp">숫자 키 1~9로도 눌러요</span><button id="edit" style="margin-left:auto">빠른 버튼 고르기</button></div>
+      <div class="line"><h2>지금 바로</h2><span class="dim" id="favHelp">숫자 키 1~9로도 눌러요</span><button id="edit" style="margin-left:auto">빠른 버튼 고르기</button></div>
       <div class="keys" id="favs"></div>
     </section>
     <section class="panel">
-      <div class="line"><h2>모든 버튼</h2><span class="dim" id="why"></span><input id="find" type="search" placeholder="버튼 찾기" aria-label="버튼 찾기"></div>
+      <div class="line"><h2>모든 장난</h2><span class="dim" id="why"></span><input id="find" type="search" placeholder="버튼 찾기" aria-label="버튼 찾기"></div>
       <div id="tabs" role="tablist"></div>
       <div id="groups"></div>
     </section>
-    <section class="panel"><h2>보낸 기록</h2><ol id="log" aria-live="polite"><li class="dim">버튼을 누르면 결과가 여기에 쌓여요.</li></ol></section>
+    <section class="panel">
+      <h2>오늘의 방송 사고 기록</h2>
+      <div id="tally"></div>
+      <ol id="log" aria-live="polite"><li class="dim">버튼을 누르면 결과가 여기에 쌓여요.</li></ol>
+    </section>
   </div>
 </main>
+<footer>
+  <button id="fLetgo">잡은 손 놓기</button>
+  <button data-cmd="mod_off"><span>화면 복구 · 사고 수습</span></button>
+  <button id="fAim">위치 지정 취소</button>
+</footer>
 <script src="live-common.js"></script>
 <script>
 (async function () {
@@ -137,15 +180,29 @@
   const ONLINE = 'https://pshf41159-cmd.github.io/raglike-live/';
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { localStorage.setItem(k, JSON.stringify(v)); } };
+  const MINI = new Set(L.MINI || []);
+
+  // ---------- 그림 (없으면 그 자리만 비웁니다) ----------
+  const pics = {};
+  function pic(name) {
+    if (!pics[name]) { pics[name] = new Image(); pics[name].src = 'assets/live/' + name + '.png'; }
+    return pics[name].complete && pics[name].naturalWidth ? pics[name] : null;
+  }
+  ['ui_portrait', 'ui_props', 'parcel_contents', 'parcel_crash'].forEach(pic);
+  const sprite = (box, name, i, cols, rows) => { if (pic(name)) { box.classList.remove('none'); box.style.backgroundPosition = (i % cols) / (cols - 1) * 100 + '% ' + Math.floor(i / cols) / Math.max(1, rows - 1) * 100 + '%'; } };
+  setTimeout(() => sprite($('waitFace'), 'ui_portrait', 7, 4, 2), 800);
 
   // ---------- 버튼 만들기 ----------
-  const NAME = { me_spawn: '추랑이 부르기', me_leave: '돌려보내기' }, INFO = {};
-  const TONES = ['#b79cff', '#ff8a7a', '#ffb45e', '#ff9db5', '#8ccfff', '#8fe3bd', '#ffd98a'];
+  const NAME = { me_spawn: '추랑이 부르기', me_leave: '퇴장', mod_off: '화면 복구' }, INFO = {};
+  const TONES = ['#ffd98a', '#b79cff', '#ff8a7a', '#ffb45e', '#ff9db5', '#8ccfff', '#8fe3bd', '#ffd98a', '#c9b8ff'];
+  const PARCEL_PIC = { parcel_water: 0, parcel_bundle: 1, parcel_bomb: 2, parcel_frozen: 3, parcel_mystery: 4, parcel_self: 5 };
   const buttons = [...document.querySelectorAll('button[data-cmd]')], panels = [];
   function makeKey(cmd) {
     const [icon, label, desc, tone] = INFO[cmd], b = el('button', '', 'key');
     b.dataset.cmd = cmd; b.title = desc; b.style.setProperty('--tone', tone);
-    b.append(el('i', icon), el('span', label), el('small', desc));
+    const ic = el('i', icon);
+    if (cmd in PARCEL_PIC && pic('parcel_contents')) { ic.textContent = ''; ic.className = 'pic'; const n = PARCEL_PIC[cmd]; ic.style.backgroundPosition = (n % 3) * 50 + '% ' + Math.floor(n / 3) * 100 + '%'; }
+    b.append(ic, el('span', label), el('small', desc));
     return b;
   }
   L.GROUPS.forEach(([title, help, list], n) => {
@@ -173,8 +230,19 @@
   }
   $('find').oninput = showPanels; showPanels();
 
+  // ---------- 소품 가방 ----------
+  const PROPS = [['bucket', '양동이'], ['glove', '고무장갑'], ['water', '물병'], ['gift', '가짜 선물'], ['camera', '사진기'], ['stick', '효자손'], ['flag', '흰 깃발'], ['lunch', '도시락']];
+  PROPS.forEach(([id, label], i) => {
+    const b = el('button'); b.dataset.cmd = 'prop_' + id; b.title = label + ' (C로 사용)'; NAME['prop_' + id] = label;
+    const ic = el('i'); ic.style.backgroundPosition = (i % 4) / 3 * 100 + '% ' + Math.floor(i / 4) * 100 + '%';
+    b.append(ic, el('span', label)); $('bag').append(b); buttons.push(b);
+  });
+  let prop = 'bucket';
+  function showProp() { for (const b of $('bag').children) b.classList.toggle('pick', b.dataset.cmd === 'prop_' + prop); }
+  showProp();
+
   // ---------- 빠른 버튼 ----------
-  let favs = store.get('rag-director-favs', ['foes', 'gold', 'sk_stamp', 'sk_quake', 'flip', 'block', 'water', 'dance', 'party']);
+  let favs = store.get('rag-director-favs', ['parcel_water', 'parcel_mystery', 'foes', 'sk_quake', 'flip', 'block', 'water', 'dance', 'party']);
   favs = (Array.isArray(favs) ? favs : []).filter((c) => INFO[c]).slice(0, 9);
   let editing = false;
   function drawFavs() {
@@ -186,54 +254,67 @@
   $('edit').onclick = () => {
     editing = !editing; document.body.classList.toggle('edit', editing);
     $('edit').textContent = editing ? '다 골랐어요' : '빠른 버튼 고르기';
-    $('favHelp').textContent = editing ? '아래 버튼을 눌러 넣고 빼세요 (9개까지)' : '숫자 키 1~9로도 눌러요';
+    $('favHelp').textContent = editing ? '등록할 버튼을 선택해 주세요. 빠른 버튼은 9개까지 등록할 수 있어요.' : '숫자 키 1~9로도 눌러요';
     refresh();
   };
   function toggleFav(cmd) {
     if (favs.includes(cmd)) favs = favs.filter((c) => c !== cmd);
     else if (favs.length < 9) favs.push(cmd);
-    else { log('빠른 버튼은 9개까지예요. 하나를 먼저 빼 주세요', true); return; }
+    else { log('빠른 버튼은 9개까지 등록할 수 있어요.', 'bad'); return; }
     store.set('rag-director-favs', favs); drawFavs(); refresh();
   }
 
   // ---------- 보내기 ----------
-  let conn = null, connected = false, playing = false, boss = false, me = false;
-  function log(text, bad) {
-    const li = el('li', '', bad ? 'bad' : ''), time = el('time', new Date().toLocaleTimeString('ko-KR', { hour12: false }));
+  let conn = null, connected = false, playing = false, boss = false, me = false, mini = false, state = '';
+  function log(text, kind) {
+    const li = el('li', '', kind || ''), time = el('time', new Date().toLocaleTimeString('ko-KR', { hour12: false }));
     li.append(time, text);
     const first = $('log').firstElementChild; if (first && first.className === 'dim') first.remove();
-    $('log').prepend(li); while ($('log').children.length > 6) $('log').lastElementChild.remove();
+    $('log').prepend(li); while ($('log').children.length > 8) $('log').lastElementChild.remove();
   }
   // 지금 누를 수 없는 이유. 빈 글이면 누를 수 있습니다.
   function blocked(cmd) {
-    if (!connected) return '방송인이 들어오면 켜져요';
+    if (!connected) return '방송인을 기다리고 있어요';
     if (cmd === 'block') return '';
-    if (!playing) return '플레이 중일 때 켜져요';
+    if (!playing) return state === 'story' ? '방송인이 이야기를 보고 있어요' : state === 'scene' ? '보스가 등장하고 있어요' : ['pick', 'reward', 'vote', 'inbox', 'shop'].includes(state) ? '지금은 방송인이 고르는 중이에요' : '플레이 중일 때 켜져요';
+    if (mini && !MINI.has(cmd)) return '미니게임에서는 화면 장난과 글만 보낼 수 있어요';
     if ((cmd === 'bosshit' || cmd === 'bossheal') && !boss) return '보스전에서만 돼요';
-    if (['foes', 'swarm', 'elite'].includes(cmd) && boss) return '보스전에는 안 돼요';
-    if (cmd === 'me_spawn' && me) return '이미 나와 있어요';
-    if (cmd === 'me_leave' && !me) return '나와 있는 추랑이가 없어요';
+    if (['foes', 'swarm', 'elite', 'gold', 'parcel_bundle'].includes(cmd) && boss) return '보스전에는 일반 추랑이를 부를 수 없어요';
+    if (cmd === 'me_spawn' && me) return '내 추랑이가 이미 나와 있어요';
+    if (cmd === 'me_leave' && !me) return '먼저 내 추랑이를 불러 주세요';
     return '';
   }
   function refresh() {
     document.body.classList.toggle('on', connected);
     $('lamp').textContent = connected ? '연결됨' : '대기';
     for (const b of buttons) {
-      const cmd = b.dataset.cmd, why = blocked(cmd), picking = editing && $('groups').contains(b);
-      b.disabled = !!why && !picking; b.title = why || (INFO[cmd] ? INFO[cmd][2] : '');
+      const cmd = b.dataset.cmd, why = cmd.startsWith('prop_') ? '' : blocked(cmd), picking = editing && $('groups').contains(b);
+      b.disabled = !!why && !picking; b.title = why || (INFO[cmd] ? INFO[cmd][2] : NAME[cmd] || '');
+      b.classList.toggle('armed', cmd === aiming);
     }
-    $('why').textContent = !connected ? '방송인이 들어오면 켜져요' : playing ? '' : '플레이 중일 때 켜져요 ("넌 못 골라"는 지금도 돼요)';
-    if (!connected) { $('info').textContent = ''; $('hp').hidden = true; $('me').textContent = '아직 안 불렀어요'; me = false; }
+    $('why').textContent = !connected ? '방송인을 기다리고 있어요' : mini ? '미니게임에서는 화면 장난과 글만 보낼 수 있어요' : playing ? '' : '플레이 중일 때 켜져요 ("넌 못 골라"는 지금도 돼요)';
+    if (!connected) { $('info').textContent = ''; $('ragMeter').hidden = $('bossMeter').hidden = true; $('me').textContent = '아직 안 불렀어요'; $('meBar').hidden = true; me = false; }
     $('wait').hidden = connected;
   }
-  function fire(cmd) {
+  // 택배는 버튼을 누른 뒤 방송 화면을 눌러 자리를 정합니다.
+  let aiming = '';
+  function aim(cmd) {
+    aiming = aiming === cmd ? '' : cmd;
+    $('stage').classList.toggle('aim', !!aiming); $('aimTip').hidden = !aiming;
+    refresh();
+  }
+  function fire(cmd, extra) {
     const why = blocked(cmd);
-    if (why) { log(NAME[cmd] + ': ' + why, true); return; }
-    conn.send({ type: 'cmd', cmd, name: $('name').value, amount: +$('amount').value, text: $('text').value });
+    if (why) { log(NAME[cmd] + ': ' + why, 'bad'); return; }
+    if (cmd.startsWith('parcel_') && !extra) { aim(cmd); return; }
+    conn.send(Object.assign({ type: 'cmd', cmd, name: $('name').value, amount: +$('amount').value, text: $('text').value }, extra));
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-cmd]'); if (!b) return;
-    if (editing && $('groups').contains(b)) toggleFav(b.dataset.cmd); else fire(b.dataset.cmd);
+    const cmd = b.dataset.cmd;
+    if (editing && $('groups').contains(b)) { toggleFav(cmd); return; }
+    if (cmd.startsWith('prop_')) { prop = cmd.slice(5); showProp(); if (connected) conn.send({ type: 'cmd', cmd }); return; }
+    fire(cmd);
   });
   drawFavs(); refresh();
 
@@ -253,29 +334,57 @@
     setTimeout(() => { $('copy').textContent = '방송인 링크 복사'; }, 1800);
   };
 
-  // ---------- 화면 위에서 라그 끌기 ----------
+  // ---------- 화면 위: 잡았다 요놈, 택배 자리 ----------
   const view = $('view');
   let sentAt = 0, holding = false, last = null;
+  const where = (e) => { const r = view.getBoundingClientRect(), k = (v) => Math.max(0, Math.min(1, v)); return { x: k((e.clientX - r.left) / r.width), y: k((e.clientY - r.top) / r.height) }; };
   function point(e, force) {
     if (!connected || (!force && Date.now() - sentAt < 40)) return;
     sentAt = Date.now();
-    const r = view.getBoundingClientRect(), k = (v) => Math.max(0, Math.min(1, v));
-    conn.send({ type: 'mouse', x: k((e.clientX - r.left) / r.width), y: k((e.clientY - r.top) / r.height), down: holding });
+    conn.send(Object.assign({ type: 'mouse', down: holding }, where(e)));
   }
-  view.onpointerdown = (e) => { e.preventDefault(); holding = true; last = e; view.classList.add('hold'); view.setPointerCapture(e.pointerId); point(e, true); };
+  view.onpointerdown = (e) => {
+    e.preventDefault();
+    if (aiming) { const cmd = aiming; aim(''); fire(cmd, { x: where(e).x }); return; }
+    holding = true; last = e; view.classList.add('hold'); view.setPointerCapture(e.pointerId); point(e, true);
+  };
   view.onpointermove = (e) => { last = e; if (holding) point(e); };
-  view.onpointerup = view.onpointercancel = (e) => { holding = false; view.classList.remove('hold'); point(e, true); };
+  view.onpointerup = view.onpointercancel = (e) => { if (!holding) return; holding = false; view.classList.remove('hold'); point(e, true); };
   setInterval(() => { if (holding && last) point(last, true); }, 500);   // 가만히 누르고 있어도 놓치지 않게
+  const letGo = () => { holding = false; view.classList.remove('hold'); if (connected) conn.send({ type: 'release' }); log('붙잡고 있던 라그를 놓았어요.'); };
+  $('letgo').onclick = $('fLetgo').onclick = letGo;
+  $('fAim').onclick = () => { if (aiming) aim(''); };
+
+  // ---------- 반송된 택배가 조종판에 부딪힘 ----------
+  const oc = $('over').getContext('2d');
+  let crash = null;
+  function drawCrash(now) {
+    oc.clearRect(0, 0, 640, 360);
+    if (!crash) return;
+    const im = pic('parcel_crash'), t = (now - crash) / 1000;
+    if (t > 3.2 || !im) { crash = null; oc.clearRect(0, 0, 640, 360); return; }
+    const fr = t < 0.4 ? Math.floor(t / 0.1) : 4 + Math.floor((t - 0.4) / 0.12) % 4;
+    const fw = im.naturalWidth / 4, fh = im.naturalHeight / 2, s = 300 / fh;
+    oc.globalAlpha = t > 2.8 ? (3.2 - t) / 0.4 : 1;
+    oc.drawImage(im, (fr % 4) * fw, Math.floor(fr / 4) * fh, fw, fh, 320 - fw * s / 2, 180 - fh * s / 2, fw * s, fh * s);
+    oc.globalAlpha = 1;
+    requestAnimationFrame(drawCrash);
+  }
 
   // ---------- 내 추랑이 ----------
   const held = {};
-  // 라그와 같은 키: 이동 ← →, 점프 Space, 공격 Z, 대시 Ctrl, 스킬 X(추랑이는 말풍선)
-  const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', Space: 'jump', KeyZ: 'hit', KeyX: 'shot', ControlLeft: 'dash', ControlRight: 'dash' };
-  // 이동은 누르는 동안, 점프·때리기·말풍선은 누른 순간 한 번만 보냅니다.
-  function sendPad(tap) { if (connected) conn.send({ type: 'pad', text: $('text').value, left: !!held.left, right: !!held.right, jump: tap === 'jump', hit: tap === 'hit', shot: tap === 'shot', dash: tap === 'dash' }); }
+  // 라그와 같은 키: 이동 ← →, 점프 Space, 공격 Z(길게 모아치기), 스킬 X(말풍선), 대시 Ctrl. 추랑이만: ↓ 죽은 척, ↑ 약 올리기, C 소품, V 퇴장
+  const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', Space: 'jump', KeyZ: 'hit', KeyX: 'shot', ControlLeft: 'dash', ControlRight: 'dash', ArrowDown: 'down', ArrowUp: 'up', KeyC: 'prop', KeyV: 'leave' };
+  const HOLD = new Set(['left', 'right', 'down']);         // 누르는 동안 이어지는 것
+  function sendPad(tap) {
+    if (!connected) return;
+    conn.send({ type: 'pad', text: $('text').value, left: !!held.left, right: !!held.right, down: !!held.down, hold: !!held.hit,
+      jump: tap === 'jump', hit: tap === 'hit', shot: tap === 'shot', dash: tap === 'dash', up: tap === 'up', prop: tap === 'prop', leave: tap === 'leave' });
+  }
   function press(k, on) {
     if (!!held[k] === on) return;
-    held[k] = on; document.querySelector('[data-pad=' + k + ']').classList.toggle('down', on); sendPad(on ? k : '');
+    held[k] = on; document.querySelector('[data-pad=' + k + ']')?.classList.toggle('down', on);
+    sendPad(on && !HOLD.has(k) ? k : '');
   }
   for (const b of document.querySelectorAll('[data-pad]')) {
     b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(b.dataset.pad, true); };
@@ -283,7 +392,8 @@
   }
   const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
   window.addEventListener('keydown', (e) => {
-    if (typing(e) || e.metaKey || e.altKey) return;
+    if (typing(e) || e.metaKey || e.altKey) return;        // 글을 쓰는 동안에는 조작이 섞이지 않습니다
+    if (e.code === 'Escape' && aiming) { aim(''); log('위치 지정을 취소했어요.'); return; }
     const n = !e.ctrlKey && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (n) { if (!e.repeat && favs[n[1] - 1]) fire(favs[n[1] - 1]); return; }
     const k = KEYS[e.code]; if (!k || !me) return;         // 추랑이가 나와 있을 때만 방향키와 Space를 가져갑니다
@@ -291,27 +401,41 @@
   });
   window.addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k && held[k]) { e.preventDefault(); press(k, false); } });
   window.addEventListener('blur', () => { for (const k in held) press(k, false); });
-  setInterval(() => { if (held.left || held.right) sendPad(); }, 400);   // 누르고 있는 동안 계속 알립니다
+  setInterval(() => { if (held.left || held.right || held.down || held.hit) sendPad(); }, 300);   // 누르고 있는 동안 계속 알립니다
 
   // ---------- 게임에서 온 소식 ----------
   const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', story: '이야기 장면', reward: '보상 고르는 중', inbox: '알림 고르는 중', shop: '상점', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
+  const TALLY = [['spawn', '추랑이 출근'], ['faint', '죽은 척'], ['grab', '붙잡기'], ['escape', '라그 탈출'], ['sent', '보낸 택배'], ['returned', '반송된 택배']];
+  function bar(box, ratio) { box.firstElementChild.style.width = Math.max(0, Math.min(100, ratio * 100)) + '%'; }
   function onData(m) {
     if (m.type === 'status') {
-      connected = true; playing = m.state === 'play' && !m.paused; boss = !!m.boss; me = !!m.me;
+      connected = true; playing = m.state === 'play' && !m.paused; boss = !!m.boss; me = !!m.me; mini = !!m.mini; state = m.state;
       $('me').textContent = me ? '생명 ' + m.me : '아직 안 불렀어요';
+      $('meBar').hidden = !me;
+      if (me) { const [a, b] = m.me.split('/').map(Number); bar($('meBar'), a / b); }
+      if (typeof m.face === 'number') sprite($('face'), 'ui_portrait', me || m.face === 6 ? m.face : 7, 4, 2);
+      if (m.prop && m.prop !== prop) { prop = m.prop; showProp(); }
       $('state').textContent = m.paused ? '일시정지' : STATE[m.state] || m.state;
-      $('info').textContent = m.max ? (m.hidden ? '숨은 공연' : m.chapter + '장 ' + (m.mini ? '미니게임' : m.room + '번 방')) + ' · 라그 생명 ' + m.hp + '/' + m.max + (boss ? ' · 보스전' : '') : '';
-      $('hp').hidden = !m.max;
-      if (m.max) { $('hp').firstElementChild.style.width = Math.max(0, Math.min(100, m.hp / m.max * 100)) + '%'; $('hp').classList.toggle('low', m.hp / m.max < 0.3); }
+      $('info').textContent = m.max ? (m.hidden ? '숨은 공연' : m.chapter + '장 ' + (m.mini ? '미니게임' : m.room + '번 방')) + (boss ? ' · 보스전' : '') : '';
+      $('ragMeter').hidden = !m.max;
+      if (m.max) { bar($('hp'), m.hp / m.max); $('hp').classList.toggle('low', m.hp / m.max < 0.3); }
+      $('bossMeter').hidden = !(m.bossHp >= 0);
+      if (m.bossHp >= 0) { bar($('bossBar'), m.bossHp / 100); $('bossName').textContent = '보스 ' + m.bossHp + '%'; }
+      if (m.stats) { $('tally').textContent = ''; for (const [k, label] of TALLY) { const d = el('div', label); d.prepend(el('b', String(m.stats[k] || 0))); $('tally').append(d); } }
     } else if (m.type === 'result') {
       const name = NAME[m.cmd] || m.cmd;
-      log(m.ok ? (m.cmd === 'block' ? name + ': 고르는 화면이 뜨면 추랑이가 떨어져요' : name) : name + ': ' + m.why, !m.ok);
+      if (m.cmd.startsWith('prop_')) { if (!m.ok) log(name + ': ' + m.why, 'bad'); }
+      else log(m.ok ? (m.cmd === 'block' ? '다음 고르기 화면에 예약했어요.' : name + ' — 장난을 보냈어요.') : name + ': ' + m.why, m.ok ? '' : 'bad');
       if (m.ok) for (const b of buttons) if (b.dataset.cmd === m.cmd) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
+    } else if (m.type === 'event') {
+      log(m.text, 'game');
+      if (m.crash && !crash) { crash = performance.now(); requestAnimationFrame(drawCrash); }
     }
     refresh();
   }
 
   // ---------- 연결 ----------
+  if (location.protocol === 'file:') { $('state').textContent = '파일로 열면 방송인과 연결되지 않아요. 게시된 조종판 주소로 열어 주세요.'; return; }
   try { await L.load(); } catch (e) { $('state').textContent = e.message + '. 새로고침해 주세요'; return; }
   let peer = null;
   function connect() {
@@ -327,15 +451,15 @@
     });
     mine.on('open', () => {
       if (done || mine !== peer) return;
-      $('state').textContent = '방송인을 기다리는 중';
+      $('state').textContent = '방송인을 기다리고 있어요.';
       const c = conn = mine.connect(L.PREFIX + room, { reliable: true });
-      c.on('open', () => { if (!done && mine === peer) c.send({ type: 'hello', key }); });
+      c.on('open', () => { if (!done && mine === peer) { c.send({ type: 'hello', key }); log('연결됐어요. 이제 장난을 시작하세요.', 'game'); } });
       c.on('data', (m) => { if (!done && mine === peer) onData(m); });   // 끊긴 이전 연결의 늦은 소식은 버립니다
-      c.on('error', () => retry('연결 문제가 생겼어요. 다시 잇는 중'));
-      c.on('close', () => retry('연결이 끊겼어요. 다시 잇는 중'));
-      setTimeout(() => { if (!connected) retry('방송인을 기다리는 중'); }, 8000);
+      c.on('error', () => retry('연결이 끊겼어요. 다시 연결하고 있어요.'));
+      c.on('close', () => retry('연결이 끊겼어요. 다시 연결하고 있어요.'));
+      setTimeout(() => { if (!connected) retry('방송인을 기다리고 있어요.'); }, 8000);
     });
-    mine.on('error', (e) => retry(e.type === 'peer-unavailable' ? '방송인을 기다리는 중' : '연결 문제(' + e.type + '). 다시 시도 중'));
+    mine.on('error', (e) => retry(e.type === 'peer-unavailable' ? '방송인을 기다리고 있어요.' : '연결 문제(' + e.type + '). 다시 시도 중'));
   }
   connect();
 })();

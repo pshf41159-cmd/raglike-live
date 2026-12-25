@@ -1,0 +1,7 @@
+[
+{"file":"fx_impact.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":24,"loop":false,"anchorX":0.5,"anchorY":0.5,"groundOffsetY":0},
+{"file":"fx_dust.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":18,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16},
+{"file":"fx_water.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":16,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16},
+{"file":"fx_bump.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":12,"loop":true,"anchorX":0.5,"anchorY":0.5,"groundOffsetY":0,"loopStart":3,"loopEnd":7},
+{"file":"ui_donation.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":8,"loop":true,"anchorX":0,"anchorY":0.9375,"groundOffsetY":16,"loopStart":0,"loopEnd":3}
+]

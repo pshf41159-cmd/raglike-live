@@ -730,6 +730,7 @@ function createGame(rng = Math.random) {
   }
   function damageFoe(f, amount, kbDir, kb) {
     if (G.wx?.scene || f.hp <= 0 || f.state === 'down') return false;
+    if (f.liveHit && f.liveHit(f, amount, kbDir) === false) return false;   // 조종모드: 양동이, 택배 반송(live-play.js)
     if (f.cine) { G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 14, text: '무적!', t: 24, color: '#ffe45c' }); return false; }
     if (f.bg && star(f.kind)) return false;         // 마지막 보스: 지금은 칠 수 있는 손이 없다
     if (f.bg) { if (G.frame - (f.bgMsgF || -99) > 40) { f.bgMsgF = G.frame; G.fx.push({ type: 'num', x: G.player.x, y: G.player.y - 70, text: '배경이라 못 때려!', t: 36, color: '#cfd6ff' }); } return false; }
@@ -3117,7 +3118,7 @@ function createGame(rng = Math.random) {
 
   function checkClear() {
     if (G.job && !G.job.done) return;
-    if (G.foes.some((f) => f.hp > 0 || f.flight)) return;
+    if (G.foes.some((f) => (f.hp > 0 && !f.noClear) || f.flight)) return;   // 내 추랑이와 택배는 방 클리어를 막지 않는다
     if (G.waveLeft > 0) { spawnWave(); return; }
     if(G.wx?.hunt) {
       if(!G.wx.settled) return;

@@ -1,0 +1,6 @@
+{"file":"me_idle.png","sheetWidth":768,"sheetHeight":384,"frameWidth":192,"frameHeight":192,"frames":8,"cols":4,"fps":6,"loop":true,"anchorX":0.5,"anchorY":0.9166666666666666,"groundOffsetY":16}
+{"file":"me_run.png","sheetWidth":768,"sheetHeight":384,"frameWidth":192,"frameHeight":192,"frames":8,"cols":4,"fps":14,"loop":true,"anchorX":0.5,"anchorY":0.9166666666666666,"groundOffsetY":16}
+{"file":"me_jump.png","sheetWidth":768,"sheetHeight":384,"frameWidth":192,"frameHeight":192,"frames":8,"cols":4,"fps":12,"loop":false,"anchorX":0.5,"anchorY":0.9166666666666666,"groundOffsetY":16}
+{"file":"me_dash.png","sheetWidth":1024,"sheetHeight":384,"frameWidth":256,"frameHeight":192,"frames":8,"cols":4,"fps":16,"loop":false,"anchorX":0.5,"anchorY":0.9166666666666666,"groundOffsetY":16}
+{"file":"me_hit.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":16,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16}
+{"file":"me_charge.png","sheetWidth":1024,"sheetHeight":768,"frameWidth":256,"frameHeight":256,"frames":12,"cols":4,"fps":12,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16}

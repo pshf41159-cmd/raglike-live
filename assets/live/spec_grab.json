@@ -1,0 +1,11 @@
+[
+{"file": "grab_hold.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 12, "loop": true, "anchorX": 0.5, "anchorY": 0.921875, "groundOffsetY": 20},
+{"file": "grab_throw.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 14, "loop": false, "anchorX": 0.5, "anchorY": 0.921875, "groundOffsetY": 20},
+{"file": "grab_escape.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 12, "loop": false, "anchorX": 0.5, "anchorY": 0.921875, "groundOffsetY": 20},
+{"file": "grab_pat.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 10, "loop": true, "anchorX": 0.5, "anchorY": 0.921875, "groundOffsetY": 20},
+{"file": "parcel_fall.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 8, "loop": true, "anchorX": 0.5, "anchorY": 0.9375, "groundOffsetY": 16},
+{"file": "parcel_open.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 12, "loop": false, "anchorX": 0.5, "anchorY": 0.9375, "groundOffsetY": 16},
+{"file": "parcel_return.png", "sheetWidth": 1024, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 8, "cols": 4, "fps": 14, "loop": true, "anchorX": 0.5, "anchorY": 1.0, "groundOffsetY": 0},
+{"file": "parcel_contents.png", "sheetWidth": 768, "sheetHeight": 512, "frameWidth": 256, "frameHeight": 256, "frames": 6, "cols": 3, "fps": 0, "loop": false, "anchorX": 0.5, "anchorY": 1.0, "groundOffsetY": 0},
+{"file": "parcel_crash.png", "sheetWidth": 1536, "sheetHeight": 768, "frameWidth": 384, "frameHeight": 384, "frames": 8, "cols": 4, "fps": 10, "loop": true, "anchorX": 0.5, "anchorY": 0.9583333333333334, "groundOffsetY": 16}
+]

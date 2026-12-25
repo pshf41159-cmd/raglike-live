@@ -1,0 +1,11 @@
+[
+{"file":"prop_bucket.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":10,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16,"loopRanges":[[3,3]]},
+{"file":"prop_glove.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":14,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16},
+{"file":"prop_water.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":12,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16,"frameOverrides":[{"from":3,"to":7,"anchorX":0.5,"anchorY":0.5,"groundOffsetY":0}],"loopRanges":[[3,6]]},
+{"file":"prop_gift.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":12,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16},
+{"file":"prop_camera.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":10,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16},
+{"file":"prop_stick.png","sheetWidth":1536,"sheetHeight":512,"frameWidth":384,"frameHeight":256,"frames":8,"cols":4,"fps":14,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16},
+{"file":"prop_flag.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":12,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16,"loopRanges":[[0,3],[4,5]]},
+{"file":"prop_lunch.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":8,"loop":false,"anchorX":0.5,"anchorY":0.9375,"groundOffsetY":16,"loopRanges":[[3,7]]},
+{"file":"ui_props.png","sheetWidth":1024,"sheetHeight":512,"frameWidth":256,"frameHeight":256,"frames":8,"cols":4,"fps":0,"loop":false,"anchorX":0.5,"anchorY":0.5,"groundOffsetY":0}
+]
