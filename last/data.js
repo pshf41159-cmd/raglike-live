@@ -5,7 +5,7 @@
 const D = window.DATA, CROWN = D.STORY.CROWN;
 
 const NUM = {
-  hint: CROWN.hint, song: 'lastSeat', rage: '순서는 상관없어.',
+  hint: CROWN.hint, song: 'lastSeat', song2: 'lastSeat2', rage: '순서는 상관없어.',
   // 막 넷. 체력 한 줄에 두 막씩이고, 반이 깎이면 막이 바뀐다.
   split: .5,
   pace: [1, .93, .87, .82],                      // 예고 시간의 배율

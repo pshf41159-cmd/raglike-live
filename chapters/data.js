@@ -21,7 +21,7 @@ const COMMON = {
 const DUEL = {
   common: COMMON,
   bath: {
-    hint: '미끄러지는 추랑이를 쳐서 벽에 박는다', song: 'bathBoss', rage: '맨발로 간다.',
+    hint: '미끄러지는 추랑이를 쳐서 벽에 박는다', song: 'bathBoss', song2: 'bathBoss2', rage: '맨발로 간다.',
     tell: { towel: 42, bucket: 46, foot: 38, ride: 40, mop: 44 },
     dmg: { towel: 13, water: 11, soap: 10, foot: 13, ride: 14, mop: 13, back: 13 },
     v: { towel: 8.4, wave: 6.4, soap: 9, ride: 8.2, mop: 7.2, slip: 4.4, back: 7.6 },
@@ -32,7 +32,7 @@ const DUEL = {
     stuck: 46, mopStuck: 64, douse: 26,            // 벽에 붙은 시간, 물밀대가 걸린 시간, 양동이를 뒤집을 수 있는 시간
   },
   air: {
-    hint: '땅을 밟지 않고 등을 두 번 내려찍는다 (공중 ↓+Z)', song: 'airBoss', rage: '비상 날개 전개!',
+    hint: '땅을 밟지 않고 등을 두 번 내려찍는다 (공중 ↓+Z)', song: 'airBoss', song2: 'airBoss2', rage: '비상 날개 전개!',
     tell: { skim: 40, land: 46, turn: 40, rise: 40, crash: 40 },
     dmg: { skim: 13, land: 15, turn: 13, rise: 13, crash: 14 },
     v: { skim: 8.8, drop: 15, turn: 9.6, rise: 9.4, idle: 1.5 },
@@ -42,7 +42,7 @@ const DUEL = {
     down: [86, 66], stuck: 84, pull: .06, lift: 11.4,         // 갑판에 처박힌 시간, 발이 박힌 시간, 그때 땅에서 세게 친 피해, 송풍구가 올려 주는 힘
   },
   sea: {
-    hint: '작살이 감기면 Z로 버티고, 선장의 두 발이 뜰 때 놓는다', song: 'seaBoss', rage: '이 배는 내가 책임진다!',
+    hint: '작살이 감기면 Z로 버티고, 선장의 두 발이 뜰 때 놓는다', song: 'seaBoss', song2: 'seaBoss2', rage: '이 배는 내가 책임진다!',
     tell: { harpoon: 42, anchor: 46, rope: 40, fish: 46, kick: 42 },
     dmg: { harpoon: 11, yank: 13, late: 13, anchor: 15, drag: 12, rope: 12, kick: 14 },
     v: { harpoon: 12.5, run: 7.4, kick: 10.5, fly: 6.4 },
@@ -52,7 +52,7 @@ const DUEL = {
     anchorStay: 96, anchorOpen: 40, stun: 54,
   },
   photo: {
-    hint: '찰칵 하는 순간 멈춘다. 사진사만 찍히면 모아 둔 망치를 놓는다', song: 'photoBoss', rage: '한 장만 더.',
+    hint: '찰칵 하는 순간 멈춘다. 사진사만 찍히면 모아 둔 망치를 놓는다', song: 'photoBoss', song2: 'photoBoss2', rage: '한 장만 더.',
     tell: { lens: 40, comb: 40, curtain: 44, mirror: 42, two: 46 },
     dmg: { lens: 13, comb: 13, curtain: 12, camera: 14, echo: 12, ghost: 11 },
     v: { comb: 8, curtain: 6.2, camera: 9.2, echo: 8.6 },
@@ -62,7 +62,7 @@ const DUEL = {
     fake: [24, 58], echoWarn: 20,
   },
   clock: {
-    hint: '친 자리에 망치가 남아 한 번 더 친다. 앞뒤에서 동시에', song: 'clockBoss', rage: '한 칸만 뒤로.',
+    hint: '친 자리에 망치가 남아 한 번 더 친다. 앞뒤에서 동시에', song: 'clockBoss', song2: 'clockBoss2', rage: '한 칸만 뒤로.',
     tell: { noon: 42, pendulum: 42, three: 44, borrow: 34, today: 34 },
     dmg: { noon: 13, pendulum: 12, three: 14, turned: 14, counter: 10, today: 16, needle: 10 },
     v: { noon: 10.5, pendulum: 6.4, today: 9.6 },

@@ -168,6 +168,7 @@ function createGame(rng = Math.random) {
   function openInbox() {
     const m=G.mail;
     Object.assign(G,{foes:[],shots:[],waves:[],zones:[],fields:[],roomMod:null,mission:null,job:null,shop:null});
+    G.player.hidden=false;
     if(m.left<=1) {
       // 남은 하나는 그 장의 보스. 다음 장 조건이 모자라면 문 앞에 마지막 방이 하나 더 있다.
       m.left=1; m.card=null;
@@ -376,7 +377,7 @@ function createGame(rng = Math.random) {
     Object.assign(p,{motion:null,loading:null,diveMotion:null,brake:0,stride:0,walking:false,pending:{},jumpBuf:0,swapAt:-100,swapCd:0,shieldSwapUntil:0,sliding:0,boostUntil:0,charge:0,charged:0,attackBuf:0,coast:0,blinkTicks:0,stored:null,afterSpot:null,lastSwing:null});
     Object.assign(G, { foes: [], shots: [], waves: [], zones: [], fx: [], fields: [], clearTimer: 0, hitstop: 0, roomHurt: false, gm: null, gx: null, cx: null, sp: null, mg: null, sx: null, wx: null, bd: null });
     G.show?.clear();
-    Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 40, combo: 0 });
+    Object.assign(p, { x: 60, y: GROUND, vx: 0, vy: 0, facing: 1, onGround: true, attack: null, cast: null, dash: 0, plunge: false, guardAura: 0, invuln: 40, combo: 0, hidden: false });      // 미니게임의 마무리 자세나 장면이 숨긴 몸을 새 맵에서는 반드시 되돌린다
     if (G.room === 2 && !own) p.x = 274;
     G.gadgets=[]; G.openRoom?.(own);
     p.shieldUp = has('shield');

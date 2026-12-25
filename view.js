@@ -99,6 +99,7 @@ function readyBgm(now) {
   const list = G.player ? [ch.song || BGM_FOR_CHAPTER[G.chapter]?.[(G.room + 1) % 3]] : ['gate'];
   const name = [].concat(ch.boss)[0], boss = BOSSES[name], tune = boss?.duel ? window.DATA.DUEL[boss.duel].song : name === 'wilds' ? 'wildsHunt' : null;
   if (tune && G.player && G.room >= ROOMS_PER_CHAPTER - 1) { list.push(tune); BGM.prepareCue(audio, boss?.duel ? boss.duel + '_in' : 'gate_in', tune); }
+  if (boss?.duel && now === tune) list.push(window.DATA.DUEL[boss.duel].song2);
   if (now === 'wildsHunt') list.push('wildsHunt2');
   if (now === 'wildsHunt2') list.push('wildsHunt3');
   BGM.prepare(audio, list.filter(id => id && id !== now));

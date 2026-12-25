@@ -277,7 +277,7 @@ function install(G, rng) {
       ragBox, hurt, near, bump, strength, big, nick, wait, go, tell, pose, face, cycle, walkTo, stroll, swing: () => swing(G), struck: (o, box) => struck(G, o, box), fight, hand });
     rule.start?.();
     const begin = () => { b.x = clamp(b.x, 60, 580); m.fightAt = m.t; rule.want = rule.first; rule.settle?.(); go(fight()); };
-    if (jump >= 2) { m.phase = 1; b.p2 = true; if (rule.second) rule.second(); }
+    if (jump >= 2) { m.phase = 1; b.p2 = true; m.song = num.song2 || m.song; if (rule.second) rule.second(); }
     if (jump === 3) b.hp = 90;
     // 등장: 도입곡이 끝나는 박에 큰 컷이 꽂힌다. 박자표는 노래 쪽(bgm-songs.js)에 적힌 것을 그대로 쓴다
     const cue = window.BGM_SONGS?.[info.duel + '_in'] || { beats: 16, bpm: 168 }, beat = 3600 / cue.bpm;
@@ -290,7 +290,8 @@ function install(G, rng) {
     play(function* (s) {
       yield* rule.awaken(s);
       b.hp = b.max;
-    }, () => { m.fightAt = m.t; m.bag = []; m.lastBig = m.t; rule.second?.(); rule.settle?.(); say(m.num.rage); go(fight()); }, { mood: 'awaken' });
+    }, () => { m.fightAt = m.t; m.song = num.song2 || m.song; m.bag = [];      // 2페이즈는 노래도 다르다
+      m.lastBig = m.t; rule.second?.(); rule.settle?.(); say(m.num.rage); go(fight()); }, { mood: 'awaken' });
   };
   // 장면 안에서 새 체력이 차오른다.
   function hand(k) { b.hp = Math.max(1, Math.round(b.max * unit(k))); }

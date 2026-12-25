@@ -1,17 +1,18 @@
 /* 배경음악. assets/bgm의 녹음을 틀고 싸움에 맞춰 바꾼다. 곡 목록은 bgm-songs.js, 악보와 녹음 도구는 제작기록/노래.
    곡마다 두 겹이다. 바탕은 늘 흐르고, 북과 손뼉이 든 두 번째 겹은 싸울 때만 붙는다.
    2026-12-25 사용자가 19곡을 모두 통과시켜서 새 곡이 기본이다. songs.html에서 '다시'로 돌린 곡과 읽지 못한 곡만 예전 곡(music.js)이 나온다.
-   마지막 보스 곡 〈맨 앞자리〉는 그 뒤에 만들어 아직 검사를 받는 중이다. */
+   같은 날 밤 사용자가 보스 노래가 발랄하기만 하다고 해서 보스 곡을 전투곡으로 다시 만들었다. 첫 판은 서로 비슷하다고 퇴짜,
+   지금 것은 보스마다 장르와 박자가 다른 열다섯 곡이다(검사 중). 1페이즈와 와일즈 곡은 '다시'로 돌리면 바로 앞의 춤곡판(assets/bgm/before)이 나온다. */
 (function () {
 'use strict';
 const SONGS = window.BGM_SONGS || {};
 const PAD = .5, LAG = .014;             // 녹음 앞에 붙은 여분 0.5초, mp3로 바꾸며 밀린 시간
 const LEVEL = 1.15, HALF = Math.pow(2, 1 / 12);
-const KEEP = 'rag-bgm-picks', LIMIT = 7; // 풀어 둔 소리는 일곱 개까지만 갖고 있는다
+const KEEP = 'rag-bgm-picks-3', LIMIT = 7; // 풀어 둔 소리는 일곱 개까지만 갖고 있는다
 // 새 곡 대신 예전 곡으로 돌아갈 때 쓰는 이름
-const OLD = { lobby: 'bbq', shop: 'circus', replay: 'studio2', lastSeat: 'clockBoss' };
+const OLD = { lobby: 'bbq', shop: 'circus', replay: 'studio2', lastSeat: 'clockBoss', lastSeat2: 'clockBoss', bathBoss2: 'bathBoss', airBoss2: 'airBoss', seaBoss2: 'seaBoss', photoBoss2: 'photoBoss', clockBoss2: 'clockBoss' };
 // 싸움 한가운데서 바뀌는 곡은 후렴부터 터진다
-const HOT_START = new Set(['wildsHunt2', 'wildsHunt3']);
+const LATER = /^(wildsHunt|(bath|air|sea|photo|clock)Boss|lastSeat)[23]$/;      // 2페이즈와 3페이즈 노래
 
 const force = new URLSearchParams(location.search).get('song');   // ?song=new 전부 새 곡, ?song=old 전부 예전 곡
 let picked = {};
@@ -19,7 +20,9 @@ const read = () => { try { picked = JSON.parse(localStorage.getItem(KEEP) || '{}
 read();
 window.addEventListener('storage', e => { if (e.key === KEEP) read(); });
 const bad = new Set();                  // 읽지 못한 곡. 파일로 바로 연 판에서도 예전 곡으로 돌아간다
-const on = id => !!SONGS[id] && !bad.has(id) && force !== 'old' && (force === 'new' || picked[id]?.vote !== 'again');
+const back = id => !!SONGS[id]?.before && !bad.has('before/' + id) && force !== 'new' && picked[id]?.vote === 'again';      // 바로 앞 판으로 돌린 보스 곡
+const on = id => !!SONGS[id] && force !== 'old' && (back(id) || !bad.has(id) && (force === 'new' || picked[id]?.vote !== 'again'));
+const take = id => back(id) ? { ...SONGS[id], ...SONGS[id].before, file: 'before/' + id } : { ...SONGS[id], file: id };
 
 // ---------- 읽어 두기 ----------
 const files = new Map();
@@ -33,7 +36,7 @@ function load(ctx, name) {
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
       .then(data => ctx.decodeAudioData(data))
       .then(buffer => { f.buffer = buffer; })
-      .catch(() => { f.failed = true; if (SONGS[name]?.seconds) bad.add(name); });
+      .catch(() => { f.failed = true; if (SONGS[name]?.seconds || name.startsWith('before/')) bad.add(name); });
   }
   f.used = performance.now();
   if (files.size > LIMIT) {
@@ -42,7 +45,7 @@ function load(ctx, name) {
   }
   return f;
 }
-const both = (ctx, id) => [load(ctx, id), SONGS[id].hot ? load(ctx, id + '_hot') : null];
+const both = (ctx, id, song = take(id)) => [load(ctx, song.file), song.hot ? load(ctx, song.file + '_hot') : null];
 // 곧 나올 곡을 미리 읽는다
 function prepare(ctx, ids) { for (const id of ids) if (on(id)) both(ctx, id); }
 function prepareCue(ctx, id, song) { if (id && on(song)) load(ctx, id); }
@@ -54,7 +57,7 @@ function cueReady(id, song) {
 
 // ---------- 연주 ----------
 function player(ctx, out, id, G) {
-  const song = SONGS[id], [base, hot] = both(ctx, id);
+  const song = take(id), [base, hot] = both(ctx, id, song);
   const bus = ctx.createGain(), tone = ctx.createBiquadFilter(), heat = ctx.createGain();
   tone.type = 'lowpass'; tone.frequency.value = 20000; heat.gain.value = 0; bus.gain.value = LEVEL;
   tone.connect(bus); heat.connect(bus); bus.connect(out);
@@ -102,7 +105,7 @@ function player(ctx, out, id, G) {
       if (!base.buffer || hot && !hot.buffer && !hot.failed) return;   // 읽는 중
       base.used = performance.now(); if (hot) hot.used = base.used;
       const m = calm ? null : G.wx, s = m?.scene || null, foes = calm ? [] : G.foes, boss = foes.some(f => f.boss && f.hp > 0);
-      const lift = rage && m?.duel ? HALF : 1;
+      const lift = rage && m?.duel && !LATER.test(id) ? HALF : 1;      // 제 노래가 따로 있으면 반음 올리지 않는다
       if (s?.cue && s.reel) { rate = 1; entrance(s, still); }
       if (s !== scene) {
         // 장면이 끝났다. 2페이즈로 넘어가는 장면이었다면 반음 올려 후렴부터 다시 터진다
@@ -110,7 +113,7 @@ function player(ctx, out, id, G) {
         else if (!s && startAt > ctx.currentTime + .05) { end(cue, .06); start(song.drop); }   // 큰 컷 전에 통째로 넘겼다
         scene = s;
       }
-      if (!began) { if (s?.cue) return; start(HOT_START.has(id) ? song.drop : 0); }
+      if (!began) { if (s?.cue) return; start(LATER.test(id) ? song.drop : 0); }
 
       // 두 번째 겹: 졸개가 있거나 보스와 싸우는 동안 붙고, 다 잡으면 빠진다
       const fighting = G.state === 'play' && (boss || foes.some(f => f.hp > 0 && !f.bg));
@@ -126,7 +129,7 @@ function player(ctx, out, id, G) {
       } else if (m?.ending) { h = 0; level = .62; r = 1; }
       if (!s && m) {
         if (m.quiet) { level = .3; cut = 520; soft = .03; }                       // 사진사: 셔터 직전의 숨
-        if (m.tug) { cut = 760; h = 1.25; soft = .05; }                           // 선장: 영차 영차만 남는다
+        if (m.tug) { cut = 760; h = 1.25; soft = .05; }                           // 선장: 큰 북과 합창만 남는다
         if (m.kind === 'bath' && m.slide) { r *= 1 + .022 * Math.sin(m.t * .42); h = 1.2; }   // 목욕탕: 미끄러지는 동안 노래도 휘청
         if (m.thin) { r *= 1 + .022 * Math.min(3, m.thin); if (m.thin > 3) { level = .35; cut = 900; } }   // 시계탑: 정각이 다가올수록 빨라진다
         if (m.slick) r *= 1 + .022 * Math.sin(m.t * .42);                         // 마지막 보스: 비누 바닥에서도 휘청
