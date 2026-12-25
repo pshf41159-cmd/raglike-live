@@ -20,13 +20,8 @@
 
 
   // ---------- 포탈 댄스 파티 ----------
-  // 그림은 사람 몸을 한 추랑이의 8프레임 춤 시트. 곡은 이 게임용으로 지은 80년대풍 댄스곡입니다(기존 노래를 옮긴 것이 아닙니다).
+  // 그림은 사람 몸을 한 추랑이의 8프레임 춤 시트. 노래는 사용자가 준 8비트 곡(assets/live/dance_8bit.mp3)을 처음부터 틉니다.
   const BEAT = 60 / 113, STEPS = 64, DANCE_AT = 2.2;          // 박자(초), 8분음표 수, 춤이 시작되는 때
-  const ROOTS = [45, 41, 48, 43];                             // 가단조 진행: Am F C G
-  const TUNE = [
-    76, 0, 72, 74, 76, 79, 0, 76,   77, 0, 76, 72, 0, 69, 72, 0,
-    79, 79, 0, 76, 72, 0, 74, 76,   74, 0, 71, 0, 67, 69, 71, 74,
-  ];
   let audio = null;
   window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
   function wake() {
@@ -34,35 +29,13 @@
     if (!audio && C) audio = new C();
     if (audio && audio.state === 'suspended') audio.resume();
   }
-  function note(out, midi, at, len, type, vol) {
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + len);
-    o.connect(g); g.connect(out); o.start(at); o.stop(at + len);
-  }
-  let hiss = null;
-  function snare(out, at, vol) {                              // 80년대식 '착' 하고 퍼지는 스네어
-    if (!hiss) { hiss = audio.createBuffer(1, audio.sampleRate * 0.3, audio.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
-    s.buffer = hiss; f.type = 'highpass'; f.frequency.value = 1400;
-    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
-    s.connect(f); f.connect(g); g.connect(out); s.start(at); s.stop(at + 0.22);
-  }
+  const track = new Audio('assets/live/dance_8bit.mp3'); track.preload = 'auto';
   function song() {
-    wake();
-    if (!audio || localStorage.getItem('rag-remix-muted') === '1') return null;
-    const out = audio.createGain(); out.connect(audio.destination);
-    const step = BEAT / 2, t0 = audio.currentTime + 0.05;
-    for (let i = 0; i < 8; i++) snare(out, t0 + i * step / 2, 0.06 + i * 0.02);      // 따다다닥 도입
-    for (let i = 4; i < STEPS; i++) {
-      const at = t0 + i * step, root = ROOTS[Math.floor(i / 8) % 4];
-      for (const [k, up] of [[0, 0], [0.5, 12]]) note(out, root + (i % 4 === 3 ? 7 : up), at + k * step, step * 0.45, 'sawtooth', 0.06);   // 통통 튀는 베이스
-      if (i % 2 === 0) { note(out, 33, at, 0.14, 'sine', 0.35); note(out, 100, at + step, 0.04, 'square', 0.02); }             // 킥, 하이햇
-      if (i % 4 === 2) snare(out, at, 0.18);
-      if (i % 8 === 0 || i % 8 === 3 || i % 8 === 6) for (const n of [12, 16, 19]) for (const bend of [-0.08, 0.08]) note(out, root + n + bend, at, step * 0.8, 'sawtooth', 0.016);   // 신스 브라스
-      if (TUNE[i % TUNE.length]) { note(out, TUNE[i % TUNE.length], at, step * 1.4, 'square', 0.05); note(out, TUNE[i % TUNE.length] - 12, at, step * 1.4, 'triangle', 0.05); }
-    }
-    return out;
+    if (localStorage.getItem('rag-remix-muted') === '1') return null;
+    clearInterval(track.fade); track.currentTime = 0; track.volume = 0.85;
+    track.play().catch(() => {});
+    // 춤이 끝나면 0.6초 동안 줄이고 멈춥니다
+    return { disconnect() { clearInterval(track.fade); track.fade = setInterval(() => { track.volume = Math.max(0, track.volume - 0.07); if (track.volume <= 0) { clearInterval(track.fade); track.pause(); } }, 50); } };
   }
 
   let dancing = false;
@@ -117,7 +90,7 @@
       }
       if (d > 0) {
         c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#2a0a3a'; c.fillStyle = '#fff';
-        c.strokeText('♪ 낚였지? 추랑롤! ♪', W / 2, 40); c.fillText('♪ 낚였지? 추랑롤! ♪', W / 2, 40);
+        c.strokeText('ㅋ', W / 2, 40); c.fillText('ㅋ', W / 2, 40);
       }
       requestAnimationFrame(draw);
     }
