@@ -128,7 +128,8 @@
   function draw(win, note, bad) {
     win.textContent = '';
     const now = current(), has = valid(now);
-    win.append(el('h2', '💾 세이브 파일'), el('p', '게임이 마지막으로 기록한 곳(장 시작이나 보스 앞)부터 이어져요. 세이브 링크를 열면 다른 컴퓨터에서도 같은 진행을 이어 할 수 있어요.', 'tip'));
+    const live = /[?&]live=/.test(location.search);
+    win.append(el('h2', '💾 세이브 파일'), el('p', '게임이 마지막으로 기록한 곳(장 시작이나 보스 앞)부터 이어져요. 세이브 링크를 열면 다른 컴퓨터에서도 같은 진행을 이어 할 수 있어요.' + (live ? ' 지금은 생방송 링크로 들어와 있어서, 세이브 링크로 다시 들어와도 조종판과 그대로 이어져요.' : ''), 'tip'));
 
     const nowRow = el('div', '', 'now'), nowLink = el('button', '🔗 지금 진행 링크 복사', 'main');
     nowRow.append(el('b', '지금: ' + (has ? label(now) : '아직 기록이 없어요')), nowLink);
@@ -180,5 +181,5 @@
     if (loaded) { sessionStorage.removeItem('rag-save-loaded'); setTimeout(() => toast('세이브를 불러왔어요 · ' + loaded + ' · 처음 화면에서 이어하기를 누르세요'), 600); }
   }
 
-  window.SAVEFILE = { current, label, link, fromLink, apply, open };
+  window.SAVEFILE = { current, label, link, code: (save = current()) => pack(save), fromLink, apply, open };
 })();

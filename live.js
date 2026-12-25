@@ -294,7 +294,7 @@
       if (m.type === 'pad') { if (mine()) P.pad(m); return; }
       if (m.type === 'release') { P.release(); return; }
       // 조종판이 방송인의 진행을 세이브 링크로 받아 갑니다(save-file.js)
-      if (m.type === 'save') { const S = window.SAVEFILE, now = S && S.current(); if (now) S.link(now).then((link) => conn.send({ type: 'save', link, label: S.label(now) })); return; }
+      if (m.type === 'save') { const S = window.SAVEFILE, now = S && S.current(); if (now) Promise.all([S.link(now), S.code(now)]).then(([link, code]) => conn.send({ type: 'save', link, code, label: S.label(now) })); return; }
       if (m.type !== 'cmd') return;
       const why = run(m);
       conn.send({ type: 'result', cmd: m.cmd, ok: !why, why: why || '' });

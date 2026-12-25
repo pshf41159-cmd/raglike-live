@@ -87,6 +87,10 @@
   #log { margin:8px 0 0; padding:0; list-style:none; min-height:40px; font-size:13px; }
   #log li { padding:3px 0; } #log li.bad { color:#ffb0a6; } #log li.game { color:var(--gold); }
   #log time { color:var(--soft); margin-right:8px; }
+  #saves { margin:8px 0 0; padding:0; list-style:none; display:grid; gap:6px; }
+  #saves li.save { display:grid; grid-template-columns:1fr auto auto; gap:6px; align-items:center; padding:6px 8px; background:rgba(0,0,0,.22); border-radius:10px; font-size:13px; }
+  #saves li.save small { display:block; color:var(--soft); font-size:11px; }
+  #saves li.save button { padding:5px 10px; font-size:12px; }
   #tally { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; font-size:12px; color:var(--soft); }
   #tally b { color:var(--text); font-size:15px; display:block; }
   footer { display:flex; gap:8px; flex-wrap:wrap; padding:0 12px 12px; }
@@ -168,6 +172,10 @@
       <div class="line"><h2>모든 장난</h2><span class="dim" id="why"></span><input id="find" type="search" placeholder="버튼 찾기" aria-label="버튼 찾기"></div>
       <div id="tabs" role="tablist"></div>
       <div id="groups"></div>
+    </section>
+    <section class="panel">
+      <div class="line"><h2>💾 세이브 보관함</h2><span class="dim">방송인이 이 링크로 들어오면 그 진행부터 이어지고, 이 조종판과 바로 다시 연결돼요.</span></div>
+      <ol id="saves"><li class="dim">💾 세이브 링크를 누르면 방송인의 지금 진행이 여기에 남아요.</li></ol>
     </section>
     <section class="panel">
       <h2>오늘의 방송 사고 기록</h2>
@@ -369,6 +377,21 @@
   const letGo = () => { holding = false; view.classList.remove('hold'); if (connected) conn.send({ type: 'release' }); log('붙잡고 있던 라그를 놓았어요.'); };
   $('letgo').onclick = $('fLetgo').onclick = letGo;
   $('fAim').onclick = () => { if (aiming) aim(''); };
+  // ---------- 세이브 보관함 (이 브라우저에만 남아요) ----------
+  let saves = store.get('rag-director-saves', []);
+  if (!Array.isArray(saves)) saves = [];
+  function drawSaves() {
+    if (!saves.length) return;
+    $('saves').textContent = '';
+    saves.forEach((s, i) => {
+      const li = el('li', '', 'save'), what = el('div', s.label), cp = el('button', '링크 복사'), del = el('button', '지우기');
+      what.append(el('small', new Date(s.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })));
+      cp.onclick = async () => { try { await navigator.clipboard.writeText(s.link); cp.textContent = '복사했어요'; } catch (e) { prompt('이 링크를 복사하세요', s.link); } setTimeout(() => { cp.textContent = '링크 복사'; }, 1500); };
+      del.onclick = () => { saves.splice(i, 1); store.set('rag-director-saves', saves); if (!saves.length) { $('saves').innerHTML = '<li class="dim">💾 세이브 링크를 누르면 방송인의 지금 진행이 여기에 남아요.</li>'; } else drawSaves(); };
+      li.append(what, cp, del); $('saves').append(li);
+    });
+  }
+  drawSaves();
   // 방송인의 진행을 세이브 링크로 받습니다. 그 링크를 열면 그 자리부터 이어서 할 수 있어요.
   $('saveLink').onclick = $('fSave').onclick = () => { if (!connected) { log('세이브 링크: 방송인을 기다리고 있어요', 'bad'); return; } conn.send({ type: 'save' }); };
 
@@ -445,6 +468,9 @@
       else log(m.ok ? (m.cmd === 'block' ? '다음 고르기 화면에 예약했어요.' : name + ' — 장난을 보냈어요.') : name + ': ' + m.why, m.ok ? '' : 'bad');
       if (m.ok) for (const b of buttons) if (b.dataset.cmd === m.cmd) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
     } else if (m.type === 'save') {
+      // 이 조종판의 방송인 링크에 세이브를 붙입니다. 방송인이 열면 진행이 들어가고 같은 방으로 다시 연결돼요.
+      if (m.code) m.link = $('link').value + '#save=' + m.code;
+      saves.unshift({ link: m.link, label: m.label, at: Date.now() }); saves = saves.slice(0, 8); store.set('rag-director-saves', saves); drawSaves();
       navigator.clipboard.writeText(m.link).then(() => log('💾 세이브 링크를 복사했어요 · ' + m.label + ' · 이 링크를 열면 이 자리부터 이어져요.', 'game'), () => { log('💾 세이브 링크(복사가 막혀 있어 아래를 길게 눌러 복사하세요) · ' + m.label, 'game'); const a = el('a', m.link); a.href = m.link; a.style.cssText = 'display:block;word-break:break-all;font-size:11px;color:#b9b1c0'; $('log').firstElementChild.append(a); });
     } else if (m.type === 'event') {
       log(m.text, 'game');
