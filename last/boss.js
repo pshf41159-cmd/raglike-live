@@ -187,7 +187,7 @@ const GAGS = {
   cheek: { at: left => [left ? 205 : 436, 168], *run(h, left) {
     look(left ? 9 : 10, 24);
     yield* wait(20);
-    put(h, 'hand', 26); look(left ? 7 : 6, 30, 'face2');
+    put(h, 'hand', 26); look(8, 30);                  // 잠깐 멍하다가, 다음 순간 맞은 볼에 반창고가 붙어 있다
     yield* wait(26, () => drift(h, 26));
     look(left ? 6 : 7, 44, 'face2'); sfx('last_glove', .7); joke(3);
     yield* wait(40, () => drift(h, 27));

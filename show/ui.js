@@ -198,7 +198,7 @@ function thumbnail(canvas, v) {
     const place = [[600, 60, 260], [930, -10, 320]];
     if (deco) (v.deco || []).forEach((d, i) => c.drawImage(deco, d % 4 * 320, Math.floor(d / 4) * 320, 320, 320, ...place[i % 2], place[i % 2][2]));
     const who = foe || plain, n = foe && boss >= 0 ? boss : v.chu;
-    if (seat && foe) { const f = v.kind === 'win' ? 19 : 7; c.drawImage(foe, f % 5 * 760, Math.floor(f / 5) * 440, 760, 440, 470, -14, 838, 485); }
+    if (seat && foe) { const f = v.kind === 'win' ? 19 : 7; c.drawImage(foe, f % 5 * 760, Math.floor(f / 5) * 480, 760, 480, 470, -14, 838, 529); }
     else if (who) c.drawImage(who, n % 3 * 480, Math.floor(n / 3) * 480, 480, 480, 704, 30, 590, 590);
     if (rag) c.drawImage(rag, v.rag % 3 * 480, Math.floor(v.rag / 3) * 480, 480, 480, -70, 14, 748, 748);
     c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';

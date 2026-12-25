@@ -37,7 +37,7 @@ function put(c, name, index, [w, h, cols], ax, ay, x, y, s, { dir = 1, alpha = 1
   c.drawImage(image, index % cols * w, Math.floor(index / cols) * h, w, h, -ax * s, -ay * s, w * s, h * s);
   c.restore();
 }
-const TOOL = [256, 256, 6], FX = [384, 384, 6], FACE = [760, 440, 5], BODY = [960, 480, 4], GUEST = [200, 200, 6];
+const TOOL = [256, 256, 6], FX = [384, 384, 6], FACE = [760, 480, 5], BODY = [960, 480, 4], GUEST = [200, 200, 6];
 const tool = (c, i, x, y, k, opt = {}) => put(c, 'tool', i, TOOL, 128, opt.center ? 128 : 236, x, y, k, opt);
 
 // ---------- 뒤쪽 ----------
@@ -57,7 +57,7 @@ function hall(c, m) {
   const i = pic('bg' + (k < .5 ? back.was : back.n));
   if (ready(i)) for (const sx of [0, 1204]) c.drawImage(i, sx, 404, 140, 66, -16 + sx / 2, 196, 70, 33);
 }
-let gaze = 320;
+let gaze = 320, side = -1, turned = -99;     // 라그가 있는 쪽으로 고개를 돌린다. 한가운데를 오갈 때 고개가 떨리지 않게 조금 지나쳐야 돌린다
 function giant(c, m, p) {
   if (m.away || m.gone) return;
   const dy = (m.drop || 0) + (m.shut || 0) * 190, cracked = m.act >= 2;
@@ -66,8 +66,10 @@ function giant(c, m, p) {
   const lean = m.body.until > m.t ? m.body.cell : [[0, 1], [0, 1], [7, 8], [9, 10]][m.act][m.t >> 5 & 1];
   put(c, 'body', lean, BODY, 480, 70, 320, 188 + dy, .5);
   const own = m.face.until > m.t, sheet = own ? m.face.sheet : 'face', d = gaze - 320;
-  const n = own ? m.face.cell : cracked ? d < -110 ? 17 : d > 110 ? 18 : 16 : d < -110 ? 1 : d > 110 ? 2 : 3;
-  put(c, sheet, n, FACE, sheet === 'face' ? A.FACE_X[n] : 380, 0, 320, 10 + dy + Math.sin(m.t * .045) * 1.4, .5);
+  if (m.t < turned) turned = -99;                                      // 새 판이 시작되면 시계가 0부터 다시 간다
+  if (d * side < -36) { side = -side; turned = m.t; }
+  const n = own ? m.face.cell : (m.t - turned < 7 ? 0 : side < 0 ? 1 : 2) + (cracked ? 16 : 0);      // 돌리는 사이에 정면이 잠깐 지나간다
+  put(c, sheet, n, FACE, 380, 0, 320, dy + Math.sin(m.t * .045) * 1.4, .5);
   // 투구의 부적과 별 다섯
   const s = m.stars;
   if (!s) return;
