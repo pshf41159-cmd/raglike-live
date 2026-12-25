@@ -122,7 +122,21 @@ function createGame(rng = Math.random) {
     enterRoom();
     saveChapter();
     G.chapterCard=(G.chapterCard||0)+1;
-    say(G.chapter && CHAPTERS[G.chapter].talk || TALK.start,nextMail);
+    openTale(G.chapter && CHAPTERS[G.chapter].talk || TALK.start);
+  }
+  // 장이 열릴 때. 이야기 장면이 먼저, 그다음 대사, 그다음 알림함
+  function openTale(lines) {
+    if(CHAPTERS[G.chapter].hidden) { nextMail(); return; }      // 숨은 장의 장면은 막이 오르기 직전에 나온다
+    if(G.tale?.open(nextMail)) return;
+    if(lines) say(lines,nextMail); else nextMail();
+  }
+  // 방송실에서 미니게임 하나만 다시 할 때. 하던 방송의 저장(checkpoint)은 건드리지 않는다.
+  function solo(chapter,card) {
+    resetGame('blade');
+    G.chapter=chapter; G.mail=newMail(); G.concept=null;
+    G.show.begin(); G.run.solo=true;
+    G.mail.card=card; G.room=card.room;
+    enterRoom();
   }
   // 골라야 할 코너가 남았으면 그것부터, 아니면 알림함을 연다.
   const nextMail=()=>{ if(!G.show?.draft()) openInbox(); };
@@ -155,8 +169,11 @@ function createGame(rng = Math.random) {
     const m=G.mail;
     Object.assign(G,{foes:[],shots:[],waves:[],zones:[],fields:[],roomMod:null,mission:null,job:null,shop:null});
     if(m.left<=1) {
-      // 남은 하나는 와일즈 추랑이. 저주 계약을 고르고 바로 만난다.
-      m.left=1; m.card=null; G.room=ROOMS_PER_CHAPTER-1;
+      // 남은 하나는 그 장의 보스. 다음 장 조건이 모자라면 문 앞에 마지막 방이 하나 더 있다.
+      m.left=1; m.card=null;
+      if(CHAPTERS[G.chapter].hidden && G.tale?.open(openInbox)) return;
+      if(G.tale?.hold(m)) { saveChapter(); G.room=0; enterRoom(); return; }
+      G.room=ROOMS_PER_CHAPTER-1;
       saveChapter(true);
       if([].concat(bossRooms()[0])[0]==='wilds') G.offerContract(false);
       else { G.room=ROOMS_PER_CHAPTER; enterRoom(); }
@@ -200,8 +217,7 @@ function createGame(rng = Math.random) {
     if(mail) { nextMail(); return; }
     saveChapter();
     G.chapterCard=(G.chapterCard||0)+1;
-    const lines=CHAPTERS[G.chapter].talk;
-    if(lines) say(lines,nextMail); else nextMail();
+    openTale(CHAPTERS[G.chapter].talk);
   }
   function retryChapter(from=G.checkpoint) {
     if(!from || !CHAPTERS[from.chapter]) return false;
@@ -220,6 +236,7 @@ function createGame(rng = Math.random) {
   // 알림 하나를 다 지웠다. 건수를 빼고 약속한 보상을 고르게 한다.
   function settleMail() {
     const m=G.mail,c=m.card,p=G.player,clean=!G.roomHurt;
+    if(c.kind==='gate') { openInbox(); return; }
     const n=G.show?.tally(c,clean,T.noHit) ?? c.count+(clean?T.noHit:0);
     m.left=Math.max(1,m.left-n); m.cleared=n;
     p.hp=Math.min(p.max,p.hp+T.heal);
@@ -269,6 +286,7 @@ function createGame(rng = Math.random) {
   // 장의 boss는 차례대로 나오는 보스 방 목록입니다. 안쪽 배열은 한 방에서 이어 싸우는 조(앞이 쓰러지면 다음이 등장).
   const bossRooms = () => [].concat(CHAPTERS[G.chapter].boss);
   const lastBossRoom = () => (G.bossAt || 0) >= bossRooms().length - 1;
+  const LAST_CHAPTER = () => D.LAST_CHAPTER ?? CHAPTERS.length - 1;   // 이야기가 끝나는 장. 뒤에 숨은 장이 붙어도 그대로다
 
   // ---------- 하이라이트 클립(끝 화면에 보여 줄 방송 명장면) ----------
   function clip(kind, text) {
@@ -713,6 +731,7 @@ function createGame(rng = Math.random) {
   function damageFoe(f, amount, kbDir, kb) {
     if (G.wx?.scene || f.hp <= 0 || f.state === 'down') return false;
     if (f.cine) { G.fx.push({ type: 'num', x: f.x, y: f.y - f.h - 14, text: '무적!', t: 24, color: '#ffe45c' }); return false; }
+    if (f.bg && star(f.kind)) return false;         // 마지막 보스: 지금은 칠 수 있는 손이 없다
     if (f.bg) { if (G.frame - (f.bgMsgF || -99) > 40) { f.bgMsgF = G.frame; G.fx.push({ type: 'num', x: G.player.x, y: G.player.y - 70, text: '배경이라 못 때려!', t: 36, color: '#cfd6ff' }); } return false; }
     if (f.kind === 'critic') {
       if (G.hitSrc === 'shot') amount *= 5;
@@ -1976,7 +1995,7 @@ function createGame(rng = Math.random) {
       p.recoil.lock--;
     } else {
       const busy = p.attack || p.cast;
-      const slip = G.wet > 0;
+      const slip = G.wet > 0 || !!G.wx?.slick;      // 마지막 보스의 비누 바닥
       if(p.sliding>0) { p.sliding--; p.vx*=.96; }
       else if (p.coast>0 && !busy && !slip) {
         p.coast--; p.vx+=(dir*spd-p.vx)*(1-Math.exp(-.42));
@@ -3072,7 +3091,7 @@ function createGame(rng = Math.random) {
     }
     // 보스가 아직 없는 장은 보스 방을 건너뛰고 다음 장으로 갑니다.
     if (isBossRoom() && !lastBossRoom()) { G.bossAt++; p.hp = Math.min(p.max, p.hp + 40); }
-    else if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && !bossRooms().length)) { G.chapter++; G.room = 0; G.bossAt = 0; p.hp = Math.min(p.max, p.hp + 60); if(G.mail) { openChapter(); return; } }
+    else if (isBossRoom() || (G.room + 1 === ROOMS_PER_CHAPTER && !bossRooms().length)) { G.chapter++; G.room = 0; G.bossAt = 0; p.hp = Math.min(p.max, p.hp + 60); if(G.mail) { const go=()=>openChapter(); if(G.tale) G.tale.leave(G.chapter-1,go); else go(); return; } }
     else G.room++;
     enterRoom();
   }
@@ -3103,7 +3122,7 @@ function createGame(rng = Math.random) {
     if(G.wx?.hunt) {
       if(!G.wx.settled) return;
       G.player.curse=-1; G.clearTimer=109;
-      if(G.wx.story && !G.wx.signed && G.chapter===CHAPTERS.length-1) { G.offerEncore(); return; }
+      if(G.wx.story && !G.wx.signed && G.chapter===LAST_CHAPTER()) { G.offerEncore(); return; }
     }
     // 쓰러지는 모습을 잠깐 보여 주고 넘어갑니다.
     if (!G.clearTimer) G.show?.cleared();
@@ -3111,9 +3130,11 @@ function createGame(rng = Math.random) {
     const boss = G.foes.find((f) => f.boss);
     if (boss && G.bossQueue && G.bossQueue.length) { handOff(boss); return; }
     // 마지막 장의 마지막 보스를, 보스가 없는 장이면 마지막 방을 끝내면 클리어입니다.
-    if (G.chapter === CHAPTERS.length - 1 && (boss ? lastBossRoom() : !bossRooms().length && G.room + 1 === ROOMS_PER_CHAPTER)) {
+    if (G.chapter >= LAST_CHAPTER() && (boss ? lastBossRoom() : !bossRooms().length && G.room + 1 === ROOMS_PER_CHAPTER)) {
       addViewers(500);
-      say(TALK.win, () => { G.state = 'win'; G.show?.finish('win'); emit('win'); });
+      if(G.tale && CHAPTERS[G.chapter].hidden) G.tale.curtain();      // 숨은 장. 마지막 공연이 끝났다
+      else if(G.tale?.on()) G.tale.finale();
+      else say(TALK.win, () => { G.state = 'win'; G.show?.finish('win'); emit('win'); });
       return;
     }
     addViewers(30 + (G.roomMod && G.roomMod.id === 'blackout' ? 80 : 0) + (G.roomMod && G.roomMod.id === 'trolls' ? 40 : 0));
@@ -3229,6 +3250,7 @@ function createGame(rng = Math.random) {
         m.stopTaps=m.stopHeld=null;
       }
     }
+    if(G.tale?.keys) input=G.tale.keys(input||NO_INPUT);   // 미니게임마다 쓰지 않는 단추를 뺀다
     G.frame++;
     G.time++;
     if (G.hype > 0) G.hype--;
@@ -3352,7 +3374,7 @@ function createGame(rng = Math.random) {
 
   Object.assign(G, {
     skills, sponsor, gambler, gamer, circus, magician, sns, wilds, bard, openMail, retryChapter, openPick, start, resetGame, step, advanceTalk, skipScene, chooseReward, chooseVote, skipChoice, goEndless, rewardText, viewerBonus, isBossRoom,
-    debug: { justDodge, bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, spawnFoe, spawnBoss, reflect,
+    debug: { justDodge, bossTell: BOSS_TELL, gainRelic, addTension, applyRoomMod, shoot, hurtPlayer, damageFoe, makeElite, enterRoom, solo, spawnFoe, spawnBoss, reflect,
       wave, launch, power, addViewers, killFoe, openInbox, openChapter, saveChapter, reflectInCircle, reflectInBox },
   });
   return G;

@@ -1,6 +1,7 @@
 /* 배경음악. assets/bgm의 녹음을 틀고 싸움에 맞춰 바꾼다. 곡 목록은 bgm-songs.js, 악보와 녹음 도구는 제작기록/노래.
    곡마다 두 겹이다. 바탕은 늘 흐르고, 북과 손뼉이 든 두 번째 겹은 싸울 때만 붙는다.
-   2026-12-25 사용자가 19곡을 모두 통과시켜서 새 곡이 기본이다. songs.html에서 '다시'로 돌린 곡과 읽지 못한 곡만 예전 곡(music.js)이 나온다. */
+   2026-12-25 사용자가 19곡을 모두 통과시켜서 새 곡이 기본이다. songs.html에서 '다시'로 돌린 곡과 읽지 못한 곡만 예전 곡(music.js)이 나온다.
+   마지막 보스 곡 〈맨 앞자리〉는 그 뒤에 만들어 아직 검사를 받는 중이다. */
 (function () {
 'use strict';
 const SONGS = window.BGM_SONGS || {};
@@ -8,7 +9,7 @@ const PAD = .5, LAG = .014;             // 녹음 앞에 붙은 여분 0.5초, m
 const LEVEL = 1.15, HALF = Math.pow(2, 1 / 12);
 const KEEP = 'rag-bgm-picks', LIMIT = 7; // 풀어 둔 소리는 일곱 개까지만 갖고 있는다
 // 새 곡 대신 예전 곡으로 돌아갈 때 쓰는 이름
-const OLD = { lobby: 'bbq', shop: 'circus', replay: 'studio2' };
+const OLD = { lobby: 'bbq', shop: 'circus', replay: 'studio2', lastSeat: 'clockBoss' };
 // 싸움 한가운데서 바뀌는 곡은 후렴부터 터진다
 const HOT_START = new Set(['wildsHunt2', 'wildsHunt3']);
 
@@ -128,7 +129,8 @@ function player(ctx, out, id, G) {
         if (m.tug) { cut = 760; h = 1.25; soft = .05; }                           // 선장: 영차 영차만 남는다
         if (m.kind === 'bath' && m.slide) { r *= 1 + .022 * Math.sin(m.t * .42); h = 1.2; }   // 목욕탕: 미끄러지는 동안 노래도 휘청
         if (m.thin) { r *= 1 + .022 * Math.min(3, m.thin); if (m.thin > 3) { level = .35; cut = 900; } }   // 시계탑: 정각이 다가올수록 빨라진다
-        if (m.finale && !m.scene) h = 1.2;
+        if (m.slick) r *= 1 + .022 * Math.sin(m.t * .42);                         // 마지막 보스: 비누 바닥에서도 휘청
+        if (m.finale || m.act === 3) h = 1.2;
       }
       if (!calm && G.state === 'dead') { level = .45; cut = 600; h = 0; r = .9; soft = .2; }
       setRate(r);

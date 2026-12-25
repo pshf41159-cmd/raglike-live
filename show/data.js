@@ -208,7 +208,7 @@ const UNLOCKS = [
   { id: 'chair',    need: 5000, name: '왕좌 의자',       desc: '보스를 만날 때 생명 30 회복' },
   { id: 'gold',     need: 7000, name: '골드 버튼',       desc: '첫 코너가 대표 코너로 바뀐다' },
 ];
-const SUBS = { base: 40, mail: 1.3, kill: .4, boss: 85, clean: 6, strike: 3, hard: 1.5, win: 500 };
+const SUBS = { base: 40, mail: 1.3, kill: .4, boss: 85, clean: 6, strike: 3, hard: 1.5, win: 500, first: 300, again: 70 };
 const BATTERY = 3;
 
 // ---------- 다시보기 ----------

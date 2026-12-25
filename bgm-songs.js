@@ -3,6 +3,7 @@ window.BGM_SONGS = {
  "gate2": { "title": "복도에서도 뛰어 주세요", "seconds": 83.478271, "drop": 20.8696, "bpm": 184, "hot": true },
  "gate3": { "title": "한 판만 더 하고 잘게", "seconds": 65.753417, "drop": 13.1507, "bpm": 146, "hot": true },
  "gate": { "title": "새벽 배송 왔습니다", "seconds": 58.181812, "drop": 14.5455, "bpm": 132, "hot": true },
+ "lastSeat": { "title": "맨 앞자리", "seconds": 80, "drop": 12.3077, "bpm": 156, "hot": true },
  "seaRoom": { "title": "노는 누가 젓고 있나요", "seconds": 93.333333, "drop": 26.6667, "bpm": 144, "hot": true },
  "seaBoss": { "title": "당긴 사람이 임자", "seconds": 100.465125, "drop": 22.3256, "bpm": 172, "hot": true },
  "photoRoom": { "title": "줄은 서 계신 거 맞죠", "seconds": 93.333333, "drop": 13.3333, "bpm": 216, "hot": true },
@@ -25,5 +26,6 @@ window.BGM_SONGS = {
  "sea_in": { "title": "등장: 선장", "beats": 16, "bpm": 172, "cue": 5.5814 },
  "photo_in": { "title": "등장: 사진사", "beats": 16, "bpm": 162, "cue": 5.9259 },
  "clock_in": { "title": "등장: 시계공", "beats": 20, "bpm": 180, "cue": 6.6667 },
+ "last_in": { "title": "등장: 맨 앞자리", "beats": 16, "bpm": 156, "cue": 6.1538 },
  "win": { "title": "잡았다", "beats": 8, "bpm": 150, "cue": 3.2 }
 };

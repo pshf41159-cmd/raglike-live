@@ -108,10 +108,11 @@ function updateBgm() {
   if (!audio) return;
   if (!bgmGain) { bgmGain = audio.createGain(); bgmGain.connect(audio.destination); }
   bgmGain.gain.value = muted ? 0 : 0.4*opt().bgm*(paused ? .45 : 1)*impact.gain();   // 효과음이 묻히지 않는 크기
-  const playing = G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'inbox' || G.state === 'shop' || G.state === 'vote';
+  const tale = G.state === 'story' ? G.tale?.now?.id || 'tale' : '';   // 이야기 장면. 엔딩은 방송실 곡, 막이 오르기 전은 침묵
+  const playing = tale && tale !== 'crown_open' || G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'inbox' || G.state === 'shop' || G.state === 'vote';
   // 싸움 밖의 곡: 방송실은 화톳불, 망치를 고를 때는 성벽의 춤, 다시보기는 촛불, 광고는 광대 행진곡
   const replay = !!G.vod && !!window.SHOW_UI?.covers && ['dead', 'over', 'win'].includes(G.state);
-  const calm = G.state === 'pick' ? 'gate' : !G.player || G.state === 'title' ? 'lobby' : replay ? 'replay' : G.state === 'shop' ? 'shop' : null;
+  const calm = /^(e\d|crown_(end|again))/.test(tale) ? 'lobby' : G.state === 'pick' ? 'gate' : !G.player || G.state === 'title' ? 'lobby' : replay ? 'replay' : G.state === 'shop' ? 'shop' : null;
   const boss = !calm && G.foes.find((f) => f.boss);
   let want = calm || !playing ? calm : G.isBossRoom() ? (boss ? BOSS_SONG[boss.kind] || 'boss' : 'boss') : CHAPTERS[G.chapter].song || BGM_FOR_CHAPTER[G.chapter][G.room % 3];
   if (G.scene) want = G.scene.step === 'look' ? 'empty' : G.scene.step === 'fly' ? (G.scene.t < 66 ? null : 'sponsor') : 'sponsor';   // 후원이 날아오는 동안은 침묵
@@ -457,6 +458,8 @@ function streamChat(e) {
     case 'donate': say1('viewer', SC.donate, 1); break;
     case 'vote': say1('viewer', SC.vote, 1); break;
     case 'bossdown': say1('viewer', SC.bossdown, 1); say1('churang', SC.bossTaunt, 1); break;
+    case 'crown': say1('viewer', [window.DATA.STORY.CROWN.chat[e.i]], 1); break;   // 마지막 보스
+    case 'mini': { const T = window.DATA.STORY.CHAT; say1('viewer', T[e.key] || (Math.random() < .16 && e.key !== 'start' ? T.any : T[e.id][e.key]), 1); break; }   // 미니게임 방
   }
 }
 function drawChat() {
@@ -521,6 +524,7 @@ function slotIcon(i,x,y,size) {
 img('remake/hammer'); img('remake/icons'); img('master/bow-fx'); img('master/lettering');
 function cameraGoal() {
   if(!G.player || !G.layout) return 0;
+  if(G.job?.kind==='tale') return (G.layout.width-W)/2;   // 미니게임은 한 화면에 다 보인다
   const star=G.scene?.step==='climb' && G.foes.find(f=>f.boss);
   const x=star?star.x:G.player.x+(G.scene?0:G.player.facing*40);
   return Math.max(0,Math.min(G.layout.width-W,x-W/2));

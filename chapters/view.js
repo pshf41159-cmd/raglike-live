@@ -73,7 +73,9 @@ function brush(c, x, y, w, h) {
 // ---------- 무대 ----------
 let cutOf = null;
 function stage(c, g) {
-  const art = artOf(g), bg = pic('ch/' + art + '/bg'), plat = pic('ch/' + art + '/plat');
+  const art = artOf(g);
+  if (art === 'last') { window.LAST_VIEW?.room(c); return; }         // 숨은 장은 last/view.js가 그린다
+  const bg = pic('ch/' + art + '/bg'), plat = pic('ch/' + art + '/plat');
   load(art);
   if (cutOf !== art && (g.wx?.duel || g.room >= D.ROOMS_PER_CHAPTER - 1)) { cutOf = art; window.CUT.load(art); }   // 보스 방 앞에서 큰 컷을 미리 읽는다
   c.save(); c.imageSmoothingEnabled = true;
@@ -81,7 +83,7 @@ function stage(c, g) {
     if (g.layout.width > 640) c.drawImage(bg, -10, F - 331.3, 700, 387.5);
     else c.drawImage(bg, -16, -6, 672, 372);
   }
-  if (ready(plat)) for (const [x, y, w] of g.layout.plats) {
+  if (ready(plat) && !g.layout.bare) for (const [x, y, w] of g.layout.plats) {
     const end = Math.min(32, w / 2);
     c.drawImage(plat, 0, 0, 32, 40, x, y - 4, end, 40);
     c.drawImage(plat, 32, 0, 96, 40, x + end, y - 4, w - end * 2, 40);
@@ -94,7 +96,7 @@ function stage(c, g) {
 const LOOP = [1, 2, 3, 2];
 function gear(c, g, part) {
   if (!g.gadgets?.length) return;
-  const art = artOf(g), at = g.frame;
+  const own = artOf(g), art = own === 'last' ? 'air' : own, at = g.frame;   // 마지막 보스는 항공대장의 송풍구를 빌려 쓴다
   for (const o of g.gadgets) {
     if (o.off > 0) continue;
     if (part === 'over') {
@@ -150,7 +152,7 @@ function pose(c, art, n, x, y, dir, alpha = 1) {
 }
 function boss(c, g, b) {
   const m = g.wx;
-  if (!m || m.gone || m.scene?.hide.b) return;
+  if (!m || m.gone || m.kind === 'last' || m.scene?.hide.b) return;
   if (!m.scene) for (const t of m.trail) if (m.t - t.at > 1) pose(c, m.kind, t.pose, t.x, t.y, t.dir, .2 * (1 - (m.t - t.at) / 7));
   c.save();
   if (b.flash > 5 && !m.scene) c.filter = 'brightness(1.22)';
@@ -167,11 +169,11 @@ function drawProp(c, m, q) {
   const shake = q.shake ? (m.t % 4 < 2 ? 1 : -1) : 0;
   const x = q.sheet === 'hammer' ? q.x - q.dir * 36 * q.k : q.x;
   const real = { foe: .5, hammer: .8 }[q.sheet] || 1;   // 이 둘은 규칙 쪽에서 실제 배율을 적는다
-  cell(c, m.kind, q.sheet, n, x + shake, q.y + 1, q.dir, q.k / real, { alpha: Math.min(q.alpha, q.life < 10 ? q.life / 10 : 1) });
+  cell(c, q.art || m.kind, q.sheet, n, x + shake, q.y + 1, q.dir, q.k / real, { alpha: Math.min(q.alpha, q.life < 10 ? q.life / 10 : 1) });
 }
 function drawFx(c, m, e) {
   const i = Math.floor((m.t - e.at) * e.fps / 60);
-  cell(c, m.kind, e.sheet, e.from + (e.loop ? i % e.n : Math.min(e.n - 1, i)), e.x, e.y + (e.ground ? 2 : 0), e.dir, e.k, { center: !e.ground });
+  cell(c, e.art || m.kind, e.sheet, e.from + (e.loop ? i % e.n : Math.min(e.n - 1, i)), e.x, e.y + (e.ground ? 2 : 0), e.dir, e.k, { center: !e.ground });
 }
 // 줄의 한쪽 끝
 function knot(m, b, p, o, low) {
@@ -300,7 +302,7 @@ const mine = {
 let cardOf = null, cardAt = 0, titled = false;
 function title(c, g) {
   titled = false;
-  if (g.chapterCard == null || g.wx || g.isBossRoom()) return;
+  if (g.chapterCard == null || g.wx || g.isBossRoom() || D.CHAPTERS[g.chapter]?.hidden) return;
   const key = g.chapter + ':' + g.chapterCard;
   if (key !== cardOf) { cardOf = key; cardAt = performance.now(); }
   const t = (performance.now() - cardAt) / 1000;
@@ -321,5 +323,6 @@ function install() {
   // 다음 장의 그림을 한가할 때 미리 불러 둔다.
   Object.keys(OWN).forEach((art, i) => setTimeout(() => load(art), 5000 + i * 2500));
 }
-window.CHAPTER_VIEW = { install, title, stage, gear, foe, boss, load, get titled() { return titled; } };
+window.CHAPTER_VIEW = { install, title, stage, gear, foe, boss, load, get titled() { return titled; },
+  line, label, brush, drawProp, drawFx, clockwork, finder, crit };        // last/view.js가 빌려 쓰는 것
 })();

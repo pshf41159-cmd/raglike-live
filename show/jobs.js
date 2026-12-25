@@ -414,6 +414,8 @@ function install(G, rng) {
 
   G.show.jobs = {
     take,
+    add(kind, def) { jobs[kind] = def; },          // story/의 방들이 제 규칙을 넣는다
+    tools: { wrap, score, coins, mob, stop, kick, dust },
     enter(card) {
       const kind = card.kind, j = G.job = { kind, goal: S.KINDS[kind].goal, t: 0, now: 0, of: 0, done: false, bonus: 0, count: card.count, range: card.range, stamp: 0 };
       G.waveLeft = 0; G.mission = null;
@@ -421,7 +423,7 @@ function install(G, rng) {
       jobs[kind].start(j, card);
       return true;
     },
-    step() { const j = G.job; if (!j) return; j.t++; if (!j.done) jobs[j.kind].step(j); },
+    step() { const j = G.job; if (!j) return; j.t++; if (!j.done) jobs[j.kind].step(j); else jobs[j.kind].after?.(j); },
     // 한 번에 여럿이 넘어갔다
     chain(n, x) {
       const j = G.job;

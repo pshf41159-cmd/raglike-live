@@ -294,13 +294,13 @@
   setInterval(() => { if (held.left || held.right) sendPad(); }, 400);   // 누르고 있는 동안 계속 알립니다
 
   // ---------- 게임에서 온 소식 ----------
-  const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', reward: '보상 고르는 중', inbox: '알림 고르는 중', shop: '상점', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
+  const STATE = { title: '시작 화면', pick: '해머 고르는 중', play: '플레이 중', talk: '대화 중', scene: '등장 장면', story: '이야기 장면', reward: '보상 고르는 중', inbox: '알림 고르는 중', shop: '상점', vote: '관객 투표', dead: '게임 오버', win: '클리어' };
   function onData(m) {
     if (m.type === 'status') {
       connected = true; playing = m.state === 'play' && !m.paused; boss = !!m.boss; me = !!m.me;
       $('me').textContent = me ? '생명 ' + m.me : '아직 안 불렀어요';
       $('state').textContent = m.paused ? '일시정지' : STATE[m.state] || m.state;
-      $('info').textContent = m.max ? m.chapter + '장 ' + m.room + '번 방 · 라그 생명 ' + m.hp + '/' + m.max + (boss ? ' · 보스전' : '') : '';
+      $('info').textContent = m.max ? (m.hidden ? '숨은 공연' : m.chapter + '장 ' + (m.mini ? '미니게임' : m.room + '번 방')) + ' · 라그 생명 ' + m.hp + '/' + m.max + (boss ? ' · 보스전' : '') : '';
       $('hp').hidden = !m.max;
       if (m.max) { $('hp').firstElementChild.style.width = Math.max(0, Math.min(100, m.hp / m.max * 100)) + '%'; $('hp').classList.toggle('low', m.hp / m.max < 0.3); }
     } else if (m.type === 'result') {

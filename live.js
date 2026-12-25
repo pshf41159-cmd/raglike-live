@@ -42,6 +42,7 @@
   function spawn(n) {
     if (boss()) return '보스전에는 추랑이를 넣지 않아요';
     const pool = D.CHAPTERS[G.chapter].pool.slice(0, 6);
+    if (!pool.length) return '여기에는 추랑이를 넣지 않아요';
     for (let i = 0; i < n; i++) G.debug.spawnFoe(rand(pool), clampX(G.player.x + (i % 2 ? 1 : -1) * (110 + i * 35)), D.GROUND);
     G.clearTimer = 0;
   }
@@ -289,16 +290,19 @@
 
   for (const [id, [text, fire]] of Object.entries(SKILLS)) ACTIONS['sk_' + id] = () => { fire(); shout(text, '#ff8b9f'); };
 
+  // 싸우지 않는 미니게임 방에서는 화면 장난과 말만 받습니다. 적이나 공격이 들어오면 놀이가 끝나지 않습니다.
+  const MINI = new Set(['block', 'mirror', 'upside', 'blur', 'gray', 'tiny', 'spin', 'cover', 'shake', 'water', 'fullheal', 'viewersup', 'viewersdown', 'cine', 'party', 'donate', 'say', 'banner', 'chat']);
   function run(c) {
     if (!Object.prototype.hasOwnProperty.call(ACTIONS, c.cmd)) return '모르는 명령';
     if (c.cmd !== 'block' && (G.state !== 'play' || G.paused)) return '지금은 안 돼요 (메뉴·대화·일시정지 중)';
+    if (G.job?.kind === 'tale' && !MINI.has(c.cmd)) return '미니게임 중에는 안 돼요';
     sender = c; running = c.cmd;
     try { return ACTIONS[c.cmd](c) || ''; } finally { running = ''; }
   }
 
   const status = () => ({
     type: 'status', state: G.state, paused: G.paused,
-    chapter: G.chapter + 1, room: G.room + 1,
+    chapter: G.chapter + 1, room: G.room + 1, hidden: !!D.CHAPTERS[G.chapter]?.hidden, mini: G.job?.kind === 'tale',
     hp: G.player ? Math.ceil(G.player.hp) : 0, max: G.player ? G.player.max : 0,
     boss: (G.foes.find((f) => f.boss && f.hp > 0) || {}).kind || '',
     me: mine() ? Math.ceil(mine().hp) + '/' + mine().max : '',

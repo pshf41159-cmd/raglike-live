@@ -95,12 +95,14 @@ const CSS = `
 @media(prefers-reduced-motion:reduce){#ui *{animation:none!important;transition:none!important}}
 `;
 
-let G = null, host = null, root = null, ui = null;
+let G = null, host = null, root = null, ui = null, tale = null;      // tale: 이야기 화면(story/ui.js)
 let name = '', key = '', sel = 0, items = [], firing = false, busy = false;
 let lit = false, page = 'menu', inputAt = 0;      // 방송실 불, 휴대폰(또는 멈춤 화면) 안의 쪽
 let fallAt = 0, vod = null;                       // 다시보기: 넘어가기까지, 지금 보여 주는 단계
 let left = null;                                  // 직전에 보인 남은 알림 수
 const lab = !!document.getElementById('tr');      // 테스트창
+const LAST = () => D.LAST_CHAPTER ?? D.CHAPTERS.length - 1;   // 이야기가 끝나는 장
+const storyIcon = (i, x, y, w, more = '') => '<i class="p" style="' + at(x, y, w, w) + "background-image:url('" + ASSET_BASE_URL + "story/icon.webp');background-size:1000% 100%;background-position:" + spot(10, 1, i) + ';' + more + '"></i>';
 const sfx = (n, v) => host.sfx(n, v);
 
 // ---------- 화면 넘기기: 방송 전환 그림이 훑고 지나가는 사이에 바꾼다 ----------
@@ -184,10 +186,10 @@ const bigPhone = inner => {
 };
 
 // ---------- 다시보기 썸네일 ----------
-const load = path => { const i = E.loadImage(ASSET_BASE_URL + path + '.png'); return i.decode ? i.decode().then(() => i, () => null) : Promise.resolve(i); };
+const load = (path, ext = '.png') => { const i = E.loadImage(ASSET_BASE_URL + path + ext); return i.decode ? i.decode().then(() => i, () => null) : Promise.resolve(i); };
 function thumbnail(canvas, v) {
-  const art = D.CHAPTERS[v.chapter || 0]?.art || 'gate', boss = BOSS_IDS.indexOf(v.foe);
-  return Promise.all([load('ch/' + art + '/bg'), load('show/vod/rag'), load(boss >= 0 ? 'show/vod/bosses' : 'show/vod/churang'), load('show/vod/deco'), load('show/vod/churang')]).then(([back, rag, foe, deco, plain]) => {
+  const art = D.CHAPTERS[v.chapter || 0]?.art || 'gate', boss = BOSS_IDS.indexOf(v.foe), seat = v.end === 'crown' || v.foe === 'last';   // 마지막 공연은 뒤에 앉은 큰 얼굴이 그대로 나온다
+  return Promise.all([seat ? load('last/bg1', '.webp') : load('ch/' + art + '/bg'), load('show/vod/rag'), seat ? load('last/face', '.webp') : load(boss >= 0 ? 'show/vod/bosses' : 'show/vod/churang'), load('show/vod/deco'), load('show/vod/churang')]).then(([back, rag, foe, deco, plain]) => {
     const c = canvas.getContext('2d'), k = canvas.width / 1280;
     c.setTransform(k, 0, 0, k, 0, 0); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     if (back) c.drawImage(back, -80, -90, 1500, 1500 * back.height / back.width);
@@ -196,7 +198,8 @@ function thumbnail(canvas, v) {
     const place = [[600, 60, 260], [930, -10, 320]];
     if (deco) (v.deco || []).forEach((d, i) => c.drawImage(deco, d % 4 * 320, Math.floor(d / 4) * 320, 320, 320, ...place[i % 2], place[i % 2][2]));
     const who = foe || plain, n = foe && boss >= 0 ? boss : v.chu;
-    if (who) c.drawImage(who, n % 3 * 480, Math.floor(n / 3) * 480, 480, 480, 704, 30, 590, 590);
+    if (seat && foe) { const f = v.kind === 'win' ? 19 : 7; c.drawImage(foe, f % 5 * 760, Math.floor(f / 5) * 440, 760, 440, 470, -14, 838, 485); }
+    else if (who) c.drawImage(who, n % 3 * 480, Math.floor(n / 3) * 480, 480, 480, 704, 30, 590, 590);
     if (rag) c.drawImage(rag, v.rag % 3 * 480, Math.floor(v.rag / 3) * 480, 480, 480, -70, 14, 748, 748);
     c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
     String(v.thumb).split('\n').forEach((line, i) => {
@@ -245,14 +248,15 @@ const shade = () => { const q = 176 / 680; return slab(30 * q, 34 * q, 620 * q, 
 
 function phoneMenu() {
   const now = new Date(), d = SAVE.data, saved = host.saved(), next = SAVE.next(), rows = [];
-  if (saved) rows.push(['resume', '이어하기', (saved.chapter + 1) + '장 · ' + (saved.boss ? '보스 앞' : saved.mail ? '남은 알림 ' + saved.mail.left + '건' : D.CHAPTERS[saved.chapter].name), saved.run ? stat(battery(saved.run.battery), 128, 3, 16) : '', kindIcon(7, 7, 6.5, 22)]);
+  if (saved) rows.push(['resume', '이어하기', (D.CHAPTERS[saved.chapter].hidden ? D.CHAPTERS[saved.chapter].name : (saved.chapter + 1) + '장') + ' · ' + (saved.boss ? '보스 앞' : saved.mail ? '남은 알림 ' + saved.mail.left + '건' : D.CHAPTERS[saved.chapter].name), saved.run ? stat(battery(saved.run.battery), 128, 3, 16) : '', kindIcon(7, 7, 6.5, 22)]);
   rows.push(['new', '방송 켜기', d.runs ? pick(['오늘은 진짜 켠다', '어제보다 한 건 더', '알림이 또 쌓였다']) : '석 달 밀린 알림 47건', '', kindIcon(0, 7, 6.5, 22)]);
   rows.push(['page:room', '방송실', '구독자 ' + fmt(d.subs) + '명', next.item ? t(fmt(next.to) + '명', 100, 6.5, 6.2, { w: 42, al: 'right', c: DIM }) : '', stat(9, 7, 6.5, 22)]);
+  if (tale) rows.push(...tale.rows());
   if (d.vods.length) rows.push(['page:vods', '지난 방송', d.vods[0].title, '', kindIcon(4, 7, 6.5, 22, 'filter:none;')]);
   rows.push(['page:opts', '설정', '소리, 화면, 조작', '', stat(2, 7, 6.5, 22)]);
   return t(now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0'), 0, 15, 29, { w: 176, al: 'center', lh: 1.15 }) +
     t((now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + '일월화수목금토'[now.getDay()] + '요일', 0, 49, 7.4, { w: 176, al: 'center', c: '#c6cfe6' }) +
-    rows.map(([act, label, sub, side, icon], i) => item(act, 12, 68 + i * 38, 152, 35, bg('note') + icon + t(label, 33, 5.2, 9) + t(sub, 33, 17.4, 6.7, { w: 108, c: '#b9c4dc', cls: 'one' }) + side, { cur: true, dig: i + 1 })).join('');
+    rows.map(([act, label, sub, side, icon], i) => item(act, 12, (rows.length > 7 ? 65 : 68) + i * (rows.length > 7 ? 33.4 : rows.length > 6 ? 37 : 38), 152, rows.length > 7 ? 32 : 35, bg('note') + icon + t(label, 33, 5.2, 9) + t(sub, 33, 17.4, 6.7, { w: 108, c: '#b9c4dc', cls: 'one' }) + side, { cur: true, dig: i + 1 })).join('');
 }
 function phoneRoom() {
   const d = SAVE.data, next = SAVE.next();
@@ -277,17 +281,19 @@ const SCREENS = {
     key: () => [page, JSON.stringify(SAVE.data.opts), SAVE.data.subs, !!host.saved(), new Date().getMinutes()].join(),
     cls: () => 'home' + (lit ? '' : ' unlit'),
     base: () => pic('room/room', 0, 0, 640, 360) +
-      Object.entries(ROOM).filter(([id]) => SAVE.has(id)).map(([id, [x, y, w, h]]) => pic('room/' + id, x / 2, y / 2, w / 2, h / 2, '', 'it-' + id)).join('') +
+      Object.entries(ROOM).filter(([id]) => SAVE.has(id)).map(([id, [x, y, w, h]]) => pic('room/' + id, x / 2, y / 2, w / 2, h / 2, '', 'it-' + id)).join('') + tale.keeps() +
       (SAVE.data.vods[0] ? '<canvas class="p" data-vod="0" width="320" height="180" style="' + at(137, 168.3, 52.5, 31.2) + '"></canvas>' : '') +
-      cell('room/rag', 3, 2, 0, 238, 140, 168, 184, '', 'rag') + pic('room/dark', 0, 0, 640, 360, '', 'dark') + pic('room/logo', 228, 3, 186, 69.75, '', 'logo') +
+      cell('room/rag', 3, 2, 0, 238, 140, 168, 184, '', 'rag') + tale.seat() + pic('room/dark', 0, 0, 640, 360, '', 'dark') + pic('room/logo', 228, 3, 186, 69.75, '', 'logo') +
       t('아무 키나 눌러 방송실 불 켜기', 302, 226, 10, { w: 308, al: 'center', cls: 'press' }) + phoneShell(''),
-    body: () => ({ menu: phoneMenu, room: phoneRoom, vods: phoneVods, sure: phoneSure,
+    body: () => ({ menu: phoneMenu, room: phoneRoom, vods: phoneVods, sure: phoneSure, ends: () => tale.ends(), mini: () => tale.minis(),
       opts: () => shade() + t('설정', 0, 19, 10.5, { w: 176, al: 'center' }) + optRows(16, 44, 144) + button('page:keys', '조작 보기', 16, 168, 144, 27) + button('page:menu', '뒤로 X', 38, 306, 100, 22),
       keys: () => shade() + t('조작', 0, 19, 10.5, { w: 176, al: 'center' }) + keyRows(16, 40, 27.5) + button('page:opts', '뒤로 X', 38, 306, 100, 22) })[page](),
     def: () => 0,
     back: () => { if (page !== 'menu') go(page === 'keys' ? 'opts' : 'menu', 'ui_back'); },
     pick(el) {
       const id = el.dataset.act.split(':');
+      if (id[0] === 'end') tale.about(root.querySelector('.detail'), id[1]);
+      if (id[0] === 'game') tale.aboutGame(root.querySelector('.detail'), id[1]);
       if (id[0] !== 'look') return;
       const o = S.UNLOCKS.find(q => q.id === id[1]), own = SAVE.has(o.id);
       root.querySelector('.detail').innerHTML = t(own ? o.name : '???', 14, 11, 10) + t(own ? o.desc : '아직 방에 없다', 14, 26, 7.8, { w: 122, c: SOFT }) + t('구독자 ' + fmt(o.need) + '명' + (own ? '에 열림' : '이 되면 온다'), 14, 59, 6.8, { c: own ? MINT : DIM });
@@ -295,8 +301,9 @@ const SCREENS = {
     // 라그는 고른 메뉴에 맞춰 자세를 바꾸고, 한참 내버려 두면 잔다
     tick(now) {
       const act = items[sel]?.dataset.act || '', chair = SAVE.has('chair');
-      let n = !lit ? 5 : now - inputAt > 40000 ? 5 : page === 'vods' || act === 'page:vods' ? 2 : page === 'room' || act === 'page:room' ? (chair ? 4 : 0) : act === 'new' || act === 'pick' ? 3 : 0;
+      let n = !lit ? 5 : now - inputAt > 40000 ? 5 : page === 'vods' || page === 'ends' || act === 'page:vods' || act === 'page:ends' ? 2 : page === 'room' || act === 'page:room' ? (chair ? 4 : 0) : act === 'new' || act === 'pick' ? 3 : 0;
       if (n === 0 && now % 3700 < 130) n = 1;
+      tale.sit(root, now);
       const el = root.querySelector('.rag');
       if (el && el.dataset.n !== String(n)) { el.dataset.n = n; el.style.backgroundPosition = spot(3, 2, n); root.classList.toggle('sit', n === 4); }
     },
@@ -305,8 +312,9 @@ const SCREENS = {
   pick: {
     key: () => [G.offer.join(), G.show.startAt, G.hard].join(),
     body() {
-      const wide = G.offer.length > 3, far = Math.min(SAVE.data.far, D.CHAPTERS.length - 1), sauce = SAVE.has('sauce');
+      const wide = G.offer.length > 3, far = G.show.startAt > LAST() ? 0 : Math.min(SAVE.data.far, LAST()), sauce = SAVE.has('sauce');
       let s = '<i class="p" style="inset:0;background-image:url(\'' + ASSET_BASE_URL + 'ch/gate/bg.png\');background-size:105% auto;background-position:50% 30%"></i>' + dim(.5) + t('어떤 망치로 답장할까', 0, 13, 14, { w: 640, al: 'center' });
+      if (G.show.startAt > LAST()) s += t('코너 ' + ((SAVE.has('mug') ? 1 : 0) + G.show.startAt * 2) + '개를 고르고 나면 막이 오른다', 0, 32, 8, { w: 640, al: 'center', c: MINT });
       if (wide) s += G.offer.map((id, i) => item('start:' + id, 60 + i % 4 * 78, 46 + Math.floor(i / 4) * 78, 72, 72, cell('ui/hud_slot', 3, 1, 1, 0, 0, 72) + cell('ui/hud_slot', 3, 1, 0, 0, 0, 72, 72, '', 'ring') + hammerIcon(id, 8, 8, 56), { cur: true, dig: i + 1, cls: 'rise', more: '--i:' + i % 4 })).join('') +
         box(384, 40, 166, 220, '<div class="detail"></div>');
       else s += G.offer.map((id, i) => { const h = D.HAMMERS[id];
@@ -344,22 +352,24 @@ const SCREENS = {
       const m = G.mail, q = 336 / 680;
       const cards = m.offer.map((c, i) => {
         const k = S.KINDS[c.kind], g = c.genre, first = c.waves?.[0]?.[0]?.[0];
-        const face = c.kind === 'msg' ? S.FACES[first] ?? 0 : c.kind === 'revenge' ? S.FACES[c.who] ?? 0 : k.face;
+        const face = c.face != null ? c.face : c.kind === 'msg' ? S.FACES[first] ?? 0 : c.kind === 'revenge' ? S.FACES[c.who] ?? 0 : k.face;
         const frame = c.rest ? 'n4' : c.kind === 'revenge' || c.mod ? 'n3' : c.gift === 'gold' ? 'n2' : '';
-        const goal = c.rest ? '싸움 없음. 생명 ' + (c.heal || 45) + ' 회복' : c.kind === 'msg' ? crowd(c) : k.goal || '싸움 없음';
-        const gift = c.rest ? ['회복', '#9dd5bf', cell('icon/gift', 4, 1, 0, 264, 8, 26)] : c.gift === 'corner' ? [S.GENRES[g].name + ' 코너', S.GENRES[g].color, genreIcon(g, 264, 9, 24)] :
+        const goal = c.goal || c.rest ? c.goal || '싸움 없음. 생명 ' + (c.heal || 45) + ' 회복' : c.kind === 'msg' ? crowd(c) : k.goal || '싸움 없음';
+        const play = c.kind === 'tale';
+        const gift = play ? ['별만큼', GOLD, tale.starIcon(true, 264, 8, 26)] : c.rest ? ['회복', '#9dd5bf', cell('icon/gift', 4, 1, 0, 264, 8, 26)] : c.gift === 'corner' ? [S.GENRES[g].name + ' 코너', S.GENRES[g].color, genreIcon(g, 264, 9, 24)] :
           c.gift === 'gold' ? ['대표 코너', GOLD, stat(9, 264, 9, 24)] : c.gift === 'hammer' ? ['새 망치', '#c9d6e6', hammerIcon('blade', 263, 7, 28)] : c.gift === 'shop' ? ['상점', '#ffb3cc', stat(1, 264, 9, 24)] : ['최대 생명', RED, cell('icon/gift', 4, 1, 1, 264, 8, 26)];
-        return item('mail:' + i, 18, 76 + i * 66, 300, 62, bg('note ' + frame) + avatar(face, 13, 11, 40) + (c.kind === 'revenge' ? pic('job/crown', 19, 2, 26, 17) : '') + kindIcon(k.icon, 37, 33, 18) +
+        return item('mail:' + i, 18, 76 + i * 66, 300, 62, bg('note ' + frame) + (play ? tale.gameIcon(c.game, 13, 11, 40) : avatar(face, 13, 11, 40)) + (c.kind === 'revenge' ? pic('job/crown', 19, 2, 26, 17) : '') + (play ? '' : kindIcon(k.icon, 37, 33, 18)) +
           t(c.from, 60, 9, 7.2, { c: '#9fb0d2', w: 130, cls: 'one' }) + t(c.line, 60, 18.5, 11, { w: 160, cls: 'one' }) + t(goal + (c.mod ? ' · 방송 사고: ' + c.mod.name : ''), 60, 37.5, 7.4, { w: 150, c: c.mod ? '#ffc0b4' : '#c3cbe0', cls: 'one' }) +
           t(c.range ? '-' + c.range[0] + '~' + c.range[1] : '-' + c.count, 200, c.range ? 11 : 9, c.range ? 12 : 15, { w: 60, al: 'right' }) + gift[2] + t(gift[0], 206, 37.5, 7.4, { w: 84, al: 'right', c: gift[1] }), { dig: i + 1, cls: 'drop', more: '--i:' + (i + 1) });
       }).join('');
       return dim(.35) + build(8, 40, 146, 276) + status(502, 40, 130, 276, chatFor(m.offer)) +
-        bigPhone(t('부재중 알림', 0, 36, 8.6, { w: 336, al: 'center', c: '#c6cfe6' }) + t(m.left + '건', 0, 45, 20, { w: 336, al: 'center', lh: 1.25, cls: 'roll' }) + cards +
+        bigPhone(toll() + t('부재중 알림', 0, 36, 8.6, { w: 336, al: 'center', c: '#c6cfe6' }) + t(m.left + '건', 0, 45, 20, { w: 336, al: 'center', lh: 1.25, cls: 'roll' }) + cards +
           slab(30 * q, 276, 620 * q, 78, 'rgba(8,11,30,.72)') + '<div class="detail"></div>');
     },
     pick(el) {
       const c = G.mail.offer[+el.dataset.act.split(':')[1]];
       if (!c) return;
+      if (c.kind === 'tale') { root.querySelector('.detail').innerHTML = tale.gameIcon(c.game, 30, 285, 30) + t('미니게임 「' + c.title + '」', 66, 283, 9.4) + t(c.tip, 66, 297, 8, { w: 246, c: SOFT }); return; }
       root.querySelector('.detail').innerHTML = kindIcon(S.KINDS[c.kind].icon, 30, 285, 30) + t(S.KINDS[c.kind].name, 66, 283, 9.4) + t(c.mod ? '방송 사고 ' + c.mod.name + '. ' + c.mod.desc : S.KINDS[c.kind].hint, 66, 297, 8, { w: 246, c: SOFT });
     },
     after() { if (left != null && left > G.mail.left) roll(root.querySelector('.roll'), left, G.mail.left, 620, n => n + '건', true); left = G.mail.left; },
@@ -443,7 +453,7 @@ const SCREENS = {
         return '<div class="bx rise" style="inset:0;--i:' + (6 + i * 4) + '">' + (c.pin ? slab(12, y - 1, 266, 43, 'rgba(164,218,203,.13)', 4) + t('라그 님이 고정함', 50, y + 1, 6.4, { c: MINT }) : '') + face + t(c.name, 50, y + (c.pin ? 9.5 : 4), 7.2, { c: c.pin ? '#ffb3cc' : '#9fd8ff' }) + t(c.text, 50, y + (c.pin ? 19 : 14), 8.8, { w: 226, lh: 1.32 }) + '</div>';
       }).join('');
       return pic('room/dark', 0, 0, 640, 360) + dim(.42) + slab(18, 20, 304, 173, '#e6deC8', 5, '', 'rise') + '<canvas class="p rise" data-vod="now" width="1280" height="720" style="' + at(20, 22, 300, 169) + '"></canvas>' +
-        t(v.title, 22, 196, 11.4, { w: 300, cls: 'one' }) + t('조회수 <b class="views">0</b>회 · ' + (v.hard ? '매운맛 · ' : '') + esc(v.show || ''), 22, 213, 7.2, { w: 300, c: DIM, cls: 'one', raw: true }) +
+        (v.end ? ending(v.end) : '') + t(v.title, 22, 196, 11.4, { w: 300, cls: 'one' }) + t('조회수 <b class="views">0</b>회 · ' + (v.hard ? '매운맛 · ' : '') + esc(v.show || ''), 22, 213, 7.2, { w: 300, c: DIM, cls: 'one', raw: true }) +
         stats.map(([label, n, unit], i) => t(label, 24 + i * 75, 229, 7, { c: DIM }) + t(fmt(n) + unit, 24 + i * 75, 238.5, 11, {})).join('') +
         panel(336, 16, 290, 214, t('댓글 ' + v.comments.length, 16, 12, 9) + talk) + '<div class="body"></div>';
     },
@@ -454,8 +464,8 @@ const SCREENS = {
         '<div class="coming">' + coming(next.item) + '</div>' + (vod.stage === 'done' ? button('fresh', '새 방송 Z', 512, 10, 86, 20) + button('room', '방송실로 X', 512, 33, 86, 20) : ''));
       if (vod.stage === 'done') s += button('save', '썸네일 저장', 16, 324, 84, 20, 7.6) + (G.state === 'win' ? button('endless', '방송 연장. 적이 더 세진다', 108, 324, 130, 20, 7.6) : '');
       if (shut) {
-        const o = S.UNLOCKS.find(q => q.id === v.opened[vod.open]), [, , w, h] = ROOM[o.id], f = Math.min(84 / w, 84 / h, 1.7);
-        s += dim(.6) + box(210, 74, 220, 200, bg('panel') + t('방송실에 새 물건', 0, 16, 8.4, { w: 220, al: 'center', c: MINT }) + pic('room/' + o.id, 110 - w * f / 2, 76 - h * f / 2, w * f, h * f) + t(o.name, 0, 124, 13, { w: 220, al: 'center' }) + t(o.desc, 24, 144, 8.4, { w: 172, al: 'center', c: SOFT }) + button('unlock', '방에 두기 Z', 62, 168, 96, 22), 'slam');
+        const kept = /^keep:(.+)/.exec(v.opened[vod.open]), o = kept ? tale.gift(kept[1]) : S.UNLOCKS.find(q => q.id === v.opened[vod.open]), [, , w, h] = ROOM[o.id] || [0, 0, 1, 1], f = Math.min(84 / w, 84 / h, 1.7);
+        s += dim(.6) + box(210, 74, 220, 200, bg('panel') + t(o.head || '방송실에 새 물건', 0, 16, 8.4, { w: 220, al: 'center', c: MINT }) + (o.art || pic('room/' + o.id, 110 - w * f / 2, 76 - h * f / 2, w * f, h * f)) + t(o.name, 0, 124, 13, { w: 220, al: 'center' }) + t(o.desc, 24, 144, 8.4, { w: 172, al: 'center', c: SOFT }) + button('unlock', o.button || '방에 두기 Z', 62, 168, 96, 22), 'slam');
       }
       return s;
     },
@@ -486,11 +496,11 @@ const SCREENS = {
         (rules ? t(rules, 384, 296, 7, { w: 212, al: 'center', c: '#e4aca6' }) : '');
     },
     body() {
-      const m = G.mail, r = G.run, foot = t((r ? '배터리 ' + r.battery + '칸' : '') + (m ? ' · 남은 알림 ' + m.left + '건' : ''), 16, 226, 8, { w: 180, al: 'center', c: '#b9c4dc' }) + (G.wx?.hunt ? t(G.wx.hint || S.WILDS_HINT, 0, 242, 8, { w: 212, al: 'center', c: MINT }) : '');
+      const m = G.mail, r = G.run, play = G.job?.kind === 'tale' && G.job.room, foot = play ? t(play.name, 16, 226, 8, { w: 180, al: 'center', c: MINT }) + t(play.tip, 0, 239, 7.4, { w: 212, al: 'center', c: '#c6cfe6' }) : t((r ? '배터리 ' + r.battery + '칸' : '') + (m ? ' · 남은 알림 ' + m.left + '건' : ''), 16, 226, 8, { w: 180, al: 'center', c: '#b9c4dc' }) + (G.wx?.hunt ? t(G.wx.hint || S.WILDS_HINT, 0, 242, 8, { w: 212, al: 'center', c: MINT }) : '');
       if (page === 'opts') return t('설정', 16, 24, 14, { w: 180, al: 'center' }) + optRows(16, 60, 180) + button('page:menu', '뒤로 X', 56, 192, 100, 24);
       if (page === 'keys') return t('조작', 16, 4, 14, { w: 180, al: 'center' }) + keyRows(30, 32, 25) + button('page:menu', '뒤로 X', 56, 264, 100, 24);
       if (page === 'sure') return t('방송을 끌까', 16, 44, 14, { w: 180, al: 'center' }) + t('여기까지 한 만큼 구독자를 받고\n다시보기가 올라간다', 0, 68, 8.2, { w: 212, al: 'center', c: SOFT }) + button('page:menu', '더 하기', 16, 106, 180, 30, 10) + button('quit', '끄기', 16, 142, 180, 30, 10);
-      return slab(4, 220, 204, G.wx?.hunt ? (S.WILDS_HINT || G.wx.hint ? 64 : 22) : 22, 'rgba(9,13,32,.78)', 5) + t('잠깐 멈춤', 16, 30, 15, { w: 180, al: 'center' }) + button('resume-play', '계속하기', 16, 66, 180, 31, 10) + button('page:opts', '설정', 16, 104, 180, 31, 10) + button('page:keys', '조작 보기', 16, 142, 180, 31, 10) + (lab || !r ? '' : button('page:sure', '방송 끄기', 16, 180, 180, 31, 10)) + foot;
+      return slab(4, 220, 204, play ? 36 : G.wx?.hunt ? (S.WILDS_HINT || G.wx.hint ? 64 : 22) : 22, 'rgba(9,13,32,.78)', 5) + t('잠깐 멈춤', 16, 30, 15, { w: 180, al: 'center' }) + button('resume-play', '계속하기', 16, 66, 180, 31, 10) + button('page:opts', '설정', 16, 104, 180, 31, 10) + button('page:keys', '조작 보기', 16, 142, 180, 31, 10) + (lab || !r ? '' : r.solo ? button('solo-out', '그만하기', 16, 180, 180, 31, 10) : button('page:sure', '방송 끄기', 16, 180, 180, 31, 10)) + foot;
     },
     def: () => items.findIndex(el => !el.dataset.act.startsWith('own:')),
     pick(el) {
@@ -502,8 +512,17 @@ const SCREENS = {
     back: () => { if (page === 'menu') resume(); else go('menu', 'ui_back'); },
   },
 };
+// 알림함 위쪽: 다음 장으로 가는 조건이 얼마나 찼는지
+function toll() {
+  const g = G.tale?.on() ? G.tale.gate?.() : null;
+  if (!g) return '';
+  return storyIcon(g.icon, 22, 43, 23) + t(g.name, 48, 43.5, 6.8, { w: 76, c: '#c6cfe6', cls: 'one' }) + t(g.full ? '다 모음' : g.n + ' / ' + g.need, 48, 53, 9.2, { c: g.full ? MINT : IVORY }) +
+    t(g.full ? '이제 보스에게 갈 수 있다' : g.how, 212, 43, 6.2, { w: 104, c: g.full ? MINT : '#9fb0d2', lh: 1.36 });
+}
 const hammerCard = (h, id, W) => hammerIcon(id, W / 2 - 46, 16, 92) + t(h.name, 0, 103, 13, { w: W, al: 'center' }) + t(h.tag, 14, 121, 7.8, { w: W - 28, al: 'center', c: '#c3cbe0' }) + slab(22, 146, W - 44, .7, 'rgba(120,140,180,.5)') +
   t('X ' + h.skill.name + '　C ' + h.skill2.name, 10, 150, 7.8, { w: W - 20, al: 'center', c: MINT }) + t(h.skill.desc, 17, 163, 7.2, { w: W - 34, al: 'center', c: '#c3cbe0' });
+// 다시보기 썸네일 위에 붙는 엔딩 이름
+const ending = id => { const n = D.STORY.ENDINGS.findIndex(e => e.id === id), s = n < 0 ? D.STORY.CROWN.label : '엔딩 ' + (n + 1) + '  ' + D.STORY.ENDINGS[n].name; return slab(26, 28, 16 + s.length * 8.6, 18, 'rgba(12,18,40,.88)', 3) + t(s, 34, 30, 8.6, { c: MINT }); };
 const coming = o => { if (!o) return ''; const [, , w, h] = ROOM[o.id], f = 36 / Math.max(w, h); return pic('room/' + o.id, 408 - w * f / 2, 31 - h * f / 2, w * f, h * f, 'filter:brightness(.35);') + t('다음 물건', 432, 17, 7, { c: DIM }) + t(o.name, 432, 27, 8, { w: 78, c: SOFT }); };
 function crowd(c) {
   const n = {};
@@ -564,7 +583,7 @@ function step(dx, dy) {
   if (next >= 0) mark(next, true);
 }
 function shiftStart(dir) {
-  const n = Math.min(SAVE.data.far, D.CHAPTERS.length - 1) + 1;
+  const n = Math.min(SAVE.data.far, LAST()) + 1;
   G.show.startAt = (G.show.startAt + dir + n) % n; sfx('ui_move');
 }
 function fire(el) {
@@ -636,6 +655,12 @@ function run(act) {
     case 'endless': sfx('ui_pick'); left = null; wipe(() => G.goEndless()); break;
     case 'save': saveThumb(); break;
     case 'look': case 'own': sfx('ui_move'); break;
+    case 'tale-next': if (performance.now() - lineAt > 260) G.tale.next(); break;
+    case 'tale': sfx('ui_pick'); G.tale.choose(+a); break;
+    case 'end': tale.replay(a, wipe); break;
+    case 'game': if (!SAVE.data.mini[a]) { sfx('ui_deny'); break; } sfx('ui_pick'); left = null; wipe(() => G.tale.arcade(a, (id, out) => wipe(() => { out(); page = 'mini'; cameFrom = 'game:' + id; }))); break;
+    case 'solo-out': sfx('ui_back'); host.pause(false); G.tale.soloOver(); break;
+    case 'crown': sfx('ui_pick'); left = null; wipe(() => G.tale.crown()); break;
   }
 }
 
@@ -699,6 +724,7 @@ function pressed(code) {
   if (host.locked() && name !== 'pause') return true;
   const scr = SCREENS[name], dig = /^(Digit|Numpad)([1-9])$/.exec(code);
   if (name === 'vod' && vod.stage === 'count') { if (GO.has(code) || BACK.has(code)) vod.at = -1e9; return true; }
+  if (name === 'story' && !items.some(el => el.dataset.dig)) { if (code === 'Escape' || code === 'KeyP') return false; if (GO.has(code)) run('tale-next'); else scr.keys[code]?.(); return true; }
   if (name === 'talk') { if (code === 'Escape' || code === 'KeyP') return false; if (GO.has(code)) run('next'); else scr.keys[code]?.(); return true; }
   if (scr.keys?.[code]) { scr.keys[code](); return true; }
   if (DIR[code] && items.length) { step(...DIR[code]); return true; }
@@ -713,7 +739,11 @@ function pressed(code) {
 function install(game) {
   G = game; host = G.host; ui = host.root;
   const style = document.createElement('style');
-  style.textContent = CSS; document.head.appendChild(style);
+  style.textContent = CSS + (window.STORY_UI?.CSS || ''); document.head.appendChild(style);
+  if (G.tale && window.STORY_UI) {
+    tale = window.STORY_UI.make({ G, t, slab, box, panel, item, button, cell, pic, stat, kindIcon, avatar, shade, bg, dim, fmt, sfx, root: () => root, colors: { IVORY, SOFT, DIM, MINT, RED, GOLD } });
+    Object.assign(SCREENS, tale.screens);
+  }
   if (!SAVE.has('sauce') && !lab) G.hard = false;
   const mine = e => e.target.closest?.('[data-act]');
   ui.addEventListener('pointermove', e => { const el = mine(e), i = items.indexOf(el); inputAt = performance.now(); if (i >= 0 && i !== sel && !busy && e.pointerType === 'mouse') mark(i, true); });

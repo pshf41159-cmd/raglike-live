@@ -1,4 +1,4 @@
-/* 방송을 껐다 켜도 남는 것. 구독자, 방송실 물건, 가 본 장, 나를 이긴 추랑이, 설정.
+/* 방송을 껐다 켜도 남는 것. 구독자, 방송실 물건, 가 본 장, 나를 이긴 추랑이, 본 엔딩, 설정.
    한 판 안의 상태는 G.run에 있고 여기에는 두지 않는다. */
 (function () {
 'use strict';
@@ -6,6 +6,9 @@ const S = window.DATA.SHOW, KEY = 'rag-remix-show';
 const blank = () => ({
   subs: 0, runs: 0, wins: 0, far: 0, killer: null, vods: [],
   best: { mails: 0, viewers: 0, hits: 0 },
+  ends: {}, tale: {}, crown: 0,        // 본 엔딩, 이야기에서 남은 것, 마지막 보스를 이긴 횟수
+  crownKit: null,                      // 마지막 보스 앞에 들고 갔던 장비
+  mini: {},                            // 미니게임마다 최고 점수와 별
   opts: { bgm: .8, sfx: 1, shake: 1, slow: true },
 });
 const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
@@ -16,6 +19,7 @@ function load() {
     const data = { ...base, ...old, best: { ...base.best, ...old.best }, opts: { ...base.opts, ...old.opts } };
     if (!Number.isFinite(data.subs)) data.subs = 0;
     if (!Array.isArray(data.vods)) data.vods = [];
+    for (const key of ['ends', 'tale', 'mini']) if (!data[key] || typeof data[key] !== 'object') data[key] = {};
     return data;
   }
   // 예전부터 하던 사람은 그동안의 기록만큼 구독자를 안고 시작한다.

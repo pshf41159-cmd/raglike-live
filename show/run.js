@@ -283,7 +283,7 @@ function install(G, rng) {
     if (!b || w.ending) return;
     if (--N.snack <= 0) { N.snack = has('popbox') ? X.food.bossMore : X.food.boss; drop(b.x + (G.player.x < b.x ? -60 : 60), F - 60); }
     // 크게 한 방 먹이면 음식도 튀어나온다
-    if (w.crit && w.crit !== N.crit) { N.crit = w.crit; if (tier('eat')) drop(b.x, Math.min(F, b.y) - 40); }
+    if (w.crit && w.crit !== N.crit) { N.crit = w.crit; if (tier('eat')) drop(b.bg ? w.crit.x ?? b.x : b.x, b.bg ? 210 : Math.min(F, b.y) - 40); }
   }
 
   // ---------- 알림 고르기 ----------
@@ -340,10 +340,13 @@ function install(G, rng) {
       const [from, line] = T.rests[(m.opened + m.rests) % T.rests.length];
       cards[2] = { kind: 'rest', from, line, rest: true, gift: 'heal', count: T.rest, heal: T.restHeal };
     }
+    // 셋 가운데 하나는 싸우지 않는 미니게임. 그 장의 둘을 다 할 때까지 기다린다. 맨 처음 알림함만 싸움을 먼저 보여 준다.
+    const tale = early && !SAVE.data.runs ? null : G.tale?.card(T);
+    if (tale) cards[1] = tale;
     // 카드마다 줄 것을 미리 정해 보여 준다. 장르를 고르는 것이 곧 길을 고르는 것이다.
     const genres = genreSet(3), corners = [];
     cards.forEach((c, i) => {
-      if (c.rest) return;
+      if (c.rest || c.kind === 'tale') return;
       c.gift = S.KINDS[c.kind].gift || (genres[i] ? 'corner' : 'maxhp');
       if (c.gift === 'corner') { c.genre = genres[i]; corners.push(c); }
     });
@@ -506,12 +509,18 @@ function install(G, rng) {
   // ---------- 다시보기 ----------
   const whoIs = kind => D.BOSSES[kind]?.name || S.CALLED[kind] || D.MAIL.names[kind] || '추랑이';
   const faceOf = kind => S.FACES[kind] ?? { gold: 11, thief: 11, pitcher: 12, pusher: 13, ghosted: 15, mini: 1 }[kind] ?? null;
-  function subsOf(kind) {
+  // 엔딩 하나의 기록. 마지막 공연은 'crown'
+  const endOf = id => !id || !D.STORY ? null : id === 'crown' ? { ...D.STORY.CROWN, name: D.STORY.CROWN.label, title: pick(D.STORY.CROWN.win), thumb: pick(D.STORY.CROWN.thumb), whole: true }
+    : D.STORY.ENDINGS.find(e => e.id === id) || null;
+  function subsOf(kind, end) {
     const s = G.run.stats, c = S.SUBS;
-    return Math.round((c.base + s.mails * c.mail + s.kills * c.kill + s.bosses * c.boss + s.clean * c.clean + s.strikes * c.strike + (kind === 'win' ? c.win : 0)) * (G.hard ? c.hard : 1));
+    // 중간에서 끝나는 엔딩은 처음 볼 때 크게, 다시 볼 때는 간 만큼 준다
+    const won = kind !== 'win' ? 0 : !end || end.whole || end.chapter >= (D.LAST_CHAPTER ?? 5) ? c.win : SAVE.data.ends[end.id] > 1 ? c.again * (end.chapter + 1) : c.first;
+    return Math.round((c.base + s.mails * c.mail + s.kills * c.kill + s.bosses * c.boss + s.clean * c.clean + s.strikes * c.strike + won) * (G.hard ? c.hard : 1));
   }
-  function comments(kind, foe) {
+  function comments(kind, foe, end) {
     const V = S.VOD, s = G.run.stats, out = [], names = shuffle(V.names);
+    for (const line of shuffle(end?.comments || []).slice(0, 2)) out.push({ name: names[out.length], text: line });
     if (kind === 'dead') out.push({ name: whoIs(foe), text: V.pin[foe] || V.pin.none, pin: true, face: faceOf(foe) });
     // 같은 항목은 더 높은 기준의 말만 남긴다
     const said = new Map();
@@ -520,32 +529,39 @@ function install(G, rng) {
     for (const line of shuffle(V.plain)) if (out.length < 4) out.push({ name: names[out.length], text: line });
     return out.slice(0, 4);
   }
+  // 처음 본 엔딩은 방송실에 물건 하나를 남기고, 일곱을 다 보면 마지막 알림이 온다
+  function keepsakes(kind, id) {
+    const n = id === 'crown' ? SAVE.data.crown : SAVE.data.ends[id];
+    if (kind !== 'win' || n !== 1) return [];
+    return ['keep:' + id, ...(id !== 'crown' && G.tale?.crowned() ? ['keep:call'] : [])];
+  }
   // 방송이 끝났다. 구독자를 더하고 다시보기 하나를 남긴다. kind: dead 짐, end 스스로 끔, win 다 깸
-  function finish(kind) {
-    const r = G.run;
+  function finish(kind, id) {
+    const r = G.run, end = endOf(id);
     if (!r || r.over && kind !== 'win') return G.vod;
     const s = r.stats, V = S.VOD, foe = r.foe || 'none', bossed = !!D.BOSSES[foe], group = kind === 'dead' && bossed ? 'boss' : kind;
     best(s);
-    const total = subsOf(kind), gain = Math.max(1, total - (r.paid || 0)), min = Math.max(1, Math.round(r.time / 3600));
+    const total = subsOf(kind, end), gain = Math.max(1, total - (r.paid || 0)), min = Math.max(1, Math.round(r.time / 3600));
     const fill = t => t.replaceAll('{who}', whoIs(foe)).replaceAll('{min}', min).replaceAll('{n}', s.mails);
     const from = SAVE.data.subs, to = from + gain;
     const poses = { dead: [[0, 0], [1, 1], [4, 3], [5, 0]], boss: [[0, 0], [1, 5], [4, 1]], end: [[5, 2], [2, 3]], win: [[3, 4], [2, 2]] }[group];
     const [rag, chu] = pick(poses);
+    const crown = D.STORY?.CROWN, title = end?.title || (kind === 'dead' && foe === 'last' ? pick(crown.lose) : fill(pick(V[group])));
     G.vod = {
-      kind, foe: kind === 'dead' ? foe : null, title: fill(pick(V[group])), thumb: fill(pick(V.thumb[group])), rag, chu, face: faceOf(foe),
+      kind, foe: kind === 'dead' ? foe : null, end: id || null, title, thumb: end?.thumb || fill(pick(V.thumb[group])), rag, chu, face: faceOf(foe),
       deco: shuffle(kind === 'win' ? [0, 1, 2, 4] : [0, 1, 2, 3, 5, 6, 7]).slice(0, 2), genre: ranked()[0] || null, show: r.title,
-      views: Math.round((gain * 37 + s.viewers * 6 + s.mails * 20) * (.85 + rng() * .3)), min, chapter: G.chapter, gain, from, to,
-      stats: { mails: s.mails, kills: s.kills, bosses: s.bosses, hits: s.hits, viewers: s.viewers }, comments: comments(kind, foe),
-      opened: S.UNLOCKS.filter(u => u.need > from && u.need <= to).map(u => u.id), hard: !!G.hard,
+      views: Math.round((gain * 37 + s.viewers * 6 + s.mails * 20) * (.85 + rng() * .3)), min, chapter: end?.chapter ?? Math.min(G.chapter, D.LAST_CHAPTER ?? 99), gain, from, to,
+      stats: { mails: s.mails, kills: s.kills, bosses: s.bosses, hits: s.hits, viewers: s.viewers }, comments: comments(kind, foe, end),
+      opened: [...keepsakes(kind, id), ...S.UNLOCKS.filter(u => u.need > from && u.need <= to).map(u => u.id)], hard: !!G.hard,
     };
     r.over = true; r.paid = total;
     const d = SAVE.data;
     d.subs = to; d.runs++; if (kind === 'win') d.wins++;
-    d.far = Math.max(d.far, G.chapter);
-    if (kind === 'dead') d.killer = bossed ? { wilds: 'noter', bathman: 'soaper', pilot: 'chuter', skipper: 'roper', cameraman: 'lighter', clocker: 'winder' }[foe] || null
+    d.far = Math.max(d.far, Math.min(G.chapter, D.LAST_CHAPTER ?? 99));
+    if (kind === 'dead') d.killer = bossed ? { wilds: 'noter', bathman: 'soaper', pilot: 'chuter', skipper: 'roper', cameraman: 'lighter', clocker: 'winder', last: 'guard' }[foe] || null
       : { mini: 'guard', pusher: 'carrier', pitcher: 'bow', thief: 'runner', gold: 'runner', ghosted: 'shieldy', none: null }[foe] ?? (S.FACES[foe] != null ? foe : null);
     d.best.mails = Math.max(d.best.mails, s.mails); d.best.viewers = Math.max(d.best.viewers, s.viewers); d.best.hits = Math.max(d.best.hits, s.hits);
-    d.vods.unshift({ title: G.vod.title, thumb: G.vod.thumb, rag, chu, deco: G.vod.deco, foe: G.vod.foe, chapter: G.chapter, views: G.vod.views, gain, kind, at: Date.now() });
+    d.vods.unshift({ title: G.vod.title, thumb: G.vod.thumb, rag, chu, deco: G.vod.deco, foe: G.vod.foe, end: id || null, chapter: G.vod.chapter, views: G.vod.views, gain, kind, at: Date.now() });
     d.vods.length = Math.min(d.vods.length, 6);
     SAVE.store();
     // 이어하기를 지운다. 다 깬 뒤 방송 연장을 고르면 그때 다시 생긴다.
@@ -560,16 +576,17 @@ function install(G, rng) {
     // 다른 파일이 쓰는 도구
     kit: { pick, shuffle, between, emit, sfx, say, has, boxOf, ragBox, alive, near, heal, power, hit, toss, fx, slow, later, drop, clamp, overlap, struck, get now() { return N; } },
     wide: () => SAVE.has('rack'),
-    clear() { N = G.now = fresh(); G.job = null; G.shop = null; G.drafting = false; },
+    clear() { N = G.now = fresh(); G.job = null; G.shop = null; G.drafting = false; G.tale?.clear(); },
     // 방에 들어섰다
     arrive() {
       const r = G.run;
       const card = G.mail?.card;
       if (!r) return;
+      G.tale?.arrive(card);
       if (G.isBossRoom()) { arriveBoss(); return; }
       if (!card) return;
-      if (has('fridge')) drop(G.player.x + 46, F - 40);
-      if (card.kind !== 'msg') r.recent = [...r.recent, card.kind].slice(-2);
+      if (has('fridge') && !S.KINDS[card.kind].quiet) drop(G.player.x + 46, F - 40);
+      if (card.kind !== 'msg' && !S.KINDS[card.kind].quiet) r.recent = [...r.recent, card.kind].slice(-2);
       if (card.kind === 'ghosted') r.ghost = G.chapter;
       if (card.kind === 'revenge') r.revenge = true;
     },
@@ -577,7 +594,7 @@ function install(G, rng) {
     // 이 알림이 끝나 몇 건이 지워지는지
     tally(card, clean, bonus) {
       const r = G.run, j = G.job;
-      let n = (j?.count ?? card.count ?? 8) + (clean ? bonus : 0) + (j?.bonus || 0);
+      let n = (j?.count ?? card.count ?? 8) + (clean && !S.KINDS[card.kind].quiet ? bonus : 0) + (j?.bonus || 0);
       n = Math.max(1, Math.round(n));
       if (r) { r.stats.mails += n; if (clean) r.stats.clean++; }
       if (SAVE.has('drawer')) heal(10);
@@ -585,7 +602,7 @@ function install(G, rng) {
     },
     // 마지막 한 마리가 쓰러지고 처음 조용해진 순간
     cleared() {
-      if (N.stamped || G.isBossRoom() || !G.mail?.card) return;
+      if (N.stamped || G.isBossRoom() || !G.mail?.card || G.job?.silent) return;
       N.stamped = true;
       emit('stamp', { cell: G.job?.stamp ?? 0 });
     },
@@ -608,6 +625,7 @@ function install(G, rng) {
       moveThings();
       if (G.wx) bossSnack();
       if (G.state === 'play') show.jobs.step();
+      if (G.state === 'play') G.tale?.tick();
       for (const e of N.fx) e.t++;
       N.fx = N.fx.filter(e => e.t * e.fps / 60 < e.n);
     },
@@ -617,6 +635,7 @@ function install(G, rng) {
     blow: a => a.level === 3 && tier('asmr') >= 2 ? X.asmr.mul : 1,
     // 망치가 떨어진 순간. 맞혔는지와 상관없이 한 번
     impact(a) {
+      G.tale?.impact(a);
       const talk = tier('talk');
       if (talk && (a.finished || talk >= 3)) { send(a.finished); countReply(true); }
       if (!a.finished) return;

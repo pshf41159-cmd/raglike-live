@@ -110,6 +110,7 @@ function tag(c, f) {
 // ---------- 발밑: 문, 전화기, 상자, 점프대, 음식 ----------
 function under(c) {
   const j = G.job, p = G.player, N = now();
+  window.STORY_VIEW?.under(c);
   for (const x of G.layout.pads || []) {
     const mine = p.padT > 0 && Math.abs(p.x - x) < 90;
     put(c, 'job/pad', !mine ? 0 : p.padT > 36 ? 1 : p.padT > 24 ? 2 : p.padT > 12 ? 3 : 0, x, F + 1, .5);
@@ -146,6 +147,7 @@ function over(c) {
   for (const o of N.shadows) if (o.t >= 0) put(c, 'fx/shadow', o.t < 4 ? 0 : o.t < 8 ? 1 : o.t < 12 ? 2 : o.t < 15 ? 3 : o.t < 18 ? 4 : o.t < 21 ? 5 : o.t < 24 ? 6 : 7, o.x, o.y + 2, .46, o.dir);
   for (const o of N.coins) put(c, 'job/coin', (o.spin + (o.t >> 2)) % 4, o.x, o.y - 5, .27, 1, Math.min(1, (60 - o.t) / 12));
   for (const e of N.fx) put(c, FX[e.sheet], e.from + Math.min(e.n - 1, Math.floor(e.t * e.fps / 60)), e.x, e.y, e.k, e.dir);
+  window.STORY_VIEW?.over(c);
 }
 
 // ---------- 날아가는 말 ----------
@@ -175,7 +177,7 @@ function shot(c, s) {
 
 // ---------- 화면 고정: 왼쪽 위, 가운데 위, 오른쪽 위 ----------
 const FACE = { calm: 0, happy: 1, hurt: 2, low: 3 };
-const STATES = [['bPower', '공격↑', 1], ['bHaste', '이속↑', 1], ['dFragile', '피해↑'], ['dFlip', '좌우 반대'], ['dSlow', '이속↓'], ['dWeak', '공격↓'], ['dSilence', '스킬 봉인'], ['wet', '젖음']];
+const STATES = [['bPower', '공격↑', 1], ['bHaste', '이속↑', 1], ['dFragile', '피해↑'], ['dFlip', '좌우 반대'], ['dSlow', '이속↓'], ['dWeak', '공격↓'], ['dSilence', '스킬 봉인'], ['wet', '젖음'], ['scopeT', '내려찍기↑', 1]];
 function vitals(c) {
   const p = G.player, r = G.run, x = 6, y = 5, k = clamp(p.hp / p.max, 0, 1);
   plate(c, 'ui/hud_hp', x, y, 220, 50);
@@ -212,8 +214,19 @@ function goal(j) {
     case 'parcel': return j.goal + '  ' + j.now + '%' + (j.t < J.parcel.same ? '  ' + sec(J.parcel.same - j.t) : '');
     case 'spam': return j.goal + '  ' + j.now + '/' + J.spam.ko;
     case 'gold': return j.goal + '  ' + sec(J.gold.time - j.t);
+    case 'gate': return j.goal + '  ' + j.now + '/' + j.of;
   }
   return j.goal || '';
+}
+// 마지막 보스의 체력은 무대 앞턱에 둔다. 위쪽은 얼굴 자리다
+function footlight(c, m, k) {
+  const w = 206, x = 224, y = 336, s = w / 720, n = D.DUEL.common, since = m.t - m.fightAt;
+  plate(c, 'ui/hud_boss', x, y, w, 76 * s);
+  bar(c, 'ui/bar_boss', x + 40 * s, y + 34 * s, 640 * s, 22 * s, bossGhost, .42, k);
+  bar(c, 'ui/bar_boss', x + 40 * s, y + 34 * s, 640 * s, 22 * s, k);
+  const first = m.phase === 0 && since < n.hintFor, line = m.tip ? m.tip.text : first ? m.hint : '', age = m.tip ? m.t - m.tip.at : since;
+  if (line) { c.save(); c.globalAlpha *= Math.min(1, age / 14, m.tip ? 1 : (n.hintFor - since) / 20); txt(c, line, 327, 334, 9.6, IVORY, 'center'); c.restore(); }
+  else txt(c, m.title + (m.phase ? ' Ⅱ' : ' Ⅰ'), 327, 335, 8.2, IVORY, 'center');
 }
 const ASK = { fast: m => Math.max(0, 40 - Math.floor(m.t / 60)) + '초', kills: m => Math.min(m.n || 0, 6) + '/6', reflect: m => Math.min(m.n || 0, 3) + '/3', just2: m => Math.min(m.n || 0, 2) + '/2',
   air: m => Math.min(m.n || 0, 4) + '/4', dashes: m => Math.min(m.n || 0, 3) + '/3', combo: () => Math.min(G.hits, 10) + '/10' };
@@ -222,6 +235,7 @@ function middle(c) {
   if (b && b.hp > 0 && !m?.ending) {
     const k = clamp(b.hp / b.max, 0, 1);
     if (bossOf !== b) { bossOf = b; bossGhost = k; }
+    if (m?.kind === 'last') { footlight(c, m, k); return; }
     plate(c, 'ui/hud_boss', x, 4, 296, 76 * s);
     bar(c, 'ui/bar_boss', x + 40 * s, 4 + 34 * s, 640 * s, 22 * s, bossGhost, .42, k);
     bar(c, 'ui/bar_boss', x + 40 * s, 4 + 34 * s, 640 * s, 22 * s, k);
@@ -381,8 +395,16 @@ function screen(c, log) {
   const m = G.wx, quiet = G.state === 'dead' || G.host.paused() || m?.paper || (m?.duel ? m.scene : m?.scene?.film) || window.SHOW_UI?.covers && G.state !== 'play';
   c.save();
   mood(c);
-  if (!quiet) {
-    vitals(c); middle(c); tally(c); kit(c); chat(c, log); hits(c); lesson(c);
+  if (!quiet && G.job?.kind === 'tale') {   // 미니게임 방: 점수판과 채팅만
+    chat(c, log); window.STORY_VIEW?.screen(c);
+    if (notes[0]?.at != null) ribbon(c, notes[0]);
+  } else if (!quiet) {
+    if (m?.kind === 'last') {
+      c.save(); c.scale(.82, .82); vitals(c); c.restore();
+      c.save(); c.translate(640, 0); c.scale(.82, .82); c.translate(-640, 0); tally(c); c.restore();
+      middle(c);
+    } else { vitals(c); middle(c); tally(c); }
+    kit(c); chat(c, log); hits(c); lesson(c); window.STORY_VIEW?.screen(c);
     const loud = G.fx.filter(e => e.type === 'banner' && !e.small).at(-1);
     if (loud) ribbon(c, { text: loud.text, color: loud.color, at: T - (loud.life - loud.t), life: loud.life });
     else if (notes[0]?.at != null) ribbon(c, notes[0]);
@@ -393,7 +415,7 @@ function screen(c, log) {
 
 // ---------- 매 틱, 사건 ----------
 function tick(titled) {
-  T++;
+  T++; window.STORY_VIEW?.tick();
   const p = G.player;
   if (!p) return;
   for (const o of due) if (T >= o.at) o.run();
@@ -425,6 +447,7 @@ function event(e) {
     case 'retitle': titleAt = T; break;
     case 'set': note({ genre: e.genre, text: S.GENRES[e.genre].name + ' ' + S.STEPS[e.tier - 1] + '개', sub: S.GENRES[e.genre].sets[e.tier - 1], color: S.GENRES[e.genre].color, life: 170, sfx: 'unlock' }); break;
     case 'doll': note({ text: '추랑이 인형이 대신 맞았다', life: 100 }); break;
+    case 'gate': note({ text: e.text, sub: e.sub, color: MINT, life: 160, sfx: 'unlock' }); break;
     case 'battery': if (e.up) { batteryAt = T; G.host.sfx('battery_up', .8); } break;
     case 'dead': if (G.run && !G.run.over) later(40, () => G.host.sfx('battery_down')); break;
     case 'runover': if (G.vod?.kind === 'dead') { later(26, () => press(6, false)); later(30, () => G.host.sfx('over')); } break;

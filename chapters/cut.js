@@ -8,7 +8,7 @@ const unit = v => Math.max(0, Math.min(1, v)), mix = (a, b, k) => a + (b - a) * 
 const out = k => 1 - Math.pow(1 - unit(k), 3);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 // 쓸고 지나가는 그림의 폭, 화면을 꽉 채우는 구간의 처음과 끝(화소)
-const WIPE = { gate: [2280, 430, 1830], bath: [2080, 210, 1780], air: [2090, 110, 1810], sea: [2170, 120, 2010], photo: [2090, 80, 1990], clock: [2110, 80, 1990] };
+const WIPE = { gate: [2280, 430, 1830], bath: [2080, 210, 1780], air: [2090, 110, 1810], sea: [2170, 120, 2010], photo: [2090, 80, 1990], clock: [2110, 80, 1990], last: [2200, 160, 2040] };
 const SWEEP = 20, SWAP = 10;             // 지나가는 데 걸리는 틱, 화면이 다 덮여 그림을 바꾸는 틱
 const LEAD = 12;                         // 그림을 바꾼 뒤 컷이 꽂히기까지: 예비 동작 8, 스미어 4
 const BOSS = 3, RAG = 2;                 // 보스 컷과 라그 컷의 길이(박)
@@ -42,7 +42,7 @@ function load(art) {
     order = [art, ...order.filter(a => a !== art)];
     for (const old of order.splice(2)) for (const path of [...bank.keys()]) if (path.startsWith('ch/' + old + '/')) { for (const cell of bank.get(path).cells) cell.close?.(); bank.delete(path); }
   }
-  const list = Object.entries(PARTS).filter(([name]) => !(art === 'gate' && name === 'boss_in')).map(([name, size]) => sheet('ch/' + art + '/' + name, ...size));
+  const list = Object.entries(PARTS).filter(([name]) => !(/gate|last/.test(art) && name === 'boss_in')).map(([name, size]) => sheet('ch/' + art + '/' + name, ...size));
   if (art === 'photo') list.push(sheet('ch/photo/snap', 3, 1));
   list.push(sheet('film/rag_cut', 2, 2));
   return list;
