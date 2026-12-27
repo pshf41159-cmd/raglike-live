@@ -1,6 +1,6 @@
 /* 방청객 난입의 방송하는 쪽. 초대 링크와 명단, 내보내기와 채팅 막기, 소환, 도움 요청과 빙의, 신의 손, 화면과 소리 보내기를 맡는다.
-   일반 방: 시청자는 관람석에서 뛰어다니고, 물건은 저마다 제 쿨타임만 기다렸다가 언제든 넣는다(gifts.js).
-   보스방: 시청자가 직접 난간을 넘어 무대에 올라온다(stage.js). 관람석의 놀이는 play.js.
+   일반 방: 시청자는 관람석에서 뛰어다니고, 물건은 저마다 제 쿨타임만 기다렸다가 언제든 넣는다(gifts.js). 보스방에서도 넣을 수 있다.
+   보스방: 시청자가 직접 난간을 넘어 무대에 올라온다(stage.js). 라그가 관람석에서 잡아 끌어올리면 일반 방에서도 올라온다(pull). 관람석의 놀이는 play.js.
    켜기 전에는 아무 일도 하지 않는다. 켠 뒤에도 여기서 난 오류가 본 게임을 멈추게 하지 않는다. */
 (function () {
 'use strict';
@@ -253,19 +253,21 @@ function want(g, item) {
   if (g.on) { g.wants = item; api.tell(g.id, { k: 'next', i: item }); return; }
   carry(g, item); api.tell(g.id, { k: 'next', i: item }); bump();
 }
-// 일반 방에 물건을 넣는다. 순서는 없고 사람마다 물건마다 제 쿨타임만 있다
+// 관람석에서 물건을 넣는다. 순서는 없고, 하나를 넣으면 그 사람의 물건이 모두 함께 쉰다(restTill)
 function ordered(g, gift) {
   if (!Object.hasOwn(GIFTS, gift)) return;
-  const o = GIFTS[gift], t = now(), q = G.player, cools = g.cools ||= {}, god = mighty(g), reply = (w, c) => api.tell(g.id, { k: 'did', w, i: gift, c });
-  if (mode !== 'room' || G.state !== 'play' || quietRoom() || G.host.paused() || filming() || G.clearTimer > 0 || !q || q.hp <= 0) return reply('fold', 0);
-  if (!god && cools[gift] - t > 250) return reply('cool', Math.round(cools[gift] - t));
+  const o = GIFTS[gift], t = now(), q = G.player, god = mighty(g), left = god ? 0 : Math.max(0, (g.restTill || 0) - t), reply = (w, c = Math.round(left)) => api.tell(g.id, { k: 'did', w, i: gift, c });
+  if (document.hidden || t - frameAt > 700) return reply('dark');                 // 라그의 창이 가려져 게임이 멈춰 있다. 쿨타임을 쓰지 않고 알려 준다
+  if (mode !== 'room' && mode !== 'stage' || waiting || g.on || G.state !== 'play' || quietRoom() || G.host.paused() || filming() || G.clearTimer > 0 || !q || q.hp <= 0) return reply('fold');
+  if (o.room && G.isBossRoom()) return reply('boss');
+  if (left > 250) return reply('cool');
   if (!god && t - (g.sentAt || -1e9) < 250) return reply('cool', 300);
-  if (!gifts.roomFor(gift, god)) return reply('busy', 0);
-  g.sentAt = t; g.played++; cools[gift] = god ? 0 : t + GRADES[o.grade].cool;
+  if (!gifts.roomFor(gift, god)) return reply('busy');
+  g.sentAt = t; g.played++; g.restTill = god ? 0 : t + GRADES[o.grade].cool;
   gifts.start(gift, g.no, cut(g.name, 10)); reply('ok', god ? 0 : GRADES[o.grade].cool);
 }
 // 예고만 하고 못 들어간 물건은 쿨타임을 돌려준다
-function refund(list) { for (const [gift, no] of list) { const g = byNo(no); if (g?.cools) { g.cools[gift] = 0; api.tell(g.id, { k: 'did', w: 'ok', i: gift, c: 0 }); } } }
+function refund(list) { for (const [gift, no] of list) { const g = byNo(no); if (g) { g.restTill = 0; api.tell(g.id, { k: 'did', w: 'ok', i: gift, c: 0 }); } } }
 // 라그의 지목. 불린 사람은 가운데로 나오면 크게 보인다
 function call(g) { if (mode !== 'cards' && mode !== 'lobby') return; called = called === g.no ? 0 : g.no; if (called) note(fill(T.call, { 이름: g.name }), '#ffe2a8'); G.host.sfx('ui_pick', .7); bump(); }
 
@@ -351,7 +353,7 @@ function tellGod(g, why, more) { g.puppet = !!hands?.play.me(); api.tell(g.id, {
 const wonders = () => (window.LIVE?.GROUPS || []).map(([name, , list]) => [name, list.filter(([cmd]) => !cmd.startsWith('day200')).map(o => o.slice(0, 3))]).filter(([, list]) => list.length);
 function ascend(g) {
   hands ||= window.LIVE_WAKE?.() || null;
-  g.god = now() + N.god; g.cools = {}; g.healAt = 0;
+  g.god = now() + N.god; g.restTill = 0; g.healAt = 0;
   const a = stage.actorOf(g.no); if (a) { a.cools = {}; a.tired = 0; tellActor(a); }
   note(T.god, '#ffe2a8'); G.fx.push({ type: 'banner', text: T.god, t: 100, life: 100, color: '#ffe2a8' });
   tellGod(g, '', { g: wonders() });
@@ -365,6 +367,18 @@ function wield(g, cmd, x, text) {
 }
 
 // ---------- 라그가 추랑이를 잡아 옮긴다 ----------
+// 관람석에서 잡은 추랑이를 방송 화면까지 끌어올리면 그대로 무대에 올린다. 줄도 하트 채우는 시간도 보지 않는다
+const pullable = () => (mode === 'room' || mode === 'stage') && !waiting && G.state === 'play' && !quietRoom() && !filming() && !(G.clearTimer > 0);
+function pull(o, x, y) {
+  const g = o.g;
+  if (!stage.live) stage.enter();
+  if (stage.actors.length + climbing.size >= N.stage) { const old = stage.actors.filter(a => a.free && a.no !== ride?.no).sort((a, b) => a.since - b.since)[0]; if (old) stage.goDown(old.no); }
+  up = up.filter(no => no !== g.no); climbing.delete(g.no); g.wear = ''; g.p.act = null; g.p.hide = true;
+  g.on = true; g.rides++; g.played++; g.missed = 0; g.healAt = 0; carry(g, g.wants || g.item);
+  const a = stage.spawn(g, (G.camX || 0) + x, y + 14, 0, true);
+  Object.assign(o, { a, g: null, bx: a.b.x, by: a.b.y, x0: x, y0: y, k: 1, fresh: true });
+  note(fill(T.pulled, { 이름: g.name })); loud('leap', .8); bump();
+}
 // 마우스로 누른 채 끌면 들리고, 놓으면 움직이던 쪽으로 던져진다. grab: {g 관람석 사람 | a 무대 배우, live 들었는가, ...}
 let grab = null, draggedAt = -1e9;
 function grabbing(frame) {
@@ -386,6 +400,8 @@ function grabbing(frame) {
       o.live = true; if (o.a) { o.bx = o.a.b.x; o.by = o.a.b.y; o.k = o.a.sk || 1; } else act(o.g, 'held'); loud('catch', .7);
     }
     o.v = o.v * .6 + (x - o.x) / Math.max(4, t - o.at) * 16.7 * .4; o.x = x; o.y = y; o.at = t; draggedAt = t;
+    if (o.g && y < Y.TOP - 10 && o.g.p.act?.n === 'held' && pullable()) { pull(o, x, y); return; }
+    if (o.fresh && o.a.sk && o.a.carry) { Object.assign(o, { fresh: false, k: o.a.sk, bx: o.a.carry.x, by: o.a.carry.y, x0: x, y0: y }); }      // 화면 배율을 알게 되면 거기서부터 다시 잰다
     if (o.a) { if (o.a.carry) o.a.carry = { x: o.bx + (x - o.x0) / o.k, y: o.by + (y - o.y0) / o.k }; }
     else if (o.g.p.act?.n === 'held') { const b = o.g.p.b; b.x = clamp(x, Y.LEFT, Y.RIGHT); b.y = clamp(y + 14, 40, Y.FLOOR); }
   });
@@ -422,7 +438,7 @@ const upLine = () => up.map(byNo).filter(g => g && !g.on).sort((a, b) => a.rides
 function rise(g, yes) {
   if (g.on || climbing.has(g.no)) { personal(g); return; }
   up = up.filter(no => no !== g.no);
-  if (yes && mode === 'stage' && (healing(g) < 400 || mighty(g))) { up.push(g.no); g.upAt = order++; }
+  if (yes && mode === 'stage' && G.isBossRoom() && (healing(g) < 400 || mighty(g))) { up.push(g.no); g.upAt = order++; }
   personal(g); bump();
 }
 function climbs() {
@@ -456,7 +472,8 @@ function tick() {
   if (ride && --ride.left <= 0) endRide();
   if (waiting) { waiting = false; stage.enter(); upGap = 80; for (const g of guests.values()) { g.rides = 0; g.healAt = 0; } bump(); }
   stage.tick();
-  if (stage.live) climbs(); else if (mode === 'room') lane();
+  if (stage.live) climbs();
+  if (mode === 'room' || mode === 'stage') lane();
 }
 // 관람석으로 돌아온다
 function land(g, x, how) {
@@ -626,6 +643,7 @@ let shownUi = '', thumb = '', beatAt = 0, uiAt = 0, thumbAt = 0, bandAt = 0, ban
 const MAKE = {
   mode() {
     const m = { m: mode || 'lobby', sc: filming() ? 1 : 0, p: document.hidden ? 2 : G.host.paused() ? 1 : 0, lb: label(), cl: called, z: zones().map(z => [r1(z.x), z.w, z.label]), on: stage.actors.map(a => [a.no, a.hearts, a.item]), far: far ? 1 : 0, va: vacant() ? 1 : 0 };
+    m.bs = m.m === 'stage' && G.isBossRoom() ? 1 : 0;                            // 보스방인가. 스스로 올라가는 것은 보스방에서만
     if (stage.live) { m.w = stage.room.width; m.pl = stage.room.plats.map(q => q.slice(0, 3)); }
     return m;
   },

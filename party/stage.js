@@ -1,6 +1,6 @@
 /* 보스방 무대에 직접 올라온 시청자 추랑이. 라그의 화면에서만 돈다.
    관람석 벽에서 난간을 넘어 올라오고(spawn), 차례 없이 저마다 제 쿨타임만 기다렸다 쓴다(use).
-   걷고 뛰는 것은 시청자가 정하고(report), 물건을 쓰거나 맞는 동안은 여기서 순서 함수로 움직인다.
+   라그가 관람석에서 끌어올리면 어느 방에서든 올라온다(spawn의 held). 걷고 뛰는 것은 시청자가 정하고(report), 물건을 쓰거나 맞는 동안은 여기서 순서 함수로 움직인다.
    sim.js는 near, stomp, quake, guard, tick만 부른다. 시청자 추랑이는 G.foes에 들어가지 않으므로 방 클리어, 보스, 코너 규칙은 그대로다. */
 (function () {
 'use strict';
@@ -78,16 +78,21 @@ function make(G, on) {
   }
   const remove = a => { a.gone = true; a.g.epoch = a.epoch; actors = actors.filter(o => o !== a); };
   // 관람석에서 난간을 넘어 무대 가장자리로 솟는다. x는 무대 좌표, y와 vy는 관람석에서 뛰어오르던 그대로
-  function spawn(g, x, y, vy) {
+  // held: 라그가 손으로 끌어올렸다. 놓을 때까지 매달려 있는다
+  function spawn(g, x, y, vy, held) {
     x = clamp(x, 20, room.width - 20);
     const b = B.born(x, y, Math.sign(G.player.x - x) || 1);
     b.vy = vy; b.vx = b.dir * 1.7;
     const a = { g, no: g.no, item: g.item, b, k: .72, hearts: N.hearts, mercy: 999, cools: {}, tired: 0, since: G.frame, carry: null, epoch: (g.epoch || 0) + 1, free: false, run: null, act: '', tell: false, out: null, guard: 0, cell: 19, props: [], rot: 0, alpha: 1, hide: false,
       emote: 0, emoteAt: 0, next: 0, hold: false, keys: 0, slow: 0, box: 0, deal: null, swapped: false, seen: now, last: { x, y }, off: { x: 0, y: 0 }, px: x, py: y, gone: false, rider: null };
     a.body = target(N.w + 4, N.h, dir => struck(a, dir)); a.palm = target(60, 40, dir => struck(a, dir));
-    actors.push(a); force(a, arrive(a));
+    actors.push(a);
+    if (held) { Object.assign(b, { vx: 0, vy: 0 }); a.k = 1; a.carry = { x, y }; a.fling = 0; force(a, carried(a)); } else force(a, arrive(a));
+    return a;
   }
   const settle = (a, grip = .8) => { const b = a.b; B.fall(b, room, false); b.vx *= b.ground ? grip : .99; };
+  // 물건 하나를 쓰면 모든 물건이 함께 쉰다
+  const rest = (a, n) => { for (const id in ITEMS) a.cools[id] = n; };
   // 물건을 머리 위로 든다
   function raise(a, t) { [a.cell, a.props] = B.raise(a.item, t); }
 
@@ -153,7 +158,7 @@ function make(G, on) {
   function returned(a, dir) {
     const b = opening(), q = G.player;
     stop(6); G.debug.addTension(N.hype); on.record('back', a);
-    a.cools[a.item] = ITEMS[a.item].cool + 60; talk(a, 'back', .6);
+    rest(a, ITEMS[a.item].cool + 60); talk(a, 'back', .6);
     if (a.rider) { const o = a.rider; a.rider = null; o.ride = null; sfx('bonk'); force(o, tumble(o, dir, 7)); force(a, tumble(a, dir, 5.4)); return; }      // 얹힌 택배까지 나란히 굴러간다
     if (b && (b.x - q.x) * dir > -20 && spend('ally', N.cost.boss)) { ship(a, b, dir); return; }
     force(a, BACK[a.item](a, dir));
@@ -405,7 +410,7 @@ function make(G, on) {
       if (own && b && (b.x - G.player.x) * dir > -20 && spend('ally', N.cost.boss)) shipFrom(own, o, b, dir);
       else if (own) wear(own, o);
       else junk('props1', 14, o.x, o.y, 50);
-      if (own) { own.cools.gift = Math.max(own.cools.gift || 0, 200); talk(own, 'back', .6); on.you(own); }
+      if (own) { if ((own.cools.gift || 0) < 200) rest(own, 200); talk(own, 'back', .6); on.you(own); }
       to('gone');
     });
     o.tick = () => {
@@ -575,7 +580,7 @@ function make(G, on) {
     const n = emote > 0 && emote < 5 ? emote : 0;
     if (n !== a.emote) { a.emote = n; a.emoteAt = now; }
   }
-  // 제 쿨타임만 끝났으면 언제든 쓴다. item이 없으면 몸통. 신의 손을 가진 동안은 쿨타임이 없다
+  // 쿨타임(물건 전체가 함께 돈다)만 끝났으면 언제든 쓴다. item이 없으면 몸통. 신의 손을 가진 동안은 쿨타임이 없다
   function use(no, item, x, y, dir, epoch) {
     const a = actorOf(no), mighty = a?.g.god > performance.now();
     if (!a || !live || scene() || G.state !== 'play') return;
@@ -583,7 +588,7 @@ function make(G, on) {
     if (!a.free || a.deal || epoch !== a.epoch || !mighty && (item ? a.cools[item] > 12 : a.tired > 6)) { on.you(a); return; }
     if (Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x - a.b.x, y - a.b.y) < 60) { a.b.x = clamp(x, 13, room.width - 13); a.b.y = clamp(y, 0, room.floor); }
     a.b.dir = dir < 0 ? -1 : 1; a.box = 0; a.roused = null;
-    if (item) { a.item = item; if (!mighty) a.cools[item] = ITEMS[item].cool; } else if (!mighty) a.tired = D.BUMP.cool;
+    if (item) { a.item = item; if (!mighty) rest(a, ITEMS[item].cool); } else if (!mighty) a.tired = D.BUMP.cool;
     force(a, USE[item || 'bump'](a)); a.act = item || 'bump'; a.tell = false;
   }
   // 보스가 막 큰 기술을 시작했으면 잠깐 기다렸다가 부른다

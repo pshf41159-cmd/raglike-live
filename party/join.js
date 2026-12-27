@@ -133,7 +133,7 @@ const form = (() => {
 // ---------- 연결 ----------
 let room = null, code = location.hash.slice(1), boot = '', welcome = false, welcomeAt = 0, helloAt = 0, askAt = 0, refused = '', saidAt = 0, turn = 0, cut = false, dialed = null, dialAt = -1e9, offered = false;
 /* 내 처지. on 무대에 있다, free 무대에서 내 뜻대로 움직일 수 있다, epoch 무대의 몸 번호, ep 관람석에서 라그가 시킨 마지막 몸짓 번호(acted는 그것을 실제로 한 번호) */
-const me = { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, item: self.item, base: self.item, wants: '', hearts: N.hearts, cools: {}, gifts: {}, page: 0, hop: 1, tired: 0, slow: false, mute: false, up: false, upAt: 0, rode: false, healAt: 0, dashAt: -99,
+const me = { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, item: self.item, base: self.item, wants: '', hearts: N.hearts, cools: {}, of: 0, rest: { till: 0, of: 1 }, page: 0, hop: 1, tired: 0, slow: false, mute: false, up: false, upAt: 0, rode: false, healAt: 0, dashAt: -99,
   b: B.born(320, 200), px: 320, py: 200, p: Y.puppet(320), emote: 0, emoteAt: 0, hold: false, switchAt: 0, lostAt: 0 };
 const who = new Map(), seen = {};                                              // 명단, 받은 소식의 번호
 const EMPTY = { l: [] };
@@ -155,7 +155,7 @@ async function enter(moved) {
   } catch (e) { veil(T.oldLink, '신청서로', back); }
 }
 function forget() {
-  Object.assign(me, { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, up: false, rode: false, healAt: 0, hold: false, emote: 0, cools: {}, gifts: {} }); who.clear(); welcome = false; cut = false; dialed = null; ask = null; bits = 0; help = { n: 0, by: 0, till: 0, left: 0 }; god = { till: 0, me: false, groups: [] }; tuned = { s: '', h: 0, p: 0 };
+  Object.assign(me, { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, up: false, rode: false, healAt: 0, hold: false, emote: 0, cools: {}, rest: { till: 0, of: 1 } }); who.clear(); welcome = false; cut = false; dialed = null; ask = null; bits = 0; help = { n: 0, by: 0, till: 0, left: 0 }; god = { till: 0, me: false, groups: [] }; tuned = { s: '', h: 0, p: 0 };
   mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.html(''); card();
 }
 // 라그가 화면을 새로 열면 번호가 바뀐다. 받아 둔 번호와 장면을 모두 버린다
@@ -177,7 +177,7 @@ function wire(first) {
 }
 
 // 나에게만 온 말
-const SAID = { busy: T.crowded, fold: T.notNow };
+const SAID = { busy: T.crowded, fold: T.notNow, boss: T.notBoss, dark: T.hiddenStage };
 function told(o) {
   const b = me.b, t = Y.clock();
   switch (o.k) {
@@ -222,9 +222,9 @@ function told(o) {
     }
     case 'next': if (ITEMS[o.i]) { if (me.on) { me.wants = o.i; tip('내려갔다 다시 올라가면 ' + ITEMS[o.i].name + (closed(ITEMS[o.i].name) ? '을' : '를') + ' 듭니다.'); } else { me.item = me.base = o.i; me.page = 0; me.wants = ''; } card(); } break;
     // 물건을 넣은 답. c는 남은 쿨타임
-    case 'did': if (!GIFTS[o.i]) break; me.gifts[o.i] = { till: now() + (+o.c || 0), of: GRADES[GIFTS[o.i].grade].cool }; if (SAID[o.w]) { panel.say(SAID[o.w]); dock.deny(o.i); } dock.tick(); break;
+    case 'did': if (!GIFTS[o.i]) break; me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) }; if (SAID[o.w]) { panel.say(SAID[o.w]); dock.deny(o.i); } dock.tick(); break;
     // 신의 손. ms 남은 시간, me 불러낸 추랑이가 나와 있는가, w 안 된 까닭, g 명령 묶음
-    case 'god': { const was = god.me; god.till = now() + (+o.ms || 0); god.me = !!o.me; if (Array.isArray(o.g)) { god.groups = o.g; me.gifts = {}; me.cools = {}; } if (was !== god.me) release(); if (o.w) tip(String(o.w)); card(); break; }
+    case 'god': { const was = god.me; god.till = now() + (+o.ms || 0); god.me = !!o.me; if (Array.isArray(o.g)) { god.groups = o.g; me.rest = { till: 0, of: 1 }; me.cools = {}; } if (was !== god.me) release(); if (o.w) tip(String(o.w)); card(); break; }
     case 'mute': me.mute = !!o.on; tip(o.on ? T.youMuted : '다시 채팅할 수 있습니다.'); card(); break;
     case 'slow': tip('채팅을 조금만 천천히 보내 주세요.'); break;
     // 라그가 링크를 바꿨다. 안에 있던 사람은 그대로 따라간다
@@ -433,11 +433,12 @@ function use(id) {
   if (!can() || !me.on || mode.sc) return;
   if (!me.free || !mighty() && me.cools[id] > 0) { dock.deny(id); return; }
   me.emote = 0;
-  if (send(['x', id, r1(b.x), r1(b.y), b.dir, me.epoch]) && !mighty()) me.cools[id] = ITEMS[id].cool;
+  if (send(['x', id, r1(b.x), r1(b.y), b.dir, me.epoch]) && !mighty()) { me.of = ITEMS[id].cool; for (const n in ITEMS) me.cools[n] = me.of; }      // 하나를 쓰면 모두 쉰다
   dock.tick();
 }
+const inBoss = () => mode.m === 'stage' && !!mode.bs;
 // X와 C. 관람석에서 X는 방금 넣은 물건을 또 넣거나, 보스방이면 소환을 신청한다
-function skill(n) { if (me.on) use(slot(n)); else if (n === 0 && mode.m === 'stage') rise(); else if (n === 0 && lastGift) order(lastGift); }
+function skill(n) { if (me.on) use(slot(n)); else if (n === 0 && inBoss()) rise(); else if (n === 0 && lastGift) order(lastGift); }
 function flipKit() { if (!can() || !me.on) return; me.page = 1 - me.page; noise('swap', .5); dock.paint(); }
 function bump() {
   const b = me.b, t = Y.clock(), p = me.p;
@@ -457,7 +458,7 @@ function dash() {
 }
 // 제가 가겠습니다. 한 번 더 누르면 줄에서 빠진다
 function rise() {
-  if (!can() || mode.m !== 'stage' || me.on || ups.c.includes(me.no) || !me.up && !mighty() && healing() > 400) return;
+  if (!can() || !inBoss() || me.on || ups.c.includes(me.no) || !me.up && !mighty() && healing() > 400) return;
   if (send(['u', me.up ? 0 : 1])) { me.up = !me.up; me.upAt = now(); }
   card();
 }
@@ -607,15 +608,16 @@ let gaugeAt = 0;
 // ---------- 물건 넣기 ----------
 let ask = null;                                                                // 지금 묻는 것 {text, yes, run, no}
 const nameOf = no => who.get(no)?.name || '';
-const folded = () => mode.m !== 'room';
-const resting = gift => mighty() ? 0 : Math.max(0, (me.gifts[gift]?.till || 0) - now());
+const folded = () => mode.m !== 'room' && mode.m !== 'stage', barred = gift => inBoss() && !!GIFTS[gift].room;
+const resting = () => mighty() ? 0 : Math.max(0, me.rest.till - now());
 function order(gift) {
   if (!welcome || !mode.m) return;
   if (cut) { panel.say(T.cutOff); return; }
   if (folded()) { panel.say(T.notNow); dock.deny(gift); return; }
-  if (resting(gift) > 0) { dock.deny(gift); return; }
+  if (barred(gift)) { panel.say(T.notBoss); dock.deny(gift); return; }
+  if (resting() > 0) { dock.deny(gift); return; }
   if (!send(['o', gift])) return;
-  lastGift = gift; const ms = GRADES[GIFTS[gift].grade].cool; me.gifts[gift] = { till: now() + (mighty() ? 0 : ms), of: ms };
+  lastGift = gift; const ms = GRADES[GIFTS[gift].grade].cool; me.rest = { till: now() + (mighty() ? 0 : ms), of: ms };
   dock.tick();
 }
 const panel = (() => {
@@ -627,15 +629,15 @@ const panel = (() => {
   // 지금 들어가 있는 물건들. 보스방에서는 올라갈 사람들
   function rows() {
     list.textContent = '';
-    if (mode.m === 'stage') { ups.l.slice(0, 8).forEach((no, i) => { const li = make('li', 'one' + (no === me.no ? ' mine' : '')); li.append(make('em', '', i + 1), person(no)); list.append(li); }); return; }
-    if (mode.m !== 'room') return;
+    if (inBoss()) ups.l.slice(0, 4).forEach((no, i) => { const li = make('li', 'one' + (no === me.no ? ' mine' : '')); li.append(make('em', '', i + 1), person(no)); list.append(li); });
+    if (folded()) return;
     line.l.slice(0, 8).forEach(([gift, no]) => {
       const o = GIFTS[gift], li = make('li', no === me.no ? 'mine' : ''), text = make('div'), names = make('p');
       li.style.setProperty('--side', SIDES[o.side].color); names.append(person(no)); text.append(make('b', '', o.name), names); li.append(pict(gift), text); list.append(li);
     });
   }
   function paint() {
-    const key = JSON.stringify([mode.m, cut, line.l, ups.l, ups.c, onStage.size, me.no, ask?.text, [...who.values()].map(g => [g.no, g.name, g.prize]), icons.size]);
+    const key = JSON.stringify([mode.m, mode.bs, cut, line.l, ups.l, ups.c, onStage.size, me.no, ask?.text, [...who.values()].map(g => [g.no, g.name, g.prize]), icons.size]);
     tick();
     if (key === sig) return;
     sig = key; rows();
@@ -645,9 +647,9 @@ const panel = (() => {
   }
   function tick() {
     const next = ups.c[0] || ups.l[0], text = now() < saidUntil ? said.dataset.text : '';
-    write(title, cut ? T.cutOff : mode.m === 'stage' ? next ? fill(ups.c.length ? T.toWall : T.nextUp, { 이름: nameOf(next) }) : T.goUp : T.running);
-    write(clock, !cut && mode.m === 'stage' ? onStage.size + ' / ' + N.stage : '');
-    write(sub, cut ? '' : mode.m === 'stage' ? '' : mode.m === 'room' ? line.l.length ? '' : T.canSend : mode.lb || T.notNow);
+    write(title, cut ? T.cutOff : inBoss() ? next ? fill(ups.c.length ? T.toWall : T.nextUp, { 이름: nameOf(next) }) : T.goUp : T.running);
+    write(clock, !cut && inBoss() ? onStage.size + ' / ' + N.stage : '');
+    write(sub, cut || inBoss() ? '' : !folded() ? line.l.length ? '' : T.canSend : mode.lb || T.notNow);
     write(said, text); said.hidden = !text;
   }
   return { paint, tick, say(text) { said.dataset.text = text; saidUntil = text ? now() + 3200 : 0; tick(); } };
@@ -669,10 +671,10 @@ const dock = (() => {
   for (let i = 0; i < 4; i++) { const o = act('item', () => use(kit()[i]), ''), pic = make('canvas'), bar = make('i', 'cool'), key = make('kbd'); pic.width = pic.height = 184; o.b.prepend(pic); o.b.append(bar, key); tools4.push({ ...o, pic, bar, key, drew: '' }); }
   const hit = act('hit', bump, T.bump), down = act('down', () => send(['d']), T.goDown);
   function paint() {
-    const inBoss = mode.m === 'stage', own = gods.away;
-    gifts.hidden = own || inBoss; boss.hidden = own || !inBoss; root.classList.toggle('fold', folded());
+    const own = gods.away;
+    gifts.hidden = own || me.on; boss.hidden = own || !me.on && !inBoss(); root.classList.toggle('fold', folded());
     for (const [id, o] of Object.entries(all)) if (!o.pic.style.backgroundImage) o.pic.style.backgroundImage = icon(id);
-    if (!inBoss) { tick(); return; }
+    if (!me.on && !inBoss()) { tick(); return; }
     up.b.hidden = me.on; for (const o of [hit, down, ...tools4]) o.b.hidden = !me.on;
     kit().forEach((id, i) => {
       const o = tools4[i], key = id + PAINT.ready(PAINT.image(ITEMS[id].pic[0])), at = Math.floor(i / 2) === me.page ? i % 2 : -1;
@@ -682,12 +684,12 @@ const dock = (() => {
     tick();
   }
   function tick() {
-    if (mode.m !== 'stage') {
-      for (const [id, o] of Object.entries(all)) { const left = resting(id); write(o.mark, left > 0 ? secs(left) : ''); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / me.gifts[id].of, 0, 1) : 0) + ')'; }
-      return;
+    if (!me.on) {
+      for (const [id, o] of Object.entries(all)) { const left = resting(); o.b.style.opacity = barred(id) ? .35 : ''; write(o.mark, left > 0 ? secs(left) : ''); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / me.rest.of, 0, 1) : 0) + ')'; }
+      if (!inBoss()) return;
     }
     if (me.on) {
-      kit().forEach((id, i) => { const o = tools4[i], left = mighty() ? 0 : me.cools[id] || 0; write(o.sub, left > 0 ? secs(left / .06) : ITEMS[id].title); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / ITEMS[id].cool, 0, 1) : 1) + ')'; });
+      kit().forEach((id, i) => { const o = tools4[i], left = mighty() ? 0 : me.cools[id] || 0; write(o.sub, left > 0 ? secs(left / .06) : ITEMS[id].title); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / (me.of || ITEMS[id].cool), 0, 1) : 1) + ')'; });
       hit.b.classList.toggle('cold', me.tired > 0 && !mighty());
       return;
     }
