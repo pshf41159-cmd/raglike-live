@@ -11,7 +11,7 @@ function drawHunt(){
   if(huntBuffer.width!==cv.width||huntBuffer.height!==cv.height){
     huntBuffer.width=cv.width;huntBuffer.height=cv.height;
   }
-  ctx=huntBuffer.getContext('2d');
+  ctx=huntBuffer.getContext('2d'); window.PARTY?.wire(ctx);
   const scale=cv.width/W;
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.imageSmoothingEnabled=false;
@@ -945,6 +945,7 @@ function keyedSheet(path) {
   const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
   for (let i = 0; i < p.length; i += 4) if (p[i] > 200 && p[i + 1] < 60 && p[i + 2] > 200) p[i + 3] = 0;
   x.putImageData(d, 0, 0);
+  c.tapeId = 'key:assets/' + path + '.png';
   return (keyedCache[path] = c);
 }
 // 효과 시트 4x4 중 한 칸을 (cx, cy) 가운데에 size 너비로 그립니다.
@@ -1527,6 +1528,7 @@ function draw() {
   for(const part of ['back','body','front']) {
     for(const f of G.foes) drawFoe(f,part);
     if(G.wx?.hunt) window.WILDS_HUNT_VIEW.allyBody(ctx,G,part);
+    G.party?.draw(ctx,part);
     drawRag(p,part);
   }
   window.LIVEPLAY?.world(ctx);
@@ -1674,8 +1676,10 @@ function frame(now) {
   }
   guardInput();
   resize();
+  window.PARTY?.before(paused || G.state!=='play' ? 1 : acc/STEP);      // 온라인을 켰을 때만 일한다
   paintWorld(acc/STEP);
   window.SHOW_UI?.render();
+  window.PARTY?.after();
   updateBgm();
 }
 requestAnimationFrame(frame);

@@ -414,6 +414,7 @@ function createGame(rng = Math.random) {
       if (!(G.chapter === 0 && G.room === 0) && rng() < ROOM_MOD_CHANCE) applyRoomMod(pick(ROOM_MODS));
     }
     G.show?.arrive();
+    G.party?.room();
     emit('room');
   }
 
@@ -907,6 +908,7 @@ function createGame(rng = Math.random) {
       return false;
     }
     if (G.show?.guard()) return false;
+    if (G.party?.guard(amount, fromX, source)) return false;      // 도우러 온 시청자의 양동이
     let dmg = amount * CHAPTERS[G.chapter].dmgMul * (G.hard ? HARD.dmgMul : 1) * (hammer().guard || 1) * (p.guardAura > 0 ? 0.3 : 1) * (conceptIs('glass') ? 1.4 : 1) * (conceptIs('donor') ? 1.2 : 1) * (conceptIs('combo') ? 1.15 : 1) * (1 + 0.25 * (G.loop || 0)) * (p.dFragile > 0 ? 1.5 : 1);
     dmg = Math.max(1, Math.round(dmg * (G.show?.soften() ?? 1)));
     p.hp -= dmg;
@@ -1547,11 +1549,17 @@ function createGame(rng = Math.random) {
         }
         return null;
       };
-      for (const f of G.foes) {
+      for (const f of G.party?.near(G.foes) || G.foes) {
         const point=f.hp>0 && !a.hitTargets.has(f) && contact(f);
         if (point) {
           a.hitTargets.add(f);
           bracePlayer(p);
+          if(f.guest) {      // 시청자 추랑이(party/stage.js). 첫 타 보너스나 코너 효과는 쓰지 않는다
+            a.contactPoint=point; f.liveHit(f,0,p.facing);
+            emit('contact',{target:f,dir:p.facing,ms:50,maul:!!a.maul,sheetHit:true}); emit('hit',{heavy:a.finished});
+            if(G.wx?.scene) return;
+            continue;
+          }
           G.firstBlowUsed=true;
           if(has('power') && !a.shard) {
             a.shard=true;
@@ -2089,6 +2097,10 @@ function createGame(rng = Math.random) {
         G.fx.push({ type: 'spark', x: p.x, y: p.y, t: 10, color: hammer().color });
         emit('pogo');
         if (G.mission && G.mission.state === 'on' && G.mission.id === 'pogo') missionDone();
+      } else if (G.party?.stomp(feet)) {
+        p.diveMotion=null; p.plunge=false; p.vy=-8.6; p.jumps=0; p.dashCd=0; p.invuln=Math.max(p.invuln,10);
+        emit('pogo');
+        if(G.wx?.scene) return;
       }
     }
     // 착지 먼지: 공중에 있던 시간이 길었을수록 크게 튑니다.
@@ -2108,6 +2120,8 @@ function createGame(rng = Math.random) {
         struck=damageFoe(f, drop.dmg * power(), Math.sign(f.x - p.x) || 1, drop.kb) || struck;
         if(G.wx?.scene) return;
       }
+      G.party?.quake(p.x, p.y - 8, 62);
+      if(G.wx?.scene) return;
       if(struck) {
         if(G.wx?.hunt) G.wx.stop=Math.max(G.wx.stop||0,drop.hitstop); else p.stop=drop.hitstop;
       }
@@ -2181,6 +2195,7 @@ function createGame(rng = Math.random) {
     if(f.kind==='runner'||f.kind==='bow') emit('tell');
   }
   function updateFoe(f) {
+    if (f.snapT > 0 && --f.snapT & 1) return;      // 사진에 찍힌 졸개는 반만 움직인다
     const p = G.player, s = FOES[f.kind], dx = p.x - f.x, dist = Math.abs(dx), dy = p.y - f.y;
     if(f.state!=='tell' && f.state!=='act' && !(f.state==='rest' && G.frame<f.holdUntil)) f.motion=null;
     if (f.flash > 0) f.flash--;
@@ -3311,6 +3326,7 @@ function createGame(rng = Math.random) {
     if (G.wx) wilds.tick(input || NO_INPUT);
     G.roomStep?.();
     G.show?.tick();
+    G.party?.tick();
     if (G.wx?.scene) return;
     if (G.state !== 'play') return;
     for (const f of G.foes.slice()) {

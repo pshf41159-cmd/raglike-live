@@ -28,6 +28,7 @@ function sheet(path, cols = 1, rows = 1) {
     } catch (error) {                    // 칸으로 자르지 못하는 브라우저
       e.cells = Array.from({ length: n }, (_, i) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(image, -(i % cols) * w, -Math.floor(i / cols) * h); return cv; });
     }
+    e.cells.forEach((cell, i) => { cell.tapeId = 'cut|assets/' + path + '.webp|' + i + '|' + cols + '|' + rows; });      // 시청자 화면이 같은 그림을 찾는 이름
     e.done = true;
   };
   image.onerror = () => { e.done = true; };

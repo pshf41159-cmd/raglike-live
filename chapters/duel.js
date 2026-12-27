@@ -132,7 +132,7 @@ function install(G, rng) {
   function* wait(n, each) { for (let t = 0; t < n; t++) { if (each && each(t, t / n) === true) return true; yield; } return false; }
   // 지금 하던 동작을 버리고 새 순서로 넘어간다.
   function go(run) {
-    Object.assign(m, { ghost: false, slide: false, open: null, touched: false, tug: null, rope: null, grit: false });
+    Object.assign(m, { ghost: false, slide: false, open: null, touched: false, tug: null, rope: null, grit: false, resting: false });
     b.vx = 0; b.vy = 0; b.lift = 0;
     m.run = run;
   }
@@ -159,7 +159,9 @@ function install(G, rng) {
   }
   function* fight() {
     while (true) {
+      m.resting = true;                      // 빈틈. 시청자의 물건을 보스에게 돌려보낼 수 있다
       yield* rule.rest(m.early ? 10 : N.rest[m.phase]);
+      m.resting = false;
       m.rush = !!m.early; m.early = false;
       const name = pickMove();
       if (!m.say && m.t - (m.shoutAt || -999) > 420) { m.shoutAt = m.t; say(rule.shouts[m.shout++ % rule.shouts.length]); }

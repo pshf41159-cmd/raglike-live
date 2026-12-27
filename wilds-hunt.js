@@ -1124,6 +1124,7 @@
     function takeHit(f,dmg) {
       if(!m||G.wx!==m) reset();
       if(m.ending || m.scene) return 0;
+      if(m.raw) return Math.min(b.hp,m.raw);      // 시청자 추랑이의 물건이 되돌아왔을 때. 정해진 만큼만 깎는다
       const a=p.attack;
       const direct=a && a.hitTargets.has(f) && !a.huntCounted && !G.hitSrc;
       if(direct) a.huntCounted=true;

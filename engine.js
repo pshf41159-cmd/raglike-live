@@ -99,7 +99,7 @@ function createSfx(manifest, context, muted, master = () => 1) {
     for (const name in manifest) load(name);
   }
   function play(name, gain = 1) {
-    const audio = context(), bank = banks.get(name);
+    const audio = context(), bank = banks.get(name) || unlocked && manifest[name] && load(name);      // 나중에 더해진 소리는 처음 찾을 때 읽는다
     if (!bank || bank.failed || !audio) return false;
     if (!bank.buffer && !bank.element) return false;
     const { volume, pitch, cooldownMs } = bank.spec, now = performance.now();

@@ -95,7 +95,7 @@ const CSS = `
 @media(prefers-reduced-motion:reduce){#ui *{animation:none!important;transition:none!important}}
 `;
 
-let G = null, host = null, root = null, ui = null, tale = null;      // tale: 이야기 화면(story/ui.js)
+let G = null, host = null, root = null, ui = null, tale = null, net = null;      // tale: 이야기 화면(story/ui.js), net: 온라인 시작과 방청객 명단(party/ui.js)
 let name = '', key = '', sel = 0, items = [], firing = false, busy = false;
 let lit = false, page = 'menu', inputAt = 0;      // 방송실 불, 휴대폰(또는 멈춤 화면) 안의 쪽
 let fallAt = 0, vod = null;                       // 다시보기: 넘어가기까지, 지금 보여 주는 단계
@@ -252,14 +252,16 @@ const shade = () => { const q = 176 / 680; return slab(30 * q, 34 * q, 620 * q, 
 function phoneMenu() {
   const now = new Date(), d = SAVE.data, saved = host.saved(), next = SAVE.next(), rows = [];
   if (saved) rows.push(['resume', '이어하기', (D.CHAPTERS[saved.chapter].hidden ? D.CHAPTERS[saved.chapter].name : (saved.chapter + 1) + '장') + ' · ' + (saved.boss ? '보스 앞' : saved.mail ? '남은 알림 ' + saved.mail.left + '건' : D.CHAPTERS[saved.chapter].name), saved.run ? stat(battery(saved.run.battery), 128, 3, 16) : '', kindIcon(7, 7, 6.5, 22)]);
-  rows.push(['new', '방송 켜기', d.runs ? pick(['오늘은 진짜 켠다', '어제보다 한 건 더', '알림이 또 쌓였다']) : '석 달 밀린 알림 47건', '', kindIcon(0, 7, 6.5, 22)]);
+  rows.push(['new', net ? net.start : '방송 켜기', d.runs ? pick(['오늘은 진짜 켠다', '어제보다 한 건 더', '알림이 또 쌓였다']) : '석 달 밀린 알림 47건', '', kindIcon(0, 7, 6.5, 22)]);
+  if (net) rows.push(net.row());
   rows.push(['page:room', '방송실', '구독자 ' + fmt(d.subs) + '명', next.item ? t(fmt(next.to) + '명', 100, 6.5, 6.2, { w: 42, al: 'right', c: DIM }) : '', stat(9, 7, 6.5, 22)]);
   if (tale) rows.push(...tale.rows());
   if (d.vods.length) rows.push(['page:vods', '지난 방송', d.vods[0].title, '', kindIcon(4, 7, 6.5, 22, 'filter:none;')]);
   rows.push(['page:opts', '설정', '소리, 화면, 조작', '', stat(2, 7, 6.5, 22)]);
+  const n = rows.length, [y0, gap, high] = n > 8 ? [62, 30.2, 29] : n > 7 ? [65, 33.4, 32] : [68, n > 6 ? 37 : 38, 35];
   return t(now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0'), 0, 15, 29, { w: 176, al: 'center', lh: 1.15 }) +
     t((now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + '일월화수목금토'[now.getDay()] + '요일', 0, 49, 7.4, { w: 176, al: 'center', c: '#c6cfe6' }) +
-    rows.map(([act, label, sub, side, icon], i) => item(act, 12, (rows.length > 7 ? 65 : 68) + i * (rows.length > 7 ? 33.4 : rows.length > 6 ? 37 : 38), 152, rows.length > 7 ? 32 : 35, bg('note') + icon + t(label, 33, 5.2, 9) + t(sub, 33, 17.4, 6.7, { w: 108, c: '#b9c4dc', cls: 'one' }) + side, { cur: true, dig: i + 1 })).join('');
+    rows.map(([act, label, sub, side, icon], i) => item(act, 12, y0 + i * gap, 152, high, bg('note') + icon + t(label, 33, 5.2, 9) + t(sub, 33, 17.4, 6.7, { w: 108, c: '#b9c4dc', cls: 'one' }) + side, { cur: true, dig: i + 1 })).join('');
 }
 function phoneRoom() {
   const d = SAVE.data, next = SAVE.next();
@@ -281,18 +283,18 @@ const phoneSure = () => shade() + t('하던 방송이 있다', 0, 96, 11, { w: 1
 const SCREENS = {
   // ----- 방송실 -----
   home: {
-    key: () => [page, JSON.stringify(SAVE.data.opts), SAVE.data.subs, !!host.saved(), new Date().getMinutes()].join(),
+    key: () => [page, JSON.stringify(SAVE.data.opts), SAVE.data.subs, !!host.saved(), new Date().getMinutes(), net?.key()].join(),
     cls: () => 'home' + (lit ? '' : ' unlit'),
     base: () => pic('room/room', 0, 0, 640, 360) + (SAVE.data.next.patch || SAVE.data.next.house ? nb(20, 372, 146, 74, '', 'patch') : '') +
       Object.entries(ROOM).filter(([id]) => SAVE.has(id)).map(([id, [x, y, w, h]]) => pic('room/' + id, x / 2, y / 2, w / 2, h / 2, '', 'it-' + id)).join('') + tale.keeps() +
       (SAVE.data.vods[0] ? '<canvas class="p" data-vod="0" width="320" height="180" style="' + at(137, 168.3, 52.5, 31.2) + '"></canvas>' : '') +
       cell('room/rag', 3, 2, 0, 238, 140, 168, 184, '', 'rag') + tale.seat() + pic('room/dark', 0, 0, 640, 360, '', 'dark') + pic('room/logo', 228, 3, 186, 69.75, '', 'logo') +
       t('아무 키나 눌러 방송실 불 켜기', 302, 226, 10, { w: 308, al: 'center', cls: 'press' }) + phoneShell(''),
-    body: () => ({ menu: phoneMenu, room: phoneRoom, vods: phoneVods, sure: phoneSure, ends: () => tale.ends(), mini: () => tale.minis(),
+    body: () => ({ menu: phoneMenu, room: phoneRoom, vods: phoneVods, sure: phoneSure, ends: () => tale.ends(), mini: () => tale.minis(), ...net?.pages(() => !!host.saved()),
       opts: () => shade() + t('설정', 0, 19, 10.5, { w: 176, al: 'center' }) + optRows(16, 44, 144) + button('page:keys', '조작 보기', 16, 168, 144, 27) + button('page:menu', '뒤로 X', 38, 306, 100, 22),
       keys: () => shade() + t('조작', 0, 19, 10.5, { w: 176, al: 'center' }) + keyRows(16, 40, 27.5) + button('page:opts', '뒤로 X', 38, 306, 100, 22) })[page](),
-    def: () => 0,
-    back: () => { if (page !== 'menu') go(page === 'keys' ? 'opts' : 'menu', 'ui_back'); },
+    def: () => Math.max(0, items.findIndex(el => el.dataset.act === 'party:copy')),
+    back: () => { if (page.startsWith('party') && net.back()) { sfx('ui_back'); return; } if (page !== 'menu') go(page === 'keys' ? 'opts' : page.startsWith('party-') ? 'party' : 'menu', 'ui_back'); },
     pick(el) {
       const id = el.dataset.act.split(':');
       if (id[0] === 'end') tale.about(root.querySelector('.detail'), id[1]);
@@ -430,9 +432,11 @@ const SCREENS = {
   },
   // ----- 관객 투표(보관 중인 보스들) -----
   vote: {
-    key: () => G.voteOpts.map(o => o.id).join(),
-    body: () => dim(.55) + t('관객 투표', 0, 16, 18, { w: 640, al: 'center' }) + G.voteOpts.map((o, i) => item('vote:' + i, 144 + i * 188, 66, 164, 217.3, cell('ui/cue', 4, 1, 0, 0, 0, 164, 217.3) + cell('ui/cue', 4, 1, 3, 0, 0, 164, 217.3, '', 'ring') +
-      t(o.pct + '%', 10, 40, 26, { w: 144, al: 'center' }) + t(o.name, 10, 96, 12, { w: 144, al: 'center', c: MINT }) + t(o.desc, 20, 120, 8.6, { w: 124, al: 'center', c: SOFT }), { cls: 'card rise', dig: i + 1, more: '--i:' + i })).join(''),
+    key: () => G.voteOpts.map(o => o.id).join() + (net?.on ? net.votes : ''),
+    // 온라인에서는 카드 아래 관람석에 서 있는 방청객 수가 그대로 득표율이 된다
+    share(i) { const n = net?.on ? net.votes : [], all = n.reduce((a, b) => a + b, 0); return all ? Math.round(n[i] * 100 / all) : G.voteOpts[i].pct; },
+    body() { return dim(.55) + t('관객 투표', 0, 16, 18, { w: 640, al: 'center' }) + G.voteOpts.map((o, i) => item('vote:' + i, 144 + i * 188, 66, 164, 217.3, cell('ui/cue', 4, 1, 0, 0, 0, 164, 217.3) + cell('ui/cue', 4, 1, 3, 0, 0, 164, 217.3, '', 'ring') +
+      t(this.share(i) + '%', 10, 40, 26, { w: 144, al: 'center' }) + t(o.name, 10, 96, 12, { w: 144, al: 'center', c: MINT }) + t(o.desc, 20, 120, 8.6, { w: 124, al: 'center', c: SOFT }), { cls: 'card rise', dig: i + 1, more: '--i:' + i })).join(''); },
   },
   // ----- 쓰러졌지만 배터리가 남았다 -----
   down: {
@@ -455,8 +459,8 @@ const SCREENS = {
       const stats = [['지운 알림', v.stats.mails, '건'], ['쓰러뜨림', v.stats.kills, ''], ['최대 연타', v.stats.hits, ''], ['최고 시청자', v.stats.viewers, '명']];
       const talk = v.comments.map((c, i) => {
         const y = 28 + i * 45, boss = BOSS_IDS.indexOf(v.foe), hash = [...c.name].reduce((a, ch) => a * 31 + ch.charCodeAt(0) & 1023, 7);
-        const face = c.pin ? c.face != null ? avatar(c.face, 16, y + 4, 30) : boss >= 0 ? cell('vod/bosses', 3, 2, boss, 14, y + 3, 33) : avatar(0, 16, y + 4, 30) : avatar(hash % 11, 18, y + 5, 26);
-        return '<div class="bx rise" style="inset:0;--i:' + (6 + i * 4) + '">' + (c.pin ? slab(12, y - 1, 266, 43, 'rgba(164,218,203,.13)', 4) + t('라그 님이 고정함', 50, y + 1, 6.4, { c: MINT }) : '') + face + t(c.name, 50, y + (c.pin ? 9.5 : 4), 7.2, { c: c.pin ? '#ffb3cc' : '#9fd8ff' }) + t(c.text, 50, y + (c.pin ? 19 : 14), 8.8, { w: 226, lh: 1.32 }) + '</div>';
+        const face = c.looks && net ? net.faces(c.looks, 16, y + 4) : c.pin ? c.face != null ? avatar(c.face, 16, y + 4, 30) : boss >= 0 ? cell('vod/bosses', 3, 2, boss, 14, y + 3, 33) : avatar(0, 16, y + 4, 30) : avatar(hash % 11, 18, y + 5, 26);
+        return '<div class="bx rise" style="inset:0;--i:' + (6 + i * 4) + '">' + (c.pin ? slab(12, y - 1, 266, 43, 'rgba(164,218,203,.13)', 4) + t('라그 님이 고정함', 50, y + 1, 6.4, { c: MINT }) : '') + face + t(c.name, 50, y + (c.pin ? 9.5 : 4), 7.2, { c: c.pin ? '#ffb3cc' : '#9fd8ff' }) + t(c.text, 50, y + (c.pin ? 19 : 14), c.text.length > 50 ? 7.7 : 8.8, { w: 226, lh: 1.32 }) + '</div>';
       }).join('');
       return pic('room/dark', 0, 0, 640, 360) + dim(.42) + slab(18, 20, 304, 173, '#e6deC8', 5, '', 'rise') + '<canvas class="p rise" data-vod="now" width="1280" height="720" style="' + at(20, 22, 300, 169) + '"></canvas>' +
         (v.end ? ending(v.end) : '') + t(v.title, 22, 196, 11.4, { w: 300, cls: 'one' }) + t('조회수 <b class="views">0</b>회 · ' + (v.hard ? '매운맛 · ' : '') + esc(v.show || ''), 22, 213, 7.2, { w: 300, c: DIM, cls: 'one', raw: true }) +
@@ -489,19 +493,24 @@ const SCREENS = {
   },
   // ----- 멈춤 -----
   pause: {
-    key: () => [page, JSON.stringify(SAVE.data.opts)].join(),
-    base() {
+    key: () => [page, JSON.stringify(SAVE.data.opts), net?.on && net.key()].join(),
+    // 왼쪽 판: 지금 방송과 가진 코너. 온라인에서는 방청객 명단이 먼저 나온다
+    own(x, y, more = '') {
       const n = G.show.counts(), top = G.show.ranked().slice(0, 5), p = G.player;
       const mine = [...p.evolutions.map(id => ({ type: 'evolution', id })), ...p.relics.map(id => ({ type: 'relic', id }))], tight = mine.length > 33, w = tight ? 21 : 27, y0 = 42 + Math.max(1, top.length) * 24;
-      const rules = [p.curse >= 0 ? D.CURSES[p.curse] : null, p.encore >= 0 ? D.ENCORE[p.encore] : null].filter(Boolean).map(c => c.join('. ')).join('\n');
-      return dim(.62) + box(16, 28, 330, 304, bg('panel') + t(G.run?.title || '', 18, 13, 9.2, { w: 296, cls: 'one' }) +
+      return box(x, y, 330, 304, bg('panel') + t(G.run?.title || '', 18, 13, 9.2, { w: more ? 210 : 296, cls: 'one' }) +
         (top.length ? top.map((g, i) => { const lv = G.show.tier(g), y = 33 + i * 24; return genreIcon(g, 16, y, 20) + t(S.GENRES[g].name, 39, y, 8.2, { c: S.GENRES[g].color }) + pips(39, y + 13, n[g], S.GENRES[g].color) + t(lv ? S.GENRES[g].sets[lv - 1] : '하나 더 모으면 켜진다', 102, y + 4.5, 7.4, { w: 216, c: lv ? SOFT : '#8794b4', cls: 'one' }); }).join('') : t('아직 정한 코너가 없다', 18, 36, 8, { c: DIM })) +
         slab(16, y0 - 6, 298, .7, 'rgba(120,140,180,.45)') +
         mine.map((r, i) => item('own:' + r.type + ':' + r.id, 16 + i % (tight ? 14 : 11) * w, y0 + Math.floor(i / (tight ? 14 : 11)) * w, w - 2, w - 2, slab(0, 0, w - 2, w - 2, 'rgba(164,218,203,.3)', 3, '', 'lit') + look(r).icon(1, 1, w - 4))).join('') +
-        slab(16, 238, 298, 52, 'rgba(9,13,32,.68)', 4) + '<div class="detail"></div>') + '<div class="body" style="left:' + u(384) + ';top:' + u(28) + '">' + '</div>' +
+        slab(16, 238, 298, 52, 'rgba(9,13,32,.68)', 4) + '<div class="detail"></div>' + more);
+    },
+    base() {
+      const p = G.player, rules = [p.curse >= 0 ? D.CURSES[p.curse] : null, p.encore >= 0 ? D.ENCORE[p.encore] : null].filter(Boolean).map(c => c.join('. ')).join('\n');
+      return dim(.62) + (net?.on ? '' : this.own(16, 28)) + '<div class="body" style="left:' + u(384) + ';top:' + u(28) + '">' + '</div>' +
         (rules ? t(rules, 384, 296, 7, { w: 212, al: 'center', c: '#e4aca6' }) : '');
     },
-    body() {
+    body() { return this.right() + (net?.on ? net.mine ? this.own(-368, 0, net.list()) : net.list(-368, 0) : ''); },
+    right() {
       const m = G.mail, r = G.run, play = G.job?.kind === 'tale' && G.job.room, foot = play ? t(play.name, 16, 226, 8, { w: 180, al: 'center', c: MINT }) + t(play.tip, 0, 239, 7.4, { w: 212, al: 'center', c: '#c6cfe6' }) : t((r ? '배터리 ' + r.battery + '칸' : '') + (m ? ' · 남은 알림 ' + m.left + '건' : ''), 16, 226, 8, { w: 180, al: 'center', c: '#b9c4dc' }) + (G.wx?.hunt ? t(G.wx.hint || S.WILDS_HINT, 0, 242, 8, { w: 212, al: 'center', c: MINT }) : '');
       if (page === 'opts') return t('설정', 16, 24, 14, { w: 180, al: 'center' }) + optRows(16, 60, 180) + button('page:menu', '뒤로 X', 56, 192, 100, 24);
       if (page === 'keys') return t('조작', 16, 4, 14, { w: 180, al: 'center' }) + keyRows(30, 32, 25) + button('page:menu', '뒤로 X', 56, 264, 100, 24);
@@ -511,11 +520,12 @@ const SCREENS = {
     def: () => items.findIndex(el => !el.dataset.act.startsWith('own:')),
     pick(el) {
       const [verb, type, id] = el.dataset.act.split(':'), d = root.querySelector('.detail');
+      if (!d) return;
       if (verb !== 'own') { d.innerHTML = t('왼쪽으로 가면 가진 코너를 볼 수 있다', 28, 257, 7.6, { c: DIM }); return; }
       const o = look({ type, id: type === 'evolution' ? +id : id });
       d.innerHTML = o.icon(22, 244, 40) + t(o.name, 68, 244, 10) + (o.lent ? t(NB.reward.borrowed + ' · ' + NB.reward[G.next.until(id)], 68, 246, 7, { w: 238, al: 'right', c: window.NEXT_VIEW.ui.CLOTH }) : '') + t(o.desc, 68, 259, 7.8, { w: 238, c: SOFT });
     },
-    back: () => { if (page === 'menu') resume(); else go('menu', 'ui_back'); },
+    back: () => { if (net?.on && net.back()) { sfx('ui_back'); return; } if (page === 'menu') resume(); else go('menu', 'ui_back'); },
   },
 };
 // 옆방이 붙은 알림: 뜯긴 귀퉁이(고르고 있으면 고글이 나와 본다)와, 아래쪽에 적는 옆집의 말
@@ -683,6 +693,7 @@ function run(act) {
     case 'game': if (!SAVE.data.mini[a]) { sfx('ui_deny'); break; } sfx('ui_pick'); left = null; wipe(() => G.tale.arcade(a, (id, out) => wipe(() => { out(); page = 'mini'; cameFrom = 'game:' + id; }))); break;
     case 'solo-out': sfx('ui_back'); host.pause(false); G.tale.soloOver(); break;
     case 'crown': sfx('ui_pick'); left = null; wipe(() => G.tale.crown()); break;
+    default: { const to = net?.run(verb, a, { sfx, page: go, pick: openPick }); if (to) { cameFrom = to; sel = -1; } }
   }
 }
 
@@ -766,6 +777,8 @@ function install(game) {
     tale = window.STORY_UI.make({ G, t, slab, box, panel, item, button, cell, pic, stat, kindIcon, avatar, shade, bg, dim, fmt, sfx, root: () => root, colors: { IVORY, SOFT, DIM, MINT, RED, GOLD } });
     Object.assign(SCREENS, tale.screens);
   }
+  window.SHOW_UI.css = style.textContent;
+  if (window.PARTY_UI && !lab) net = window.PARTY_UI.make({ t, slab, box, item, button, kindIcon, shade, bg, colors: { SOFT, DIM, MINT, RED }, fresh: () => { sel = -1; } });
   if (!SAVE.has('sauce') && !lab) G.hard = false;
   const mine = e => e.target.closest?.('[data-act]');
   ui.addEventListener('pointermove', e => { const el = mine(e), i = items.indexOf(el); inputAt = performance.now(); if (i >= 0 && i !== sel && !busy && e.pointerType === 'mouse') mark(i, true); });
