@@ -314,7 +314,7 @@ function make(G, kit, on) {
           c.save(); c.beginPath(); c.rect(left, w.y - 30, w.long, 50); c.clip();
           PAINT.stamp(c, 'puddle', Math.floor(w.t / 9) % 3, w.x + w.d * 160, w.y + 3, { alpha: Math.min(1, (P.wet - w.t) / 40) }); c.restore();
         }
-        for (const o of bits) if (o.shade) { const y = floorAt(o.x); window.WILDS_HUNT_VIEW.groundShadow(c, o.x, y, o.shade, Math.max(0, (y - o.y) * .35)); }
+        for (const o of bits) if (o.shade) { const y = floorAt(o.x); window.WILDS_HUNT_VIEW?.groundShadow(c, o.x, y, o.shade, Math.max(0, (y - o.y) * .35)); }
       }
       for (const o of bits) {
         if (o.layer !== part) continue;
