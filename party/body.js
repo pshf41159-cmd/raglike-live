@@ -1,5 +1,5 @@
 /* 추랑이 몸의 움직임. 시청자 화면과 라그 화면이 같은 규칙으로 걷고 뛰어야 자리가 어긋나지 않는다.
-   몸: {x, y, vx, vy, dir, ground, roll}, 방: {width, plats:[[x, y, 폭]], floor} */
+   몸: {x, y, vx, vy, dir, ground, roll}, 방: {width, plats:[[x, y, 폭]], floor, pad(양쪽 벽에서 띄울 만큼)} */
 (function () {
 'use strict';
 const { N, OVER } = window.PARTY_DATA;
@@ -7,7 +7,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const born = (x, y, dir = 1) => ({ x, y, vx: 0, vy: 0, dir, ground: false, roll: 0 });
 function fall(b, room, drop) {
   b.vy = Math.min(b.vy + N.gravity, N.fall);
-  b.x = clamp(b.x + b.vx, N.w / 2, room.width - N.w / 2);
+  const edge = N.w / 2 + (room.pad || 0);
+  b.x = clamp(b.x + b.vx, edge, room.width - edge);
   const was = b.y;
   b.y += b.vy; b.ground = false;
   if (b.vy >= 0 && !drop) for (const [px, py, pw] of room.plats) if (was <= py + .01 && b.y >= py && b.x + 10 > px && b.x - 10 < px + pw) { b.y = py; b.vy = 0; b.ground = true; break; }
@@ -17,11 +18,13 @@ function fall(b, room, drop) {
 function walk(b, keys, room) {
   const want = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), top = N.walk * (room.pace || 1) * (b.slow ? .45 : 1), was = b.x;
   if (want) b.dir = want;
-  b.vx += clamp(want * top - b.vx, b.ground ? -.6 : -.34, b.ground ? .6 : .34);
+  // 쿠션에서 튕겨 나온 기세. 잠깐은 방향 단추보다 이 힘이 세다
+  if (b.fling > 0) { b.fling--; b.vx = b.vx * .985 + (want * b.vx < 0 ? want * .2 : 0); }
+  else b.vx += clamp(want * top - b.vx, b.ground ? -.6 : -.34, b.ground ? .6 : .34);
   const through = keys.down && b.ground && b.y < room.floor - 1;
   if (keys.jump && b.ground && !through) { b.vy = -N.jump * (room.leap || 1); b.ground = false; }
   fall(b, room, through);
-  b.roll = b.ground && Math.abs(b.vx) > .5 ? b.roll + Math.abs(b.x - was) : 0;
+  b.roll = b.ground && Math.abs(b.vx) > .5 ? b.roll + Math.abs(b.x - was) / (room.pace || 1) : 0;
 }
 // 걷고 뛰는 자세. 옷 시트의 칸 번호
 function cell(b, t) {

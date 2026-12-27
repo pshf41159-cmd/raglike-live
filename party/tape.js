@@ -94,7 +94,7 @@ function unwire() {
   for (const c of wired) { for (const name of [...METHODS, 'createLinearGradient', 'createRadialGradient', ...Object.keys(access)]) delete c[name]; }
   wired.clear(); on = false;
 }
-function begin() { on = true; target = null; items = []; nums = []; key = ''; }
+function begin() { forget(); on = true; target = null; items = []; nums = []; key = ''; }
 function end() {
   on = false;
   if (key) { items.push({ key, nums }); key = ''; nums = []; }
@@ -112,6 +112,9 @@ function guest(c, no, look, m) {
 const quiet = run => { hush++; try { run(); } finally { hush--; } };
 
 // ---------- 묶기 ----------
+/* 한 장은 바로 앞 장이 아니라 '본'에 견주어 적는다. 본은 0.6초쯤마다 새로 잡는다.
+   종류: 0 보통 장(본을 바꾸지 않는다), 1 새 본이 되는 장, 2 처음부터 볼 수 있는 장.
+   그래서 보통 장은 몇 장을 놓쳐도 다음 장이 그대로 보인다. 놓치면 멈추던 예전 방식이 화면을 세웠다. */
 const enc = new TextEncoder(), dec = new TextDecoder();
 function writer() {
   let b = new Uint8Array(1 << 15), n = 0;
@@ -133,14 +136,17 @@ function reader(b) {
   };
   return r;
 }
-let shapes = new Map(), order = [], groups = new Map(), seq = 0;
+let base = null, seq = 0;                      // base: {n 몇 번째 장인가, shapes 토막 모양, order, groups}
 // 앞 장에서 이 토막 다음에 오던 토막이면 0, 아니면 번호를 적는다
 function follow(list, at, shape) { for (let i = at; i < Math.min(list.length, at + 60); i++) if (list[i] === shape) return i + 1; return at; }
-function encode(frame, time, whole) {
-  if (whole || strings.map.size > 4000 || shapes.size > 2600) {
-    // 처음부터 다시 볼 수 있는 장. 표를 모두 비우고 이번 장에 쓴 것만 다시 싣는다
-    whole = true; shapes = new Map(); order = []; groups = new Map();
+// 본에 없던 글과 그림 이름을 표에서 도로 뺀다. 보내지 않은 장이나 보통 장은 표에 흔적을 남기지 않는다
+function forget() { for (const table of [strings, pictures]) { for (const s of table.fresh) table.map.delete(s); table.fresh = []; } }
+function encode(frame, time, kind) {
+  if (!base || strings.map.size > 4000 || base.shapes.size > 2600) kind = 2;
+  if (kind === 2) {
+    // 표를 모두 비우고 이번 장에 쓴 것만 다시 싣는다
     const old = [...strings.map.keys()], pics = [...pictures.map.keys()];
+    base = { n: 0, shapes: new Map(), order: [], groups: new Map() };
     strings.map = new Map(); strings.fresh = []; pictures.map = new Map(); pictures.fresh = [];
     frame = frame.map(({ key, nums }) => {
       const out = nums.slice(); let at = 0, name = '';
@@ -152,34 +158,34 @@ function encode(frame, time, whole) {
       return { key: name, nums: out };
     });
   }
-  const w = writer(), born = [], list = [], next = new Map(), count = new Map();
+  const w = writer(), born = new Map(), list = [], next = new Map(), count = new Map(), n = ++seq;
   for (const it of frame) {
-    let id = shapes.get(it.key);
-    if (id === undefined) { id = shapes.size; shapes.set(it.key, id); born.push(it.key); }
+    let id = base.shapes.get(it.key) ?? born.get(it.key);
+    if (id === undefined) { id = base.shapes.size + born.size; born.set(it.key, id); }
     list.push(id);
   }
-  w.uint(whole ? 1 : 0); w.uint(++seq); w.uint(Math.round(time));
-  for (const table of [strings, pictures]) { w.uint(table.fresh.length); for (const s of table.fresh) w.text(s); table.fresh = []; }
-  w.uint(born.length);
-  for (const k of born) { const parts = k.trim().split(' '); w.uint(parts.length); for (const p of parts) { const [code, extra] = p.split(':'); w.uint(+code * 2 + (extra === undefined ? 0 : 1)); if (extra !== undefined) w.uint(+extra); } }
+  w.uint(kind); w.uint(n); w.uint(kind === 2 ? 0 : n - base.n); w.uint(Math.round(time));
+  for (const table of [strings, pictures]) { w.uint(table.fresh.length); for (const s of table.fresh) w.text(s); }
+  w.uint(born.size);
+  for (const k of born.keys()) { const parts = k.trim().split(' '); w.uint(parts.length); for (const p of parts) { const [code, extra] = p.split(':'); w.uint(+code * 2 + (extra === undefined ? 0 : 1)); if (extra !== undefined) w.uint(+extra); } }
   w.uint(list.length);
   let at = 0;
-  for (const id of list) { if (order[at] === id) { w.uint(0); at++; } else { w.uint(id + 1); at = follow(order, at, id); } }
+  for (const id of list) { if (base.order[at] === id) { w.uint(0); at++; } else { w.uint(id + 1); at = follow(base.order, at, id); } }
   frame.forEach((it, i) => {
-    const id = list[i], k = count.get(id) || 0, ref = groups.get(id)?.[k];
+    const id = list[i], k = count.get(id) || 0, ref = base.groups.get(id)?.[k];
     count.set(id, k + 1);
     if (!next.has(id)) next.set(id, []);
     next.get(id).push(it.nums);
     for (let j = 0; j < it.nums.length; j++) w.int(it.nums[j] - (ref ? ref[j] : 0));
   });
-  order = list; groups = next;
+  if (kind) { for (const [k, id] of born) base.shapes.set(k, id); base = { n, shapes: base.shapes, order: list, groups: next }; strings.fresh = []; pictures.fresh = []; } else forget();
   return w.done();
 }
 
 // ---------- 다시 그리기 ----------
 const SAFE = /^(key:|cut\|)?assets\/[\w\-/]+(\.[a-z]+)?(\|\d+){0,3}$/;
 function picture(name) {
-  const p = { image: null };
+  const p = { name, image: null };
   if (!SAFE.test(name)) return p;
   const [path, i, cols, rows] = name.replace(/^(key:|cut\|)/, '').split('|'), image = new Image();
   image.onload = () => {
@@ -196,46 +202,64 @@ function picture(name) {
   image.src = path;
   return p;
 }
+const rank = (list, k) => { const l = list.slice().sort((a, b) => a - b); return l.length ? l[Math.min(l.length - 1, Math.floor(l.length * k))] : 0; };
 function player(onGuest) {
-  const bank = new Map();
-  let words = [], pics = [], forms = [], order = [], groups = new Map(), seq = -1, frames = [], lead = null;
-  // 받은 한 장을 푼다. 앞 장을 놓쳤으면 false
+  const bank = new Map(), forms = new Map();                // 그림, 토막 모양. 같은 모양은 어느 장에서 왔든 같은 물건 하나다
+  let bases = new Map(), frames = [], lead = null, late = 130, lates = [], gaps = [], shown = -1e9;
+  // 받은 한 장을 푼다. 견줄 본을 못 받았으면 false
   function push(bytes) {
-    const r = reader(bytes), whole = r.uint() === 1, n = r.uint(), time = r.uint();
-    if (whole) { words = []; pics = []; forms = []; order = []; groups = new Map(); } else if (n !== seq + 1) return false;
-    seq = n;
-    for (let i = r.uint(); i > 0; i--) words.push(r.text());
-    for (let i = r.uint(); i > 0; i--) { const name = r.text(); if (!bank.has(name)) bank.set(name, picture(name)); pics.push(bank.get(name)); }
+    const r = reader(bytes), kind = r.uint(), n = r.uint(), back = r.uint(), time = r.uint();
+    const from = kind === 2 ? { words: [], pics: [], shapes: [], order: [], groups: new Map() } : bases.get(n - back);
+    if (!from) return false;
+    const more = (table, make) => { const list = []; for (let i = r.uint(); i > 0; i--) list.push(make(r.text())); return list.length ? table.concat(list) : table; };
+    const words = more(from.words, s => s), pics = more(from.pics, name => { if (!bank.has(name)) bank.set(name, picture(name)); return bank.get(name); }), fresh = [];
+    if (forms.size > 6000) forms.clear();
     for (let i = r.uint(); i > 0; i--) {
-      const ops = []; let size = 0;
+      const ops = []; let size = 0, name = '';
       for (let k = r.uint(); k > 0; k--) {
-        const v = r.uint(), code = v >> 1, extra = v & 1 ? r.uint() : null, pic = code >= IMAGE && code < IMAGE + 3, kinds = pic || extra === null ? ALL[code][1] : kindsOf(code, extra);
-        ops.push({ code, extra, kinds, at: size }); size += kinds.length;
+        const v = r.uint(), code = v >> 1, extra = v & 1 ? r.uint() : null, pic = code >= IMAGE && code < IMAGE + 3, kinds = pic || extra === null ? ALL[code][1] : kindsOf(code, extra), art = pic ? pics[extra] : null;
+        ops.push({ code, extra, kinds, art, at: size }); size += kinds.length;
+        name += code + (extra === null ? ' ' : ':' + (pic ? art.name : extra) + ' ');
       }
-      forms.push({ ops, size });
+      let form = forms.get(name);
+      if (!form) forms.set(name, form = { ops, size });
+      fresh.push(form);
     }
-    const total = r.uint(), list = [], next = new Map(), count = new Map();
+    const shapes = fresh.length ? from.shapes.concat(fresh) : from.shapes, total = r.uint(), list = [], next = new Map(), count = new Map();
     let at = 0;
-    for (let i = 0; i < total; i++) { const v = r.uint(); if (!v) list.push(order[at++]); else { list.push(v - 1); at = follow(order, at, v - 1); } }
+    for (let i = 0; i < total; i++) { const v = r.uint(); if (!v) list.push(from.order[at++]); else { list.push(v - 1); at = follow(from.order, at, v - 1); } }
     const items = list.map(id => {
-      const k = count.get(id) || 0, ref = groups.get(id)?.[k] || null, form = forms[id], nums = new Array(form.size);
+      const k = count.get(id) || 0, ref = from.groups.get(id)?.[k] || null, form = shapes[id], nums = new Array(form.size);
       count.set(id, k + 1);
       for (let j = 0; j < form.size; j++) nums[j] = r.int() + (ref ? ref[j] : 0);
       if (!next.has(id)) next.set(id, []);
       next.get(id).push(nums);
-      return { form, nums, ref };
+      return { form, nums, ref: null };
     });
-    order = list; groups = next;
+    if (kind) { bases.set(n, { words, pics, shapes, order: list, groups: next }); while (bases.size > 3) bases.delete(bases.keys().next().value); }
+    // 언제 틀지. 가장 빨리 온 장을 기준으로 삼고 아주 천천히 늦춘다
     const here = performance.now() - time;
-    if (lead === null || whole && Math.abs(here - lead) > 1500) { lead = here; frames = []; }                // 처음이거나 라그가 화면을 새로 열었다
-    else lead = Math.min(here, lead + .6);                                                                  // 가장 빨리 온 장을 기준으로 삼고 아주 천천히 늦춘다
-    frames.push({ time, items, solid: whole && frames.length > 0 && time - frames[frames.length - 1].time > 600 });
-    if (frames.length > 14) frames.splice(0, frames.length - 14);
+    if (lead === null || kind === 2 && Math.abs(here - lead) > 1500) { lead = here; frames = []; lates = []; gaps = []; shown = -1e9; } else lead = Math.min(here, lead + .6);
+    const last = frames[frames.length - 1];
+    if (last && time <= last.time) return true;                                        // 늦게 온 옛 장. 본으로만 쓴다
+    lates.push(here - lead); if (lates.length > 36) lates.shift();
+    if (last) { gaps.push(Math.min(400, time - last.time)); if (gaps.length > 24) gaps.shift(); }
+    // 다음 장이 와 있을 만큼만 늦춘다. 줄이 고르면 짧아지고, 들쭉날쭉하면 길어진다
+    const want = Math.max(40, Math.min(420, rank(gaps, .7) + rank(lates, .85) + 10));
+    late += (want - late) * (want > late ? .3 : .05);
+    frames.push({ time, items, words, groups: null, from: null, solid: !last || time - last.time > 600 });
+    if (frames.length > 40) frames.splice(0, frames.length - 40);
     return true;
   }
+  // 앞 장에서 같은 모양으로 같은 차례에 그린 것을 짝지어, 그 사이를 이어 움직인다
+  function pair(a, b) {
+    if (!a.groups) { a.groups = new Map(); for (const it of a.items) { const l = a.groups.get(it.form); if (l) l.push(it.nums); else a.groups.set(it.form, [it.nums]); } }
+    const count = new Map(); b.from = a;
+    for (const it of b.items) { const k = count.get(it.form) || 0; count.set(it.form, k + 1); it.ref = a.groups.get(it.form)?.[k] || null; }
+  }
   const args = [];
-  function run(c, op, nums, ref, k, size) {
-    const { code, extra, kinds, at } = op;
+  function run(c, op, nums, ref, k, size, words) {
+    const { code, extra, kinds, at, art } = op;
     args.length = kinds.length;
     for (let i = 0; i < kinds.length; i++) {
       const kind = kinds[i];
@@ -248,7 +272,7 @@ function player(onGuest) {
       args[i] = v / UNIT[kind];
     }
     if (code >= FIRST) { const name = ALL[code][0]; c[name] = name === 'imageSmoothingEnabled' ? !!args[0] : args[0]; return; }
-    if (code >= IMAGE && code < IMAGE + 3) { const p = pics[extra]?.image; if (p) c.drawImage(p, ...args); return; }
+    if (art) { if (art.image) c.drawImage(art.image, ...args); return; }
     switch (code) {
       case CODE.setTransform: c.setTransform(args[0] * size, args[1] * size, args[2] * size, args[3] * size, args[4] * size, args[5] * size); return;
       case CODE.fillText: case CODE.strokeText: if (args[3]) c[ALL[code][0]](args[0], args[1], args[2], args[3]); else c[ALL[code][0]](args[0], args[1], args[2]); return;
@@ -268,21 +292,27 @@ function player(onGuest) {
       default: c[ALL[code][0]](...args);
     }
   }
-  // now는 이 컴퓨터의 시각. 조금 늦춰 틀어야 다음 장이 와 있어 움직임이 끊기지 않는다
-  function draw(c, now, late) {
+  // now는 이 컴퓨터의 시각
+  function draw(c, now) {
     if (!frames.length) return false;
-    const t = now - lead - late;
+    const t = shown = Math.max(shown, now - lead - late);              // 늦추는 폭이 바뀌어도 거꾸로 가지는 않는다
     let i = 0;
     while (i < frames.length - 1 && frames[i].time < t) i++;
     const b = frames[i], a = frames[i - 1], k = a && !b.solid ? Math.max(0, Math.min(1, (t - a.time) / Math.max(1, b.time - a.time))) : 1;
+    if (a && b.from !== a) pair(a, b);
     if (i > 1) frames.splice(0, i - 1);
     const size = c.canvas.width / 640;
     if (c.reset) c.reset(); else c.canvas.width = c.canvas.width;
     c.setTransform(size, 0, 0, size, 0, 0);
-    for (const it of b.items) for (const op of it.form.ops) { try { run(c, op, it.nums, it.ref, k, size); } catch (e) { /* 이 한 획만 건너뛴다 */ } }
+    for (const it of b.items) for (const op of it.form.ops) { try { run(c, op, it.nums, it.ref, k, size, b.words); } catch (e) { /* 이 한 획만 건너뛴다 */ } }
     return true;
   }
-  return { push, draw, clear() { frames = []; seq = -1; lead = null; }, get behind() { return frames.length ? performance.now() - lead - frames[frames.length - 1].time : 1e9; } };
+  return {
+    push, draw, clear() { bases = new Map(); frames = []; lead = null; lates = []; gaps = []; shown = -1e9; },
+    get late() { return late; },
+    // 마지막으로 온 장이 몇 밀리초 묵었는가
+    get behind() { return frames.length ? performance.now() - lead - frames[frames.length - 1].time : 1e9; },
+  };
 }
-window.PARTY_TAPE = { wire, unwire, begin, end, encode, guest, quiet, player, get recording() { return on; } };
+window.PARTY_TAPE = { wire, unwire, begin, end, encode, forget, guest, quiet, player, get recording() { return on; }, get crowded() { return !base || strings.map.size > 4000 || base.shapes.size > 2600; } };
 })();

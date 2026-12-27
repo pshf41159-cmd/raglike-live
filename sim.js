@@ -1621,6 +1621,7 @@ function createGame(rng = Math.random) {
         }
       }
     }
+    if (G.party && p.onGround && a.t === d.wind + d.active && !a.hitTargets.size && (d.slam || a.finished || a.level)) G.party.pound(a.head.x);   // 맨바닥을 치면 관람석이 울린다
     if (d.dive && a.t === d.wind + d.active && !p.onGround) { p.plunge = true; p.vy = C.footwork.plunge; }
     const done = a.t >= d.wind + d.active + d.rec;
     const F=C.footwork, free=d.ends[9];
@@ -2008,7 +2009,7 @@ function createGame(rng = Math.random) {
       p.recoil.lock--;
     } else {
       const busy = p.attack || p.cast;
-      const slip = G.wet > 0 || !!G.wx?.slick;      // 마지막 보스의 비누 바닥
+      const slip = G.wet > 0 || !!G.wx?.slick || !!G.party?.slick;      // 마지막 보스의 비누 바닥
       if(p.sliding>0) { p.sliding--; p.vx*=.96; }
       else if (p.coast>0 && !busy && !slip) {
         p.coast--; p.vx+=(dir*spd-p.vx)*(1-Math.exp(-.42));
@@ -2121,6 +2122,7 @@ function createGame(rng = Math.random) {
         if(G.wx?.scene) return;
       }
       G.party?.quake(p.x, p.y - 8, 62);
+      if (!struck) G.party?.pound(p.x);
       if(G.wx?.scene) return;
       if(struck) {
         if(G.wx?.hunt) G.wx.stop=Math.max(G.wx.stop||0,drop.hitstop); else p.stop=drop.hitstop;
@@ -2195,6 +2197,7 @@ function createGame(rng = Math.random) {
     if(f.kind==='runner'||f.kind==='bow') emit('tell');
   }
   function updateFoe(f) {
+    if (f.iceT > 0 && f.hp > 0) { f.iceT--; return; }      // 시청자의 사진기에 찍혀 뛰던 자세로 멎었다
     if (f.snapT > 0 && --f.snapT & 1) return;      // 사진에 찍힌 졸개는 반만 움직인다
     const p = G.player, s = FOES[f.kind], dx = p.x - f.x, dist = Math.abs(dx), dy = p.y - f.y;
     if(f.state!=='tell' && f.state!=='act' && !(f.state==='rest' && G.frame<f.holdUntil)) f.motion=null;

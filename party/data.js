@@ -25,6 +25,42 @@ const ITEMS = {
 };
 // 머리 위로 들었을 때: 시트, 칸, 발바닥에서 잰 칸 화소
 const OVER = { glove: ['props1', 0, 0, -96], stick: ['stick', 0, 0, -104], gift: ['props1', 8, 0, -92], parcel: ['props1', 16, 0, -92], bottle: ['bottle', 0, 0, -94], bucket: ['props2', 0, 0, -120], lunch: ['props2', 8, 0, -92], camera: ['props2', 16, 0, -128] };
+/* 일반 방에 넣는 열두 가지. 시청자가 단추를 누르면 줄에 서고, 차례가 오면 하나씩 들어간다.
+   say는 보낼 때, back은 라그가 받아쳤을 때 주인이 채팅에 적는 말. pic: 단추 그림 [시트, 칸] */
+const GIFTS = {
+  palm:   { side: 'foe', grade: 1, name: '문 좀 잡아 주세요', line: '길목에 손바닥을 세웁니다.', pic: ['props1', 0],
+            say: ['뒤에 분도 오십니다.', '닫히면 다시 뛰셔야 합니다.'], back: ['저 먼저 가시랍니다.', '인사는 제가 한 게 아닙니다.'] },
+  letter: { side: 'foe', grade: 1, name: '밑줄 친 부분', line: '발목 높이로 장문이 지나갑니다.', pic: ['big', 16],
+            say: ['짧게 여쭙겠습니다.', '끝까지 읽으시면 존댓말입니다.'], back: ['지금 켜셨네요.', '제가 쓴 글에 치여 보긴 처음입니다.'] },
+  rake:   { side: 'foe', grade: 1, name: '뒤에 뭐 묻었어요', line: '갈퀴 끝으로 뒷걸음질을 시킵니다.', pic: ['stick', 0],
+            say: ['가만 계세요. 더 번집니다.', '아뇨. 등보다 좀 뒤예요.'], back: ['제 옷이었네요.', '발은 출근 중입니다.'] },
+  stamp:  { side: 'foe', grade: 2, name: '수취인 부재', line: '머리 위에 부재 도장을 찍습니다.', pic: ['big', 0],
+            say: ['계신 거 보고 찍겠습니다.', '문 안쪽에서 망치 소리가 납니다.'], back: ['저 여기 있습니다.', '제가 없는 데는 앉지 말아 주세요.'] },
+  flood:  { side: 'foe', grade: 2, name: '바닥 다 말랐습니다', line: '큰 물병이 넘어져 길게 미끄럽습니다.', pic: ['big', 8],
+            say: ['발자국만 안 남게 부탁드립니다.', '제가 방금 지나가 봤습니다.'], back: ['앉아서도 가네요.', '저쪽 끝도 덜 말랐습니다.'] },
+  frost:  { side: 'foe', grade: 2, name: '해동 후 개봉', line: '포장이 벌어지면 발이 업니다.', pic: ['box2', 4],
+            say: ['받으시면 바로 뛰세요.', '붙어 있는 건 자연스러운 현상입니다.'], back: ['발 사이에 종이를 넣을걸요.', '방향만 좀 바꿔 주시겠습니까.'] },
+  crate:  { side: 'foe', grade: 3, name: '따로 주문했습니다', line: '상자가 터지면 단단한 추랑이가 나옵니다.', pic: ['box2', 19],
+            say: ['사진하고 크기가 좀 다릅니다.', '저희 집에서는 작았습니다.'], back: ['집에 계셨군요.', '방금 안에서 잠갔습니다.'] },
+  bomb:   { side: 'foe', grade: 3, name: '취급 주의', line: '폭탄 택배가 제자리에서 터집니다.', pic: ['box2', 9],
+            say: ['흔들어 보실 필요 없습니다.', '안에서 알아서 뜯습니다.'], back: ['내용물 이상 없습니다. 제가 좀 멉니다.', '마중 나오실 분은 반대쪽입니다.'] },
+  water:  { side: 'ally', grade: 1, name: '물은 셀프', line: '굴러오는 물병을 밟으면 회복합니다.', pic: ['bottle', 2],
+            say: ['목마르시면 앞질러 가세요.', '저분 드시기 전에요.'], back: ['제가 이렇게 느렸습니까.', '바닥은 많이 지나갔습니다.'] },
+  meal:   { side: 'ally', grade: 1, name: '밥 먹고 하세요', line: '도시락을 밟아 기술을 다시 쓰세요.', pic: ['props2', 9],
+            say: ['식사도 기술입니다.', '쓰고 오세요. 식기 전에요.'], back: ['다 드신 줄 알았습니다.', '계란이 따라옵니다.'] },
+  pail:   { side: 'ally', grade: 2, name: '앞은 제가 봅니다', line: '양동이가 앞에서 오는 공격을 막습니다.', pic: ['props2', 5],
+            say: ['등 쪽은 각자 부탁드립니다.', '소리 나면 막은 겁니다.'], back: ['위에 분들 다 모이셨나요.', '아래는 저만 왔습니다.'] },
+  photo:  { side: 'ally', grade: 3, name: '눈 감으셔도 됩니다', line: '렌즈 앞의 적을 얼립니다.', pic: ['props2', 17],
+            say: ['움직이시면 그 자세로 나옵니다.', '뒤쪽 분들은 싸우셔도 됩니다.'], back: ['넘어지기 직전으로 한 장 부탁드립니다.', '사진부터 눕네요.'] },
+};
+// 약, 중, 강. rest는 다 같이 쉬는 틱, price는 그 방의 편 몫(100)에서 빠지는 양
+const GRADES = [null, { name: '약', wait: '금방 다시', rest: 480, price: 18 }, { name: '중', wait: '조금 쉬고', rest: 780, price: 28 }, { name: '강', wait: '오래 쉬고', rest: 1140, price: 42 }];
+// 관람석에서 돌아가며 하는 놀이
+const GAMES = {
+  tail: { name: '꼬리 배송', line: '리본 달고 양쪽 벽을 번갈아 찍으세요. Z에 맞으면 리본이 넘어갑니다.' },
+  seat: { name: '라그 발밑에 집합', line: '라그가 점프하면 따라 달려서 착지할 발밑에 앉으세요.' },
+  pail: { name: '반품 사절', line: '굴러오는 빈 양동이를 Z로 걷어차서 남에게 씌우세요.' },
+};
 const BUMP = { say: '지나가겠습니다.', back: '지나쳤습니다.', wind: 30, dash: 10, cool: 90 };
 const SIDES = { foe: { name: '방해', color: '#ff9a86' }, ally: { name: '도움', color: '#8fe3c4' } };
 const OUTFITS = [
@@ -64,10 +100,10 @@ const TEXT = {
   full: '무대가 찼습니다. 관람석에서 차례를 기다려 주세요.', closed: '아직 방송이 열리지 않았습니다.', lost: '연결이 끊겼습니다. 다시 들어갈까요?', again: '다시 연결',
   doorShut: '라그가 문을 잠갔습니다.', oldLink: '예전 링크입니다. 새 링크로 들어와 주세요.', out: '이 방에서 내보내졌습니다.', over: '방송이 끝났습니다. 와 주셔서 감사합니다.',
   // 무대와 관람석
-  keys: '← → 이동 · ↑ 또는 Space 점프 · Z 부딪치기 · X 물건 쓰기 · C 감정 표현 · Enter 채팅', chatKeys: 'Enter로 보내기 · Esc로 채팅 닫기', chat: '채팅을 입력하세요.',
+  keys: '← → 이동 · ↑ 또는 Space 점프 · Z 부딪치기 · X 물건 쓰기 · C 감정 표현 · Enter 채팅', rowKeys: '← → 달리기 · ↑ 또는 Space 점프 · Z 부딪치기 · ↓ 앉기 · C 감정 표현 · Enter 채팅', chatKeys: 'Enter로 보내기 · Esc로 채팅 닫기', chat: '채팅을 입력하세요.',
   stage: '무대', row: '관람석', next: '다음 차례', swapItem: '물건 바꾸기', rest: '이번 방 쉬기', line: '다시 줄 서기',
   trade: '마주 보고 C 길게 · 물건 맞바꾸기', broken: '거래가 깨졌습니다. 망치로요.', inGame: '미니게임 중에는 채팅만 됩니다.', inStory: '이야기 중에는 채팅만 됩니다.',
-  aim: '반송 주소 변경 · 보스 앞으로', call: '{이름} 님, 라그가 부릅니다.', same: '같은 분입니다.',
+  aim: '반송 주소 변경 · 보스 앞으로', call: '{이름} 님, 라그가 부릅니다.',
   // Esc 참가자 목록
   list: '방청객 명단', muted: '채팅 막힘', kick: '내보내기', mute: '채팅 막기', allow: '채팅 허용', undo: '되돌리기',
   kickAsk: '{이름} 님을 이 방에서 내보낼까요?', muteAsk: '{이름} 님의 채팅을 막을까요?', kicked: '{이름} 님을 내보냈습니다.', undone: '{이름} 님이 다시 들어올 수 있습니다.',
@@ -77,6 +113,23 @@ const TEXT = {
   revived: '{이름} 님이 하트를 가득 채워 돌아왔습니다.', moved: '{이름} 님이 {편} 쪽으로 옮겼습니다. 물건 따라갔습니다.',
   spentFoe: '이 방의 방해는 마감됐습니다. 반송은 받습니다.', spentAlly: '이 방의 도움은 다 썼습니다. 마음만 받겠습니다.',
   today: '오늘 방송에 오신 분들', waited: '끝까지 기다리신 분들',
+  // 넣기와 대기열
+  put: '넣기', restAll: '다 같이 쉬는 중', restLine: '쉬는 동안에도 줄은 섭니다.', canSend: '지금 보낼 수 있습니다.', emptyLine: '줄이 비었습니다.', waitLine: '기다리는 줄',
+  nowOn: '지금 · {물건}', sentBy: '보낸 분 · {이름}', withWho: '같이 시킨 분 · {명단}', nextOn: '다음 · {물건} · {이름}', teams: '내 앞에 {수}팀', tidy: '{물건} 정리 중', getUp: '라그가 일어나는 중', inOrder: '앞사람부터 보냅니다.',
+  lineUp: '줄 서기', sendWith: '같이 보내기', switchLine: '바꿔 서기', leaveLine: '줄에서 빠지기', asking: '신청 중', lined: '줄에 섰습니다.', joined: '같이 보냅니다.', leftLine: '줄에서 빠졌습니다.',
+  same: '같은 분입니다.', sameLine: '이미 이 줄에 있습니다.', moveAsk: '다른 줄로 옮길까요?', move: '옮기기', stay: '그대로 있기', gone: '이미 출발했습니다.', late: '방금 보낸 분은 뒷줄입니다.',
+  shutFoe: '이 방의 방해는 마감됐습니다.', shutAlly: '이 방의 도움은 마감됐습니다.', passed: '다음 일반 방으로 넘겼습니다.', lineBack: '기다리던 줄이 돌아왔습니다.',
+  sent: '{이름} 님이 보냈습니다. · {물건}', returned: '반송 · {이름} 님 앞으로', standIn: '대리 수령 · {이름} 님', together: '공동 주문입니다. 같이 받으세요.',
+  // 마루 소식
+  ribbon: '리본 주인 · {이름}', toLeft: '왼쪽 벽으로', toRight: '오른쪽 벽으로', seated: '{이름} 님, 자리 잘 잡으셨습니다.', kicked2: '{보낸} 님이 찼습니다. {받은} 님이 썼습니다.', kickedSelf: '본인이 차고 본인이 썼습니다.',
+  quietPlease: '위층에서 조용히 해 달랍니다.', regular: '단골 자리 · {이름}', shareSeat: '합석 · {명단}', absent: '관람석 1번 · 대타 구함', present: '{이름} 님이 출석했습니다.',
+  // 방과 보스방
+  roomIn: '일반 방입니다. 아래에서 뛰세요.', goUp: '제가 가겠습니다', waitUp: '소환 대기', cancelUp: '소환 취소', carry: '들고 갈 물건 · {물건}', nextUp: '다음 입장 · {이름}', fullStage: '무대가 찼습니다.', firstCome: '처음 오신 분부터 모십니다.',
+  toWall: '{이름} 님, 벽으로 모시겠습니다.', useItem: 'X 물건 쓰기', bump: 'Z 부딪치기', waitTurn: '차례 기다리는 중', cancelUse: '사용 취소', bossFirst: '보스가 먼저입니다.', goDown: '내려가기', healing: '하트 채우는 중 · {시간}', upAgain: '다시 올라가기',
+  cameDown: '{이름} 님이 내려왔습니다. 방석은 그대로입니다.', lineRest: '일반 방 줄은 잠시 쉽니다.', bossOnly: '직접 입장은 보스방에서만 됩니다.', addressBack: '반송 주소 복구 · 본인 앞으로',
+  // 화면이 늦을 때
+  entered: '입장했습니다. 아래에서 먼저 뛰세요.', slowStage: '무대 화면이 늦습니다. 관람석은 움직입니다.', holdTurn: '무대가 보일 때까지 내 차례를 맡아 둡니다.', cutOff: '연결이 끊겼습니다. 다시 잇는 중입니다.', reconnect: '다시 연결하기', backOn: '연결이 돌아왔습니다.', yours: '지금부터 직접 움직이세요.',
+  hiddenStage: '라그의 게임 창이 가려져 있습니다. 창이 보이면 이어집니다.',
 };
 // 다시보기에 남는 말. 실제로 벌어진 일만 적는다
 const VOD = {
@@ -87,13 +140,15 @@ const VOD = {
 };
 // 원래 채팅창에 있던 시청자들
 const FAKE = ['잠깐만 저 닉네임 방금 채팅 쳤는데 왜 바닥에 있어', '라그야 저 양동이 어제도 왔던 분이야', '나도 들어가고 싶은데 나는 여기 써 있는 말밖에 못 해', '도와주러 온 분부터 치는 이유가 있을까요',
-  '저분 밥 차려 놓고 채팅으로 식사 위치 설명 중임', '택배 받지 마 안에서 채팅 올라와', '아까 내 옆에서 웃던 분 지금 보스한테 날아감', '방송 켜 달랬지 우리를 켜 달랬나'];
+  '저분 밥 차려 놓고 채팅으로 식사 위치 설명 중임', '택배 받지 마 안에서 채팅 올라와', '아까 내 옆에서 웃던 분 지금 보스한테 날아감', '방송 켜 달랬지 우리를 켜 달랬나',
+  '위에만 보고 있었는데 아래 벌써 왕복하고 옴', '폭탄 누른 사람 손 들랬더니 줄에서 다 빠짐', '저 끝에 혼자 늦게 넘어진 분도 공범이야?', '라그야 지금 방송 언제 켜냐는 글을 망치로 답한 거야',
+  '저분은 발밑에 앉으려고 라그 점프 습관을 외웠네', '대신 맞아 주신 분 아까부터 손 흔드는 법 찾고 계셨음', '보스 빈틈 나니까 도시락 들고 있던 분이 제일 급해짐', '나도 단골인데 내 자리는 왜 계속 채팅창이냐'];
 
-/* 균형. 한 방에서 양쪽 편이 저마다 쓸 수 있는 몫은 100이고 보스방은 200이다. 몇 명이 몰려도 이 몫은 늘지 않는다.
-   몫을 다 쓰면 소품은 꺼낼 수 있지만 라그와 적에게는 아무 일도 생기지 않는다. */
+/* 균형. 일반 방에서는 물건이 한 번에 하나씩만 들어가고, 하나가 끝나면 다 같이 쉰다. 양쪽 편이 한 방에서 쓸 수 있는 몫은 저마다 100이다.
+   보스방에서는 여섯 명까지 직접 올라가고, 물건과 몸통은 한 번에 한 사람씩 쓴다. 몇 명이 몰려도 몫은 늘지 않는다. */
 const N = {
   stage: 6, most: 40, hearts: 3, mercy: 45, name: 12, chat: 80,
-  pool: 100, bossPool: 200, alone: .6,                       // 한쪽 편만 있으면 그 편의 몫은 여섯 할
+  pool: 100, bossPool: 170,
   walk: 2.7, jump: 8.6, gravity: .36, fall: 8, w: 26, h: 40, floor: 312,
   steady: 90,                                                // 라그가 밀리거나 끌린 뒤 다시 밀리지 않는 틱
   cost: { push: 14, pull: 14, pop: 20, drop: 30, bump: 4, drink: 26, block: 16, bite: 3, photo: 14, boss: 22 },
@@ -101,12 +156,18 @@ const N = {
   glove: { on: 10, reach: 76, push: 9, lift: 3 }, stick: { reach: 187, inner: 118, on: 10 }, gift: { away: 70, shake: 36, life: 900 },
   parcel: { up: 96, fall: 11, reach: 27, flat: 50 }, bottle: { v: 3.2, life: 260, catch: 62 }, bucket: { v: 6, on: 44, guard: 66 },
   lunch: { near: 46, every: 24, life: 900, catch: 74 }, camera: { reach: 190, slow: 150 }, trade: { hold: 60, near: 40 },
+  // 관람석. 쿠션에 부딪히면 press틱 동안 납작해졌다가 fling의 속도로 튕겨 나간다. coast틱은 그 기세가 간다
+  strip: { pace: 1.55, leap: .64, press: 7, fling: 9.4, coast: 36, dash: 7, push: 7.4, cool: 32, game: 2160, gap: 240 },
+  // 소환: 한 사람 올라간 뒤 다음까지, 하트를 다시 채우는 시간(밀리초). turn은 물건과 몸통을 쓰는 차례 사이
+  summon: { gap: 130, heal: 20000 }, turn: 26,
+  // 넣은 물건의 세기. foe는 상자에서 나온 큰 추랑이가 머무는 틱
+  put: { letter: 6, stamp: 11, bomb: 16, water: 10, spout: 15, frozen: 66, wet: 430, foe: 1200, photo: 170, pail: 540, palm: 260 },
 };
 // 꾸밈 한 벌: 옷 번호, 투구 색, 옷 색, 장식 번호(-1은 없음). 남이 보낸 값은 여기서 거른다
 function lookOf(o) {
   const hex = (v, or) => /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : or, int = (v, from, to, or) => Number.isInteger(v) && v >= from && v <= to ? v : or;
   return { o: int(o?.o, 0, OUTFITS.length - 1, 0), h: hex(o?.h, '#9aa0ae'), c: hex(o?.c, '#59b6ee'), d: int(o?.d, -1, HATS.length - 1, -1) };
 }
-window.PARTY_DATA = { ART, ITEMS, OVER, lookOf, BUMP, SIDES, OUTFITS, HATS, COLORS, EMOTES, TEXT, VOD, FAKE, N,
+window.PARTY_DATA = { ART, ITEMS, OVER, GIFTS, GRADES, GAMES, lookOf, BUMP, SIDES, OUTFITS, HATS, COLORS, EMOTES, TEXT, VOD, FAKE, N,
   fill: (s, o) => s.replace(/\{(.+?)\}/g, (_, k) => o[k] ?? '') };
 })();

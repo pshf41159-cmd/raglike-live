@@ -1,4 +1,5 @@
-/* 무대에 오른 시청자 추랑이. 라그의 화면에서만 돈다.
+/* 보스방 무대에 직접 올라온 시청자 추랑이. 라그의 화면에서만 돈다.
+   관람석 벽에서 난간을 넘어 올라오고(spawn), 물건과 몸통은 한 번에 한 사람씩 쓴다(turns).
    걷고 뛰는 것은 시청자가 정하고(report), 물건을 쓰거나 맞는 동안은 여기서 순서 함수로 움직인다.
    sim.js는 near, stomp, quake, guard, tick만 부른다. 시청자 추랑이는 G.foes에 들어가지 않으므로 방 클리어, 보스, 코너 규칙은 그대로다. */
 (function () {
@@ -9,9 +10,10 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 const FLY = { glove: ['props1', 5], stick: ['stick', 4], gift: ['props1', 14], parcel: ['props1', 22], bottle: ['bottle', 5], bucket: ['props2', 5], lunch: ['props2', 12], camera: ['props2', 20] };
 
 /* on: you(배우) 처지를 알린다, note(글), sfx(이름, 크기), talk(손님, 글), down(손님, x) 하트가 다 떨어졌다,
-   toy(종류, x, vx) 관람석으로 넘어간 빈 통, record(종류, ...), swap(배우, 배우), pool() */
+   toy(종류, x, vx) 관람석으로 넘어간 빈 통, record(종류, ...), swap(배우, 배우), pool().
+   kit는 일반 방에 넣는 물건(gifts.js)도 함께 쓰는 연장이다 */
 function make(G, on) {
-  let room = { width: 680, plats: [], floor: N.floor }, actors = [], things = [], deals = [], pool = { foe: 0, ally: 0 }, told = {}, steady = 0, now = 0, spokeAt = -999, live = false;
+  let room = { width: 680, plats: [], floor: N.floor }, actors = [], things = [], deals = [], turns = [], gate = 0, held = 0, pool = { foe: 0, ally: 0 }, told = {}, steady = 0, now = 0, spokeAt = -999, live = false;
   const event = (type, extra) => G.events.push(Object.assign({ type }, extra)), sfx = (name, volume = 1) => on.sfx(name, volume);
   const boss = () => G.foes.find(f => f.boss && f.hp > 0);
   const scene = () => { const m = G.wx; return !!(m && (m.scene || m.ending) || G.scene); };
@@ -62,11 +64,14 @@ function make(G, on) {
     Object.assign(a, { free: true, run: null, act: '', tell: false, out: null, guard: 0, props: [], hide: false, rot: 0, keys: 0, emote: a.next || 0, emoteAt: now, next: 0, seen: now, last: { x: a.b.x, y: a.b.y }, off: { x: 0, y: 0 } });
     a.epoch++; a.b.roll = 0; a.b.vx = 0; on.you(a);
   }
-  const remove = a => { a.gone = true; a.g.epoch = a.epoch; actors = actors.filter(o => o !== a); };
-  function spawn(g, i, count) {
-    const q = G.player, W = room.width, side = q.x > W / 2 ? -1 : 1, near = q.x + side * 150, far = side > 0 ? W - 36 : 36, x = clamp(near + (far - near) * (count > 1 ? i / (count - 1) : .6), 30, W - 30);
-    const a = { g, no: g.no, item: g.item, b: B.born(x, -34 - i * 30, -side), hearts: N.hearts, mercy: 80, cool: 120, epoch: (g.epoch || 0) + 1, free: false, run: null, act: '', tell: false, out: null, guard: 0, cell: 19, props: [], rot: 0, alpha: 1, hide: false,
-      emote: 0, emoteAt: 0, next: 0, hold: false, keys: 0, slow: 0, box: 0, deal: null, swapped: false, seen: now, last: { x, y: 0 }, off: { x: 0, y: 0 }, px: x, py: -40, gone: false, rider: null };
+  const remove = a => { a.gone = true; a.g.epoch = a.epoch; actors = actors.filter(o => o !== a); cancel(a); };
+  // 관람석에서 난간을 넘어 무대 가장자리로 솟는다. x는 무대 좌표, y와 vy는 관람석에서 뛰어오르던 그대로
+  function spawn(g, x, y, vy) {
+    x = clamp(x, 20, room.width - 20);
+    const b = B.born(x, y, Math.sign(G.player.x - x) || 1);
+    b.vy = vy; b.vx = b.dir * 1.7;
+    const a = { g, no: g.no, item: g.item, b, k: .72, hearts: N.hearts, mercy: 999, cool: 60, epoch: (g.epoch || 0) + 1, free: false, run: null, act: '', tell: false, out: null, guard: 0, cell: 19, props: [], rot: 0, alpha: 1, hide: false,
+      emote: 0, emoteAt: 0, next: 0, hold: false, keys: 0, slow: 0, box: 0, deal: null, swapped: false, turn: 0, seen: now, last: { x, y }, off: { x: 0, y: 0 }, px: x, py: y, gone: false, rider: null };
     a.body = target(N.w + 4, N.h, dir => struck(a, dir)); a.palm = target(60, 40, dir => struck(a, dir));
     actors.push(a); force(a, arrive(a));
   }
@@ -75,10 +80,12 @@ function make(G, on) {
   function raise(a, t) { [a.cell, a.props] = B.raise(a.item, t); }
 
   // ---------- 맞았을 때 ----------
+  // 솟는 동안은 바닥을 그냥 지나고, 내려오며 처음 닿는 곳에 선다. 착지할 때까지는 맞지도 때리지도 않는다
   function* arrive(a) {
     const b = a.b;
-    while (!b.ground) { a.cell = 19; settle(a); yield; }
-    dust(b.x, b.y); sfx('drop', .35);
+    for (let t = 0; b.vy < 0 || b.y > room.floor; t++) { b.vy = Math.min(N.fall, b.vy + N.gravity); b.y += b.vy; b.x = clamp(b.x + b.vx, 14, room.width - 14); a.k = Math.min(1, .72 + t * .024); a.cell = b.vy < -3 ? 16 : 17; yield; if (t > 90) { b.y = room.floor; break; } }
+    while (!b.ground) { a.k = Math.min(1, a.k + .02); a.cell = b.vy < 2 ? 18 : 19; settle(a, .99); yield; }
+    a.k = 1; a.mercy = 60; dust(b.x, b.y); sfx('drop', .35);
     for (let t = 0; t < 12; t++) { a.cell = t < 5 ? 38 : 0; yield; }
   }
   // 뒤로 데굴데굴 구르다 뻗고 일어난다
@@ -105,14 +112,14 @@ function make(G, on) {
   // 하트가 다 떨어졌다. 무대 앞으로 떨어져 관람석 맨 앞줄에 앉는다
   function* fallout(a, dir) {
     const b = a.b;
-    a.mercy = 999; b.vx = dir * 5; b.vy = -8.4; b.dir = -dir;
+    a.mercy = 999; b.vx = dir * 5; b.vy = -8.4; b.dir = -dir; cancel(a);
     for (let t = 0; b.y < 424 && t < 130; t++) {
       a.cell = t < 5 ? 29 + (t > 2) : 20 + Math.floor(t / 4) % 4;
       b.vy = Math.min(9, b.vy + .4); b.y += b.vy; b.x += b.vx;
       if (b.x < 14 || b.x > room.width - 14) { b.vx *= -1; b.x = clamp(b.x, 14, room.width - 14); }
       yield;
     }
-    remove(a); on.down(a.g, b.x);
+    remove(a); on.down(a.g, b.x, a.byself);
   }
   function* flat(a, n) { a.mercy = 999; for (let t = 0; t < n; t++) { a.cell = t < 4 ? 30 : t < n - 8 ? 31 : 38; settle(a); yield; } a.mercy = N.mercy; }
   function* puzzled(a, n, props) { for (let t = 0; t < n; t++) { a.cell = 39; a.props = props || []; settle(a); yield; } }
@@ -558,28 +565,44 @@ function make(G, on) {
     const n = emote > 0 && emote < 5 ? emote : 0;
     if (n !== a.emote) { a.emote = n; a.emoteAt = now; }
   }
+  // 누른 순서대로 한 사람씩 쓴다. 기다리는 동안에는 평소처럼 움직이고, 차례가 오면 그때 선 자리와 방향으로 쓴다. 다시 누르면 빠진다
   function use(no, item, x, y, dir, epoch) {
     const a = actorOf(no);
     if (!a || !live || scene() || G.state !== 'play') return;
+    if (turns.some(q => q.a === a)) { cancel(a); on.you(a); return; }
     if (!a.free || epoch !== a.epoch || item && a.cool > 0 || !item && a.tired > 0) { on.you(a); return; }
     if (Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x - a.b.x, y - a.b.y) < 60) { a.b.x = clamp(x, 13, room.width - 13); a.b.y = clamp(y, 0, room.floor); }
-    a.b.dir = dir < 0 ? -1 : 1; a.box = 0;
+    a.b.dir = dir < 0 ? -1 : 1;
+    turns.push({ a, item }); a.turn = turns.length; on.you(a);
+  }
+  function places() { turns.forEach((q, i) => { if (q.a.turn !== i + 1) { q.a.turn = i + 1; on.you(q.a); } }); }
+  function cancel(a) { if (!turns.some(q => q.a === a)) return; turns = turns.filter(q => q.a !== a); a.turn = 0; places(); }
+  // 보스가 막 큰 기술을 시작했으면 잠깐 기다렸다가 부른다
+  const bossFirst = () => { const m = G.wx; return !!m && !m.scene && !!(m.duel ? !m.resting && m.t - m.moveAt < 40 : m.hunt && m.stage === 'prepare'); };
+  function nextTurn() {
+    if (gate > 0) { gate--; return; }
+    if (!turns.length) { held = 0; return; }
+    if (held < 40 && bossFirst()) { held++; return; }
+    const q = turns.find(q => q.a.free && !q.a.deal && !q.a.g.blind);      // 무대가 안 보이는 사람의 차례는 맡아 둔다
+    if (!q) return;
+    const { a, item } = q, act = item ? a.item : 'bump';
+    held = 0; gate = N.turn; cancel(a); a.box = 0;
     if (item) a.cool = ITEMS[a.item].cool; else a.tired = D.BUMP.cool;
-    const act = item ? a.item : 'bump';
     force(a, USE[act](a)); a.act = act; a.tell = false;
   }
+  // 스스로 내려간다
+  function goDown(no) { const a = actorOf(no); if (!a || !a.free || a.deal || !live) return; a.byself = true; sfx('spring', .5); force(a, fallout(a, a.b.x < room.width / 2 ? -1 : 1)); }
 
   // ---------- 한 틱 ----------
-  function enter(list) {
+  function enter() {
     const L = G.layout;
-    room = { width: L.width, plats: L.plats || [], floor: N.floor }; actors = []; things = []; deals = []; told = {}; steady = 0; live = true;
-    const full = G.isBossRoom() ? N.bossPool : N.pool, has = side => list.some(g => ITEMS[g.item].side === side), both = has('foe') && has('ally');
-    pool = { foe: has('foe') ? full * (both ? 1 : N.alone) : 0, ally: has('ally') ? full * (both ? 1 : N.alone) : 0 };
-    list.forEach((g, i) => spawn(g, i, list.length)); on.pool();
+    room = { width: L.width, plats: L.plats || [], floor: N.floor }; actors = []; things = []; deals = []; turns = []; gate = held = 0; told = {}; steady = 0; live = true;
+    pool = { foe: N.bossPool, ally: N.bossPool }; on.pool();
   }
   function tick() {
-    if (!live) return;
     now++; if (steady > 0) steady--;
+    if (!live) return;
+    if (!scene()) nextTurn();
     for (const a of actors.slice()) {
       const b = a.b;
       a.px = b.x + a.off.x; a.py = b.y + a.off.y;
@@ -631,17 +654,18 @@ function make(G, on) {
     if (part !== 'body') return;
     for (const a of actors) {
       const x = a.b.x + a.off.x, y = a.b.y + a.off.y, props = a.box > 0 && !a.hide ? a.props.concat([['props1', 15, 0, 16, 0, 2, 1]]) : a.props;
-      const m = { x: a.px + (x - a.px) * k, y: a.py + (y - a.py) * k, cell: a.cell, dir: a.b.dir, k: 1, alpha: a.mercy > 0 && a.mercy < 900 && a.free && now % 8 < 3 ? .55 : a.alpha, rot: a.rot, hide: a.hide, props };
+      const m = { x: a.px + (x - a.px) * k, y: a.py + (y - a.py) * k, cell: a.cell, dir: a.b.dir, k: a.k || 1, alpha: a.mercy > 0 && a.mercy < 900 && a.free && now % 8 < 3 ? .55 : a.alpha, rot: a.rot, hide: a.hide, props };
       TAPE.guest(c, a.no, a.g.look, m);
       const q = c.getTransform(), u = c.canvas.width / 640;            // 이름표를 얹을 화면 자리
       a.sx = (q.a * m.x + q.c * m.y + q.e) / u; a.sy = (q.b * m.x + q.d * m.y + q.f) / u;
     }
   }
   return {
-    enter, tick, near, stomp, quake, guard, draw, report, use, opening,
-    close() { live = false; for (const a of actors) a.g.epoch = a.epoch; actors = []; things = []; deals = []; },
+    enter, spawn, tick, near, stomp, quake, guard, draw, report, use, goDown, opening,
+    kit: { event, sfx, scene, open, over, ragBox, small, stop, flash, dust, num, shove, bruise, feed, target, get steady() { return steady; } },
+    close() { live = false; for (const a of actors) a.g.epoch = a.epoch; actors = []; things = []; deals = []; turns = []; },
     drop(no) { const a = actorOf(no); if (a) { if (a.deal) { const o = a.deal.a === a ? a.deal.o : a.deal.a; a.deal = o.deal = null; release(o); } if (a.rider) a.rider.ride = null; if (a.ride) a.ride.rider = null; remove(a); } },
-    get live() { return live; }, get actors() { return actors; }, get pool() { return pool; }, get room() { return room; }, actorOf,
+    get live() { return live; }, get busy() { return bossFirst(); }, get actors() { return actors; }, get pool() { return pool; }, get room() { return room; }, actorOf,
   };
 }
 window.PARTY_STAGE = { make };

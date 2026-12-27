@@ -29,12 +29,13 @@ function make(k) {
     if (P.on !== was) { was = P.on; k.fresh(); }          // 링크가 생기면 커서를 '링크 복사'에 둔다
     if (name === 'party-renew') return head() + t(T.renewAsk, 18, 96, 9, { w: 140, al: 'center', lh: 1.5 }) + button('party:renew', T.change, 26, 152, 124, 28, 9.4) + button('page:party', T.cancel, 26, 186, 124, 28, 9.4) + roster();
     if (name === 'party-end') return head() + t('온라인을 끄면\n들어온 분들이 모두 나간다', 14, 100, 9, { w: 148, al: 'center', lh: 1.5 }) + button('party:close', '온라인 끄기', 26, 152, 124, 28, 9.4) + button('page:party', T.cancel, 26, 186, 124, 28, 9.4) + roster();
+    if (name === 'party-far') return head() + t('켜면 화면이 거의 안 밀린다.\n대신 들어온 사람이\n내 인터넷 주소를 알 수 있다.\n아는 사람들과 할 때만 켜기', 14, 84, 9, { w: 148, al: 'center', lh: 1.5 }) + button('party:far', '빠른 연결 켜기', 26, 152, 124, 28, 9.4) + button('page:party', T.cancel, 26, 186, 124, 28, 9.4) + roster();
     if (name === 'party-go') return head() + t('하던 방송이 있다', 0, 104, 10, { w: 176, al: 'center' }) + button('resume', '이어하기', 26, 134, 124, 30, 10) + button('pick', '새로 켜기', 26, 170, 124, 30, 10) + back('page:party') + roster();
     if (P.on) {
-      const n = P.list.length, more = P.LOCAL ? 1 : 0;
+      const n = P.list.length;
       return head((P.link === 'open' ? '' : '중계소를 찾는 중 · ') + n + '명 들어옴' + (P.locked ? ' · 문 잠김' : '')) + button(saved ? 'page:party-go' : 'party:go', T.go, 16, 53, 144, 33, 11.5) + button('party:copy', P.copied ? T.copied : T.copy, 16, 91, 144, 28, 9.6, P.copied ? { c: MINT } : {}) +
-        button('party:lock', P.locked ? T.unlock : T.lock, 16, 123, 144, 25, 8.4) + button('page:party-renew', T.renew, 16, 151, 144, 25, 8.4) + (more ? button('party:tab', '내가 방청객으로 들어가 보기', 16, 179, 144, 25, 8) : '') + button('page:party-end', '온라인 끄기', 16, 179 + more * 28, 144, 25, 8.4) +
-        t(T.invite, 16, 214 + more * 26, 8, { w: 144, al: 'center', c: SOFT, lh: 1.5 }) + (more ? '' : t('모르는 사람이 들어오면 Esc로 내보내기', 12, 262, 6.8, { w: 152, al: 'center', c: DIM })) + back() + roster();
+        button('party:lock', P.locked ? T.unlock : T.lock, 16, 123, 144, 25, 8.4) + button('page:party-renew', T.renew, 16, 151, 144, 25, 8.4) + button('party:tab', '내가 방청객으로 들어가 보기', 16, 179, 144, 25, 8) + button(P.far ? 'party:near' : 'page:party-far', P.far ? '빠른 연결 끄기' : '빠른 연결 켜기', 16, 207, 144, 25, 8.4, P.far ? { c: MINT } : {}) + button('page:party-end', '온라인 끄기', 16, 235, 144, 25, 8.4) +
+        t(T.invite, 16, 267, 7.8, { w: 144, al: 'center', c: SOFT, lh: 1.45 }) + back() + roster();
     }
     const busy = P.link === 'making' || P.link === 'connecting', bad = P.link === 'fail' ? '여기서는 온라인을 켤 수 없다.\n크롬이나 엣지에서 열어 달라' : P.link === 'file' ? '파일로 연 화면에서는\n온라인을 켤 수 없다.\n사이트에서 켜 달라' : '';
     return head() + WAIT.map((o, i) => face(o, 14 + i * 49, 38, 50, [4, 0, 6][i])).join('') + t(T.intro.join('\n'), 16, 96, 8.6, { w: 144, al: 'center', lh: 1.5 }) + t(bad || T.invite, 16, 170, 8, { w: 144, al: 'center', c: bad ? RED : SOFT, lh: 1.5 }) +
@@ -56,7 +57,7 @@ function make(k) {
       if (view === 'out') { s += face(g.look, 9, yy - 1, 27) + t(g.name, 38, yy + 7, 9.4, { w: w - 116, cls: 'one' }) + button('pundo:' + encodeURIComponent(g.key), T.undo, w - 70, yy + 3, 56, 21, 7.8, { cur: false }); return; }
       const bw = wide ? 54 : 39, size = wide ? 7.8 : 6.7;
       s += item('pwho:' + g.no, 7, yy, w - 24 - bw * 2, cap - 2, slab(0, 0, w - 24 - bw * 2, cap - 2, 'rgba(164,218,203,.22)', 3, '', 'lit') + face(g.look, 1, -1, 28) + t(g.name, 31, 3.5, wide ? 9.6 : 8.6, { w: w - 58 - bw * 2, cls: 'one', c: g.mute ? DIM : '' }) +
-        t('<b style="color:' + side(g).color + '">' + side(g).name + '</b> ' + ITEMS[g.item].name + (wide ? ' · ' + (g.on ? T.stage : g.rest ? '쉬는 중' : T.row) : '') + (g.mute ? ' · ' + T.muted : ''), 31, 15, wide ? 7.2 : 6.6, { w: w - 58 - bw * 2, cls: 'one', c: SOFT, raw: true })) +
+        t('<b style="color:' + side(g).color + '">' + side(g).name + '</b> ' + ITEMS[g.item].name + (wide ? ' · ' + (g.on ? T.stage : T.row) + (g.direct ? ' · 바로 연결' : '') : '') + (g.mute ? ' · ' + T.muted : ''), 31, 15, wide ? 7.2 : 6.6, { w: w - 58 - bw * 2, cls: 'one', c: SOFT, raw: true })) +
         button('pmute:' + g.no, g.mute ? T.allow : T.mute, w - 13 - bw * 2, yy + 3, bw - 2, cap - 8, size, { cur: false }) + button('pkick:' + g.no, T.kick, w - 11 - bw, yy + 3, bw - 2, cap - 8, size, { cur: false, c: RED });
     });
     const y0 = h - (wide ? 30 : 27);
@@ -88,7 +89,8 @@ function make(k) {
       case 'party':
         if (a === 'go') { sfx('ui_pick'); pick(); return ''; }
         sfx(a === 'close' ? 'ui_back' : 'ui_pick');
-        if (a === 'open') P.open(); if (a === 'copy') P.copy(); if (a === 'lock') P.lock(); if (a === 'tab') P.tab();
+        if (a === 'open') P.open(); if (a === 'copy') P.copy(); if (a === 'lock') P.lock(); if (a === 'tab') P.tab(); if (a === 'near') P.reach(false);
+        if (a === 'far') { P.reach(true); turn('party'); }
         if (a === 'renew') { P.renew(); turn('party'); } if (a === 'close') { P.close(); turn('party'); }
         return a === 'open' ? 'party:copy' : '';
       case 'pwho': sfx('ui_pick'); ask = { kind: 'who', no: +a }; return 'pno';
@@ -104,7 +106,7 @@ function make(k) {
   return {
     row: rows, run,
     get start() { return P.on ? T.go : T.solo; },
-    pages: saved => Object.fromEntries(['party', 'party-renew', 'party-end', 'party-go'].map(n => [n, () => page(n, saved())])),
+    pages: saved => Object.fromEntries(['party', 'party-renew', 'party-end', 'party-far', 'party-go'].map(n => [n, () => page(n, saved())])),
     // 멈춤 화면 왼쪽 판. 자리를 안 주면 가진 코너 판에 얹을 단추만 준다
     list: (x, y) => (x === undefined ? button('pview:list', T.list, 236, 9, 80, 20, 7.6, { cur: false }) : panelOf(x, y, 330, 304, 8)),
     get on() { return P.on; }, get mine() { return view === 'mine'; }, get votes() { return P.votes; },
