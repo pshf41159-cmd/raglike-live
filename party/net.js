@@ -1,6 +1,8 @@
 /* 방청객 난입의 통신. 가입도 서버도 없이, 누구나 쓰는 공개 중계소(MQTT) 하나를 골라 그 위로 주고받는다.
    중계소에는 뜻 없는 방 번호와 잠근 글만 지나간다.
-   - 초대 링크: 방 번호 16 + 방 열쇠 16 + 라그 열쇠의 지문 16. 링크를 가진 사람만 방송을 풀어 볼 수 있다.
+   - 초대 링크에는 여덟 글자만 들어간다. 라그의 공개 열쇠를 오래 갈아서(15만 번) 뽑은 글자라, 같은 글자가 나오는 열쇠를 따로 만들어 라그인 척할 수 없다.
+     방 번호와 방 열쇠는 이 여덟 글자를 다시 오래 갈아서 얻는다. 그래서 링크가 짧아도 하나씩 넣어 보며 남의 방을 찾아낼 수 없다.
+     공개 열쇠를 그냥 보내면 누구나 글자를 계산할 수 있으므로, 방송이 열려 있다는 신호까지 방 열쇠로 잠근다.
    - 라그가 보내는 것은 모두 서명한다. 링크를 가진 시청자도 라그인 척할 수 없다.
    - 시청자마다 열쇠가 달라 남의 추랑이를 대신 움직일 수 없다.
    - 같은 컴퓨터나 같은 집이면 중계소를 거치지 않고 곧바로 잇는다(전화선). 이때 주고받는 것은 집 안에서만 통하는 임시 이름이라 인터넷 주소가 드러나지 않는다.
@@ -162,19 +164,26 @@ async function parcel(value) {
 }
 const unpack = async (kind, inside) => JSON.parse(dec.decode(kind === PACKED ? await stretch(inside) : inside));
 
+// ---------- 초대 링크의 여덟 글자 ----------
+// 헷갈리는 글자(0 O I l)는 쓰지 않는다
+const LETTERS = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', CODE = /^[1-9A-HJ-NP-Za-km-z]{8}$/;
+async function grind(bytes, salt, size) {
+  const key = await subtle.importKey('raw', bytes, 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 150000 }, key, size * 8));
+}
+const lettersOf = async pubs => { const b = await grind(pubs, 'raglike guest code', 16); return Array.from({ length: 8 }, (_, i) => LETTERS[(b[i * 2] << 8 | b[i * 2 + 1]) % LETTERS.length]).join(''); };
+const placeOf = async code => { const b = await grind(enc.encode(code), 'raglike guest room', 32); return { room: b.slice(0, 16), group: b.slice(16) }; };
+
 /* 자리(topic): /h 신호와 소식, /t 장면, /s 사진(장면을 못 보는 사람만 듣는다), /p/번호 한 사람에게, /u 라그에게, /e 중계소를 고를 때의 메아리 */
 
 // ---------- 라그 쪽 ----------
-const newRoom = async () => ({ room: b64(random(16)), group: b64(random(16)), sign: await born(ECDSA, ['sign', 'verify']), dh: await born(ECDH, ['deriveBits']), at: Date.now() });
-async function codeOf(secret) {
-  const print = await digest(join(publicOf(secret.sign), publicOf(secret.dh)));
-  return b64(join([1], un64(secret.room), un64(secret.group), print.subarray(0, 16)));
-}
+const newRoom = async () => ({ sign: await born(ECDSA, ['sign', 'verify']), dh: await born(ECDH, ['deriveBits']), at: Date.now() });
+const pubsOf = secret => join(publicOf(secret.sign), publicOf(secret.dh)), codeOf = secret => lettersOf(pubsOf(secret));
 /* on.state('connecting'|'open'|'down'), on.message(번호, 글, 첫 인사인지), on.direct(번호, 이어졌는가) */
 async function host(secret, on) {
-  const room = un64(secret.room), group = un64(secret.group), top = hex(room), pubs = join(publicOf(secret.sign), publicOf(secret.dh));
+  const pubs = pubsOf(secret), code = await lettersOf(pubs), { room, group } = await placeOf(code), top = hex(room);
   const signer = await secretOf(secret.sign, ECDSA, ['sign']), dh = await secretOf(secret.dh, ECDH, ['deriveBits']);
-  const wideKey = await subtle.importKey('raw', group, 'AES-GCM', false, ['encrypt']), code = await codeOf(secret);
+  const wideKey = await subtle.importKey('raw', group, 'AES-GCM', false, ['encrypt']);
   const guests = new Map(), fails = {};
   let link = null, live = true, seq = 0, chain = Promise.resolve(), waiting = 0, greetings = 30, shone = -1e9, far = false;
   const sign = async body => new Uint8Array(await subtle.sign(SHA, signer, body));
@@ -231,8 +240,8 @@ async function host(secret, on) {
     const l = link;
     if (!l || !live) return;
     shone = performance.now();
-    const body = join([BEACON], pubs, six(Date.now())), mark = await sign(body);
-    if (link === l) l.line.put(top + '/h', join(body, mark));
+    const body = join([BEACON], pubs, six(Date.now())), shut = await seal(wideKey, BEACON, join(body.subarray(1), await sign(body)));
+    if (link === l) l.line.put(top + '/h', shut);
   }
   const pulse = setInterval(() => { shine(); greetings = Math.min(30, greetings + 24); }, 2000);
 
@@ -349,13 +358,12 @@ async function mine() {
 }
 /* on.state('connecting'|'open'|'closed'|'lost'), on.wide(소식), on.tape(장면), on.shot(사진), on.close(나에게만 온 글), on.direct(이어졌는가) */
 async function guest(code, on) {
-  const raw = un64(code);
-  if (raw.length !== 49 || raw[0] !== 1) throw new Error('link');
-  const room = raw.slice(1, 17), group = raw.slice(17, 33), print = raw.slice(33), top = hex(room), me = await mine(), id = hex(me.id);
+  if (!CODE.test(code)) throw new Error('link');
+  const { room, group } = await placeOf(code), top = hex(room), me = await mine(), id = hex(me.id);
   const wideKey = await subtle.importKey('raw', group, 'AES-GCM', false, ['decrypt']);
   const lanes = { h: 0, t: 0, s: 0, p: 0 };                    // 자리마다 마지막으로 읽은 번호
   let link = null, tries = [], live = true, key = null, checker = null, heard = 0, seq = 0, inbox = Promise.resolve(), direct = Promise.resolve(), outbox = Promise.resolve(), scanAt = 0, again = 0, was = '';
-  let line = null, wired = false, rang = 0, calls = 0, redial = 0, wants = false, shots = false;
+  let line = null, wired = false, rang = 0, calls = 0, redial = 0, wants = false, shots = false, trusted = null;      // trusted: 링크의 글자와 맞는 것을 확인한 라그의 공개 열쇠
   const state = s => { if (s !== was) { was = s; on.state?.(s); } };
   function scan() {
     if (!live) return;
@@ -374,12 +382,13 @@ async function guest(code, on) {
   }
   const retry = () => { if (live && !again) { if (!wired) state(was === 'open' ? 'lost' : was || 'connecting'); again = setTimeout(scan, 1600); } };
   async function proves(data) {
-    if (data.length !== 201) return false;
-    const pubs = data.subarray(1, 131);
-    if (!same((await digest(pubs)).subarray(0, 16), print)) return false;
+    const plain = await unseal(wideKey, data, 1);
+    if (plain.length !== 200) return false;
+    const pubs = plain.slice(0, 130);
+    if (!trusted || !same(trusted, pubs)) { if (await lettersOf(pubs) !== code) return false; trusted = pubs; }
     const k = await subtle.importKey('raw', pubs.subarray(0, 65), ECDSA, false, ['verify']);
-    if (!await subtle.verify(SHA, k, data.subarray(137), data.subarray(0, 137))) return false;
-    if (Math.abs(Date.now() - num(data.subarray(131, 137))) > 864e5) return false;   // 하루 넘게 묵은 신호는 믿지 않는다
+    if (!await subtle.verify(SHA, k, plain.subarray(136), join([BEACON], plain.subarray(0, 136)))) return false;
+    if (Math.abs(Date.now() - num(plain.subarray(130, 136))) > 864e5) return false;   // 하루 넘게 묵은 신호는 믿지 않는다
     key ||= await shared(me.secret, pubs.slice(65), group, room);
     checker = k;
     return true;
@@ -485,5 +494,5 @@ async function guest(code, on) {
     stop() { live = false; clearInterval(watch); clearTimeout(again); clearTimeout(redial); drop(); for (const t of tries) t.line.stop(); link = null; },
   };
 }
-window.PARTY_NET = { host, guest, newRoom, codeOf, squeeze, stretch, TAPE, SHOT, able: () => !!(subtle && window.WebSocket && window.CompressionStream && window.DecompressionStream) };
+window.PARTY_NET = { host, guest, newRoom, codeOf, CODE, squeeze, stretch, TAPE, SHOT, able: () => !!(subtle && window.WebSocket && window.CompressionStream && window.DecompressionStream) };
 })();

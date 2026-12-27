@@ -1,5 +1,5 @@
 /* 보스방 무대에 직접 올라온 시청자 추랑이. 라그의 화면에서만 돈다.
-   관람석 벽에서 난간을 넘어 올라오고(spawn), 물건과 몸통은 한 번에 한 사람씩 쓴다(turns).
+   관람석 벽에서 난간을 넘어 올라오고(spawn), 차례 없이 저마다 제 쿨타임만 기다렸다 쓴다(use).
    걷고 뛰는 것은 시청자가 정하고(report), 물건을 쓰거나 맞는 동안은 여기서 순서 함수로 움직인다.
    sim.js는 near, stomp, quake, guard, tick만 부른다. 시청자 추랑이는 G.foes에 들어가지 않으므로 방 클리어, 보스, 코너 규칙은 그대로다. */
 (function () {
@@ -13,7 +13,7 @@ const FLY = { glove: ['props1', 5], stick: ['stick', 4], gift: ['props1', 14], p
    toy(종류, x, vx) 관람석으로 넘어간 빈 통, record(종류, ...), swap(배우, 배우), pool().
    kit는 일반 방에 넣는 물건(gifts.js)도 함께 쓰는 연장이다 */
 function make(G, on) {
-  let room = { width: 680, plats: [], floor: N.floor }, actors = [], things = [], deals = [], turns = [], gate = 0, held = 0, pool = { foe: 0, ally: 0 }, told = {}, steady = 0, now = 0, spokeAt = -999, live = false;
+  let room = { width: 680, plats: [], floor: N.floor }, actors = [], things = [], deals = [], pool = { foe: 0, ally: 0 }, steady = 0, now = 0, spokeAt = -999, live = false;
   const event = (type, extra) => G.events.push(Object.assign({ type }, extra)), sfx = (name, volume = 1) => on.sfx(name, volume);
   const boss = () => G.foes.find(f => f.boss && f.hp > 0);
   const scene = () => { const m = G.wx; return !!(m && (m.scene || m.ending) || G.scene); };
@@ -33,10 +33,7 @@ function make(G, on) {
 
   // ---------- 양쪽 편의 몫 ----------
   function spend(side, n) {
-    if (pool[side] < n) {
-      if (!told[side]) { told[side] = true; on.note(side === 'foe' ? T.spentFoe : T.spentAlly); on.pool(); }
-      return false;
-    }
+    if (pool[side] < n) return false;
     pool[side] -= n; on.pool();
     return true;
   }
@@ -57,6 +54,21 @@ function make(G, on) {
   }
   function feed(n) { const q = G.player; q.hp = Math.min(q.max, q.hp + n); num('+' + n, q.x, q.y - 58, '#8be8a8'); }
 
+  /* 방해는 몹 편이다. 방해 물건이나 몸통에 닿은 몹은 회복하고 잠깐 빨라진다(rushT는 sim.js가 센다). 보스는 1퍼센트만 회복한다.
+     by: 무엇이 닿았는가. 하나가 같은 몹을 두 번 돕지 않는다 */
+  function rouse(f, by) {
+    const seen = by.roused ||= new Set();
+    if (seen.has(f) || !(f.hp > 0) || f.bg || f.liveObj || f.liveMe || f.state === 'down' || f.state === 'spawn') return;
+    if (f.boss && (scene() || !spend('foe', 30))) return;
+    seen.add(f);
+    const n = Math.min(f.max - f.hp, Math.max(1, Math.round(f.max * (f.boss ? .01 : .3))));
+    if (n > 0) f.hp += n;
+    if (!f.boss) { f.iceT = f.snapT = 0; f.stun = 0; f.rushT = 180; }
+    num(n > 0 ? '+' + n : '기운', f.x, f.y - f.h - 10, '#ffb3cc');
+  }
+  const touch = (by, box) => { for (const f of G.foes) if (f.hp > 0 && over(box, { x: f.x - f.w / 2, y: f.y - f.h, w: f.w, h: f.h })) rouse(f, by); };
+  const front = (b, from, to, top = 44, low = 4) => ({ x: b.dir > 0 ? b.x + from : b.x - to, y: b.y - top, w: to - from, h: top - low });
+
   // ---------- 배우 ----------
   const target = (w, h, liveHit) => ({ guest: true, kind: 'guard', x: 0, y: 0, w, h, hp: 1, max: 1, scale: 1, boss: false, state: 'party', onGround: true, stun: 0, liveHit: (f, n, dir) => { liveHit(dir); return false; } });
   function force(a, run) { Object.assign(a, { free: false, run, tell: false, out: null, guard: 0, props: [], hide: false, rot: 0, emote: 0, keys: 0 }); a.epoch++; on.you(a); }
@@ -64,14 +76,14 @@ function make(G, on) {
     Object.assign(a, { free: true, run: null, act: '', tell: false, out: null, guard: 0, props: [], hide: false, rot: 0, keys: 0, emote: a.next || 0, emoteAt: now, next: 0, seen: now, last: { x: a.b.x, y: a.b.y }, off: { x: 0, y: 0 } });
     a.epoch++; a.b.roll = 0; a.b.vx = 0; on.you(a);
   }
-  const remove = a => { a.gone = true; a.g.epoch = a.epoch; actors = actors.filter(o => o !== a); cancel(a); };
+  const remove = a => { a.gone = true; a.g.epoch = a.epoch; actors = actors.filter(o => o !== a); };
   // 관람석에서 난간을 넘어 무대 가장자리로 솟는다. x는 무대 좌표, y와 vy는 관람석에서 뛰어오르던 그대로
   function spawn(g, x, y, vy) {
     x = clamp(x, 20, room.width - 20);
     const b = B.born(x, y, Math.sign(G.player.x - x) || 1);
     b.vy = vy; b.vx = b.dir * 1.7;
-    const a = { g, no: g.no, item: g.item, b, k: .72, hearts: N.hearts, mercy: 999, cool: 60, epoch: (g.epoch || 0) + 1, free: false, run: null, act: '', tell: false, out: null, guard: 0, cell: 19, props: [], rot: 0, alpha: 1, hide: false,
-      emote: 0, emoteAt: 0, next: 0, hold: false, keys: 0, slow: 0, box: 0, deal: null, swapped: false, turn: 0, seen: now, last: { x, y }, off: { x: 0, y: 0 }, px: x, py: y, gone: false, rider: null };
+    const a = { g, no: g.no, item: g.item, b, k: .72, hearts: N.hearts, mercy: 999, cools: {}, tired: 0, since: G.frame, carry: null, epoch: (g.epoch || 0) + 1, free: false, run: null, act: '', tell: false, out: null, guard: 0, cell: 19, props: [], rot: 0, alpha: 1, hide: false,
+      emote: 0, emoteAt: 0, next: 0, hold: false, keys: 0, slow: 0, box: 0, deal: null, swapped: false, seen: now, last: { x, y }, off: { x: 0, y: 0 }, px: x, py: y, gone: false, rider: null };
     a.body = target(N.w + 4, N.h, dir => struck(a, dir)); a.palm = target(60, 40, dir => struck(a, dir));
     actors.push(a); force(a, arrive(a));
   }
@@ -112,7 +124,7 @@ function make(G, on) {
   // 하트가 다 떨어졌다. 무대 앞으로 떨어져 관람석 맨 앞줄에 앉는다
   function* fallout(a, dir) {
     const b = a.b;
-    a.mercy = 999; b.vx = dir * 5; b.vy = -8.4; b.dir = -dir; cancel(a);
+    a.mercy = 999; b.vx = dir * 5; b.vy = -8.4; b.dir = -dir;
     for (let t = 0; b.y < 424 && t < 130; t++) {
       a.cell = t < 5 ? 29 + (t > 2) : 20 + Math.floor(t / 4) % 4;
       b.vy = Math.min(9, b.vy + .4); b.y += b.vy; b.x += b.vx;
@@ -126,7 +138,8 @@ function make(G, on) {
 
   // 라그의 망치에 맞았다
   function struck(a, dir) {
-    if (a.mercy > 0 || a.gone) return;
+    if (a.mercy > 0 || a.gone || ITEMS[a.item].side === 'ally') return;
+    if (a.ride) { a.ride.rider = null; a.ride = null; }
     const q = G.player, b = a.b;
     dir = Math.sign(dir) || Math.sign(b.x - q.x) || q.facing;
     a.mercy = N.mercy; flash(b.x, b.y - 24, dir); event('huntKick', { dir, mass: .8, vertical: .4 });
@@ -140,7 +153,7 @@ function make(G, on) {
   function returned(a, dir) {
     const b = opening(), q = G.player;
     stop(6); G.debug.addTension(N.hype); on.record('back', a);
-    a.cool = ITEMS[a.item].cool + 120; talk(a, 'back', .6);
+    a.cools[a.item] = ITEMS[a.item].cool + 60; talk(a, 'back', .6);
     if (a.rider) { const o = a.rider; a.rider = null; o.ride = null; sfx('bonk'); force(o, tumble(o, dir, 7)); force(a, tumble(a, dir, 5.4)); return; }      // 얹힌 택배까지 나란히 굴러간다
     if (b && (b.x - q.x) * dir > -20 && spend('ally', N.cost.boss)) { ship(a, b, dir); return; }
     force(a, BACK[a.item](a, dir));
@@ -184,6 +197,7 @@ function make(G, on) {
       let got = false;
       for (let t = 0; t < N.glove.on + 5; t++) {
         a.cell = t < 2 ? 35 : t < 5 ? 36 : 37; a.props = [['props1', t < 5 ? 1 : 2, 34, -44, 0, 0, 1]];
+        if (t > 2) touch(a, front(b, 8, N.glove.reach));
         if (!got && t > 2 && open() && ahead(b, 8, N.glove.reach)) { got = true; if (steady <= 0 && spend('foe', N.cost.push)) { shove(b.dir, N.glove.push * 7, N.glove.lift); sfx('smack', .8); flash(b.x + b.dir * 60, b.y - 24, b.dir); } }
         settle(a); yield;
       }
@@ -198,6 +212,7 @@ function make(G, on) {
       for (let t = 0; t < N.stick.on + 4 && !prey; t++) {
         a.cell = t < 2 ? 35 : t < 5 ? 36 : 37; a.props = [['stick', t < 3 ? 1 : 2, 30, -44, 0, 0, 1]];
         if (t > 1) {
+          touch(a, front(b, N.stick.inner, N.stick.reach, 40, 2));
           const box = things.find(o => o.kind === 'lunch' && !o.fly && o.left > 0 && (o.x - b.x) * d > 60 && (o.x - b.x) * d < N.stick.reach + 8 && Math.abs(o.y - b.y) < 34);
           if (box) prey = box; else if (open() && ahead(b, N.stick.inner, N.stick.reach, 40, 2) && steady <= 0) prey = spend('foe', N.cost.pull) ? 'rag' : null;
         }
@@ -236,6 +251,7 @@ function make(G, on) {
         if (b.y >= room.floor) { b.y = room.floor; land = true; }
         yield;
       }
+      touch(a, { x: b.x - 40, y: b.y - 40, w: 80, h: 42 });
       a.tell = false; b.vy = 0; b.ground = true; sfx('drop'); dust(b.x, b.y, true); event('huntKick', { dir: 1, mass: .9, vertical: .8 });
       for (let t = 0; t < 12; t++) { a.props = [['props1', 20, 0, 0, 0, 0, 1]]; yield; }
       junk('props1', 21, b.x, b.y, 34); on.toy('box', b.x, b.dir * 1.4);
@@ -285,6 +301,7 @@ function make(G, on) {
       if (Math.random() < .25) on.talk(a.g, D.BUMP.say);
       for (let t = 0; t < D.BUMP.dash && !got; t++) {
         a.cell = t < 4 ? 26 : 27; b.vx = d * 7.4; settle(a, 1);
+        if (foe) touch(a, front(b, -6, 26, 38, 2));
         if (foe) { if (open() && ahead(b, 2, 24, 38, 2)) { got = true; if (steady <= 0 && spend('foe', N.cost.bump)) shove(d, 26, 0); } }
         else { const f = G.foes.find(f => small(f) && over({ x: b.x - 6 + (d > 0 ? 0 : -18), y: b.y - 38, w: 30, h: 36 }, { x: f.x - f.w / 2, y: f.y - f.h, w: f.w, h: f.h })); if (f) { got = true; if (spend('ally', N.cost.bump)) { f.flight = null; f.vx = d * 4.5; f.stun = Math.max(f.stun, 20); } } }
         yield;
@@ -382,14 +399,13 @@ function make(G, on) {
     const to = mode => { o.mode = mode; o.t = 0; };
     o.hit = target(44, 42, dir => {
       if (o.mode === 'pop' || o.mode === 'gone') return;
-      const live = o.mode !== 'still', own = actorOf(o.owner);
+      const own = actorOf(o.owner);
       stop(6); sfx('lid'); flash(o.x, o.y - 20, dir); G.debug.addTension(N.hype); on.record('back', own || { g: o.look, item: 'gift' });
-      if (live && G.player.hp < G.player.max && spend('ally', N.cost.drink)) snack(o.x, o.y - 20);
       const b = opening();
       if (own && b && (b.x - G.player.x) * dir > -20 && spend('ally', N.cost.boss)) shipFrom(own, o, b, dir);
       else if (own) wear(own, o);
       else junk('props1', 14, o.x, o.y, 50);
-      if (own) { own.cool = Math.max(own.cool, 240); talk(own, 'back', .6); on.you(own); }
+      if (own) { own.cools.gift = Math.max(own.cools.gift || 0, 200); talk(own, 'back', .6); on.you(own); }
       to('gone');
     });
     o.tick = () => {
@@ -400,7 +416,7 @@ function make(G, on) {
       else if (o.mode === 'ready') {
         const k = o.t % 84; o.cell = k < 34 ? 8 + (Math.floor(k / 5) % 2) : k < 50 ? 10 : 8;
         if (o.t > N.gift.shake && open() && Math.abs(q.x - o.x) < 19 && q.y > o.y - 12 && q.y < o.y + 8 && q.vy >= 0) {
-          to('pop'); sfx('open', .8);
+          to('pop'); sfx('open', .8); touch(o, { x: o.x - 60, y: o.y - 60, w: 120, h: 62 });
           if (spend('foe', N.cost.pop)) { bruise(N.hurt.gift, o.x); q.vy = -9.4; q.vx = 0; q.onGround = false; q.jumps = 0; }
         }
       } else if (o.mode === 'pop') { o.cell = o.t < 5 ? 11 : o.t < 30 ? 12 : o.t < 40 ? 13 : 14; o.alpha = Math.min(1, (74 - o.t) / 14); if (o.t > 73) return false; }
@@ -408,10 +424,6 @@ function make(G, on) {
       return true;
     };
     things.push(o);
-  }
-  // 맞은 선물 상자에서 튀어나온 물병이 라그에게 간다
-  function snack(x, y) {
-    things.push({ sheet: 'bottle', cell: 0, x, y, dir: 1, rot: 0, layer: 'front', t: 0, tick() { const q = G.player; this.rot += .4; this.x += (q.x - this.x) * .16; this.y += (q.y - 30 - this.y) * .16 - Math.max(0, 4 - this.t * .4); if (this.t < 18) return true; feed(N.heal.bottle); sfx('catch', .7); return false; } });
   }
   function wear(a, o) {
     things.push({ sheet: 'props1', cell: 15, x: o.x, y: o.y - 30, dir: 1, rot: 0, layer: 'front', t: 0, tick() {
@@ -442,8 +454,6 @@ function make(G, on) {
         o.cell = 1 + Math.floor(o.roll / 9) % 4;
         const box = { x: o.x - 11, y: o.y - 16, w: 22, h: 16 };
         if (q.hp < q.max && G.state === 'play' && !scene() && !q.hidden && over(box, ragBox())) { if (spend('ally', N.cost.drink)) { feed(N.heal.bottle); sfx('catch'); } o.mode = 'empty'; o.t = 0; o.cell = 5; return true; }
-        const f = o.t > 14 && G.foes.find(f => small(f) && over(box, { x: f.x - f.w / 2, y: f.y - f.h, w: f.w, h: f.h }));
-        if (f) { const n = Math.min(f.max - f.hp, Math.round(f.max * .25)); if (n > 0) { f.hp += n; num('+' + n, f.x, f.y - f.h - 10, '#ffb3cc'); } sfx('catch', .6); o.mode = 'empty'; o.t = 0; o.cell = 6; return true; }      // 졸개가 먼저 마셨다
         if (o.t > N.bottle.life) o.alpha = 1 - (o.t - N.bottle.life) / 20;
         return o.t < N.bottle.life + 20;
       }
@@ -542,7 +552,7 @@ function make(G, on) {
       if (a.deal !== deal || o.deal !== deal) return false;
       const off = !a.hold || !o.hold || a.gone || o.gone;
       if (!off && ++deal.t < N.trade.hold) return true;
-      if (!off) { [a.item, o.item] = [o.item, a.item]; [a.cool, o.cool] = [o.cool, a.cool]; a.swapped = o.swapped = true; a.next = o.next = 2; sfx('swap'); on.swap(a, o); }
+      if (!off) { [a.item, o.item] = [o.item, a.item]; a.swapped = o.swapped = true; a.next = o.next = 2; sfx('swap'); on.swap(a, o); }
       for (const s of [a, o]) { s.deal = null; if (!s.gone) release(s); }
       return false;
     });
@@ -561,52 +571,50 @@ function make(G, on) {
     a.seen = now; a.last = { x, y };
     x = clamp(x, 13, room.width - 13); y = clamp(y, -60, room.floor);
     a.off = { x: clamp(b.x + a.off.x - x, -60, 60), y: clamp(b.y + a.off.y - y, -60, 60) };
-    Object.assign(b, { x, y, vx: clamp(vx, -4, 4), vy: clamp(vy, -9, 8), dir: dir < 0 ? -1 : 1, ground: !!ground }); a.keys = keys & 7;
+    Object.assign(b, { x, y, vx: clamp(vx, -9, 9), vy: clamp(vy, -9, 8), dir: dir < 0 ? -1 : 1, ground: !!ground }); a.keys = keys & 7;
     const n = emote > 0 && emote < 5 ? emote : 0;
     if (n !== a.emote) { a.emote = n; a.emoteAt = now; }
   }
-  // 누른 순서대로 한 사람씩 쓴다. 기다리는 동안에는 평소처럼 움직이고, 차례가 오면 그때 선 자리와 방향으로 쓴다. 다시 누르면 빠진다
+  // 제 쿨타임만 끝났으면 언제든 쓴다. item이 없으면 몸통. 신의 손을 가진 동안은 쿨타임이 없다
   function use(no, item, x, y, dir, epoch) {
-    const a = actorOf(no);
+    const a = actorOf(no), mighty = a?.g.god > performance.now();
     if (!a || !live || scene() || G.state !== 'play') return;
-    if (turns.some(q => q.a === a)) { cancel(a); on.you(a); return; }
-    if (!a.free || epoch !== a.epoch || item && a.cool > 0 || !item && a.tired > 0) { on.you(a); return; }
+    if (item && ITEMS[item]?.side !== ITEMS[a.item].side) return;
+    if (!a.free || a.deal || epoch !== a.epoch || !mighty && (item ? a.cools[item] > 12 : a.tired > 6)) { on.you(a); return; }
     if (Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x - a.b.x, y - a.b.y) < 60) { a.b.x = clamp(x, 13, room.width - 13); a.b.y = clamp(y, 0, room.floor); }
-    a.b.dir = dir < 0 ? -1 : 1;
-    turns.push({ a, item }); a.turn = turns.length; on.you(a);
+    a.b.dir = dir < 0 ? -1 : 1; a.box = 0; a.roused = null;
+    if (item) { a.item = item; if (!mighty) a.cools[item] = ITEMS[item].cool; } else if (!mighty) a.tired = D.BUMP.cool;
+    force(a, USE[item || 'bump'](a)); a.act = item || 'bump'; a.tell = false;
   }
-  function places() { turns.forEach((q, i) => { if (q.a.turn !== i + 1) { q.a.turn = i + 1; on.you(q.a); } }); }
-  function cancel(a) { if (!turns.some(q => q.a === a)) return; turns = turns.filter(q => q.a !== a); a.turn = 0; places(); }
   // 보스가 막 큰 기술을 시작했으면 잠깐 기다렸다가 부른다
   const bossFirst = () => { const m = G.wx; return !!m && !m.scene && !!(m.duel ? !m.resting && m.t - m.moveAt < 40 : m.hunt && m.stage === 'prepare'); };
-  function nextTurn() {
-    if (gate > 0) { gate--; return; }
-    if (!turns.length) { held = 0; return; }
-    if (held < 40 && bossFirst()) { held++; return; }
-    const q = turns.find(q => q.a.free && !q.a.deal && !q.a.g.blind);      // 무대가 안 보이는 사람의 차례는 맡아 둔다
-    if (!q) return;
-    const { a, item } = q, act = item ? a.item : 'bump';
-    held = 0; gate = N.turn; cancel(a); a.box = 0;
-    if (item) a.cool = ITEMS[a.item].cool; else a.tired = D.BUMP.cool;
-    force(a, USE[act](a)); a.act = act; a.tell = false;
+  // ---------- 라그가 잡아서 옮긴다 ----------
+  function* carried(a) {
+    const b = a.b;
+    a.mercy = 999;
+    for (let t = 0; a.carry && t < 420; t++) { b.x += (clamp(a.carry.x, 14, room.width - 14) - b.x) * .45; b.y += (clamp(a.carry.y, 30, room.floor) - b.y) * .45; b.vx = b.vy = 0; b.ground = false; a.cell = 29 + Math.floor(t / 7) % 2; yield; }
+    const v = a.fling || 0; a.carry = null; a.fling = 0; a.mercy = N.mercy;
+    yield* tumble(a, Math.sign(v) || b.dir, clamp(Math.abs(v), 1.4, 9), 12);
   }
+  function grab(no) { const a = actorOf(no); if (!a || !a.free || a.deal || a.rider || a.ride || scene()) return null; a.carry = { x: a.b.x, y: a.b.y }; a.fling = 0; force(a, carried(a)); return a; }
+  function letGo(a, v) { if (!a.carry) return; a.fling = v; a.carry = null; }
   // 스스로 내려간다
   function goDown(no) { const a = actorOf(no); if (!a || !a.free || a.deal || !live) return; a.byself = true; sfx('spring', .5); force(a, fallout(a, a.b.x < room.width / 2 ? -1 : 1)); }
 
   // ---------- 한 틱 ----------
   function enter() {
     const L = G.layout;
-    room = { width: L.width, plats: L.plats || [], floor: N.floor }; actors = []; things = []; deals = []; turns = []; gate = held = 0; told = {}; steady = 0; live = true;
+    room = { width: L.width, plats: L.plats || [], floor: N.floor }; actors = []; things = []; deals = []; steady = 0; live = true;
     pool = { foe: N.bossPool, ally: N.bossPool }; on.pool();
   }
   function tick() {
     now++; if (steady > 0) steady--;
     if (!live) return;
-    if (!scene()) nextTurn();
+    for (const side in pool) pool[side] = Math.min(N.bossPool, pool[side] + N.refill);
     for (const a of actors.slice()) {
       const b = a.b;
       a.px = b.x + a.off.x; a.py = b.y + a.off.y;
-      if (a.mercy > 0) a.mercy--; if (a.cool > 0) a.cool--; if (a.tired > 0) a.tired--; if (a.box > 0) a.box--;
+      if (a.mercy > 0) a.mercy--; for (const n in a.cools) if (a.cools[n] > 0) a.cools[n]--; if (a.tired > 0) a.tired--; if (a.box > 0) a.box--;
       if (a.slow > 0 && --a.slow === 0) on.you(a);
       b.slow = a.slow > 0;
       if (a.run) { const run = a.run; if (run.next().done && a.run === run && !a.gone) release(a); }
@@ -627,7 +635,8 @@ function make(G, on) {
     things = things.filter((o, i) => { if (i >= born) return true; o.t++; return o.tick() !== false; });
     trades();
   }
-  const hittable = () => { const list = []; for (const a of actors) if (!a.gone && a.mercy <= 0 && a.b.y > 0) { list.push(a.body); if (a.out && a.tell) list.push(a.palm); } for (const o of things) if (o.hit && !(o.alpha < 1)) list.push(o.hit); return list; };
+  // 망치에 맞는 것은 방해뿐이다. 도움 추랑이와 도움 물건은 그냥 지나간다
+  const hittable = () => { const list = []; for (const a of actors) if (!a.gone && a.mercy <= 0 && a.b.y > 0 && ITEMS[a.item].side === 'foe') { list.push(a.body); if (a.out && a.tell) list.push(a.palm); } for (const o of things) if (o.hit && o.kind === 'gift' && !(o.alpha < 1)) list.push(o.hit); return list; };
   // 망치가 훑는 목록 뒤에 시청자 추랑이를 붙인다
   function near(foes) { if (!live) return foes; const list = hittable(); return list.length ? foes.concat(list) : foes; }
   function stomp(feet) { const f = live && hittable().find(f => over(feet, { x: f.x - f.w / 2, y: f.y - f.h, w: f.w, h: f.h })); if (!f) return false; f.liveHit(f, 0, Math.sign(f.x - G.player.x)); return true; }
@@ -657,13 +666,13 @@ function make(G, on) {
       const m = { x: a.px + (x - a.px) * k, y: a.py + (y - a.py) * k, cell: a.cell, dir: a.b.dir, k: a.k || 1, alpha: a.mercy > 0 && a.mercy < 900 && a.free && now % 8 < 3 ? .55 : a.alpha, rot: a.rot, hide: a.hide, props };
       TAPE.guest(c, a.no, a.g.look, m);
       const q = c.getTransform(), u = c.canvas.width / 640;            // 이름표를 얹을 화면 자리
-      a.sx = (q.a * m.x + q.c * m.y + q.e) / u; a.sy = (q.b * m.x + q.d * m.y + q.f) / u;
+      a.sk = q.a / u; a.sx = (q.a * m.x + q.c * m.y + q.e) / u; a.sy = (q.b * m.x + q.d * m.y + q.f) / u;
     }
   }
   return {
-    enter, spawn, tick, near, stomp, quake, guard, draw, report, use, goDown, opening,
-    kit: { event, sfx, scene, open, over, ragBox, small, stop, flash, dust, num, shove, bruise, feed, target, get steady() { return steady; } },
-    close() { live = false; for (const a of actors) a.g.epoch = a.epoch; actors = []; things = []; deals = []; turns = []; },
+    enter, spawn, tick, near, stomp, quake, guard, draw, report, use, goDown, opening, grab, letGo,
+    kit: { event, sfx, scene, open, over, ragBox, small, stop, flash, dust, num, shove, bruise, feed, target, rouse, get steady() { return steady; } },
+    close() { live = false; for (const a of actors) a.g.epoch = a.epoch; actors = []; things = []; deals = []; },
     drop(no) { const a = actorOf(no); if (a) { if (a.deal) { const o = a.deal.a === a ? a.deal.o : a.deal.a; a.deal = o.deal = null; release(o); } if (a.rider) a.rider.ride = null; if (a.ride) a.ride.rider = null; remove(a); } },
     get live() { return live; }, get busy() { return bossFirst(); }, get actors() { return actors; }, get pool() { return pool; }, get room() { return room; }, actorOf,
   };

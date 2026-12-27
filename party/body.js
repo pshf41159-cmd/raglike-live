@@ -14,14 +14,14 @@ function fall(b, room, drop) {
   if (b.vy >= 0 && !drop) for (const [px, py, pw] of room.plats) if (was <= py + .01 && b.y >= py && b.x + 10 > px && b.x - 10 < px + pw) { b.y = py; b.vy = 0; b.ground = true; break; }
   if (b.y >= room.floor) { b.y = room.floor; b.vy = 0; b.ground = true; }
 }
-// keys: left, right, jump(누른 순간), down
+// keys: left, right, jump(누른 순간), drop(발판에서 내려가기)
 function walk(b, keys, room) {
   const want = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), top = N.walk * (room.pace || 1) * (b.slow ? .45 : 1), was = b.x;
   if (want) b.dir = want;
   // 쿠션에서 튕겨 나온 기세. 잠깐은 방향 단추보다 이 힘이 세다
   if (b.fling > 0) { b.fling--; b.vx = b.vx * .985 + (want * b.vx < 0 ? want * .2 : 0); }
   else b.vx += clamp(want * top - b.vx, b.ground ? -.6 : -.34, b.ground ? .6 : .34);
-  const through = keys.down && b.ground && b.y < room.floor - 1;
+  const through = keys.drop && b.ground && b.y < room.floor - 1;
   if (keys.jump && b.ground && !through) { b.vy = -N.jump * (room.leap || 1); b.ground = false; }
   fall(b, room, through);
   b.roll = b.ground && Math.abs(b.vx) > .5 ? b.roll + Math.abs(b.x - was) / (room.pace || 1) : 0;

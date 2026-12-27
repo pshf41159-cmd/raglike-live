@@ -100,6 +100,7 @@ function end() {
   if (key) { items.push({ key, nums }); key = ''; nums = []; }
   return target ? items : null;
 }
+// 라그 화면에서는 라그와 보스가 또렷하도록 시청자 추랑이를 반쯤 비치게 그린다.
 // 시청자 추랑이는 그림이 아니라 '몇 번 손님이 어떤 자세인지'로 적는다. 꾸밈은 시청자 화면이 명단을 보고 입힌다
 function guest(c, no, look, m) {
   if (on && mine(c)) {
@@ -107,7 +108,7 @@ function guest(c, no, look, m) {
     put(GUEST, props.length, [no, m.x, m.y, m.cell, m.dir, m.k || 1, m.alpha ?? 1, m.rot || 0, m.hide ? 1 : 0, ...props.flatMap(([sheet, i, dx, dy, rot, flag, size]) => [PAINT.LIST.indexOf(sheet), i, dx, dy, rot || 0, flag || 0, size || 1])]);
   }
   hush++;
-  try { PAINT.guest(c, look, m); } finally { hush--; }
+  try { PAINT.guest(c, look, { ...m, alpha: (m.alpha ?? 1) * .5 }); } finally { hush--; }
 }
 const quiet = run => { hush++; try { run(); } finally { hush--; } };
 

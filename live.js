@@ -2,7 +2,12 @@
 (function () {
   'use strict';
   const room = new URLSearchParams(location.search).get('live');
-  if (!room || !/^[0-9a-f]{24}$/.test(room)) return;
+  const linked = !!room && /^[0-9a-f]{24}$/.test(room);
+  // 주소에 ?live= 가 없어도 시청자가 「신의 손」을 얻으면 조종 명령만 깨운다(party/host.js)
+  let woke = null;
+  window.LIVE_WAKE = () => (woke = woke || boot());
+  if (linked) window.LIVE_WAKE();
+  function boot() {
   const G = window.RAG, D = window.DATA, L = window.LIVE;
   const directors = new Set();
 
@@ -316,5 +321,7 @@
   setInterval(() => { if (G.state !== 'play') clearScreen(); }, 300);
   setInterval(() => { for (const c of directors) if (c.open) c.send(status()); }, 1000);
   const start = () => L.load().then(open).catch((e) => { console.warn('live:', e.message); setTimeout(start, 10000); });
-  start();
+  if (linked) start();
+  return { run, play: P };
+  }
 })();

@@ -1,9 +1,9 @@
 /* 게임패드. 단추를 키보드 키로 바꿔 보내므로 나머지 코드는 패드를 몰라도 된다.
-   싸움: 왼쪽 스틱·십자 이동, A 점프, X 망치, Y 기술, RB 기술 2, B·RT 대시, LB 망치 바꾸기, START 멈춤
+   싸움: 왼쪽 스틱·십자 이동, A 점프, X 망치, Y 기술, RB 기술 2, B·RT 대시, LB 망치 바꾸기, BACK 도움 요청(온라인), START 멈춤
    메뉴: 십자 고르기, A 결정, B 뒤로, X 다시 뽑기, Y 넘기기 */
 (function () {
 'use strict';
-const FIGHT = { 0: 'Space', 1: 'ControlLeft', 2: 'KeyZ', 3: 'KeyX', 4: 'KeyV', 5: 'KeyC', 7: 'ControlLeft', 9: 'Escape', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
+const FIGHT = { 0: 'Space', 1: 'ControlLeft', 2: 'KeyZ', 3: 'KeyX', 4: 'KeyV', 5: 'KeyC', 7: 'ControlLeft', 8: 'KeyQ', 9: 'Escape', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
 const MENU = { 0: 'Enter', 1: 'KeyX', 2: 'KeyR', 3: 'Tab', 8: 'Tab', 9: 'Escape', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
 const STICK = { on: .52, off: .34 }, REPEAT = { first: 380, next: 130 };
 

@@ -131,6 +131,7 @@ function updateBgm() {
   if (calm) want = calm;   // 보스 앞에서 방송을 껐어도 방송실에서는 방송실 곡
   readyBgm(want);
   const fresh = !!want && BGM.on(want), song = fresh ? 'new/' + want : BGM.OLD[want] || want;
+  window.PARTY?.tune(fresh ? want : '', calm || G.state !== 'play' ? 0 : boss ? 2 : G.foes.some(f => f.hp > 0 && !f.bg) ? 1 : 0, paused);
   if (song !== bgmSong) {
     if (bgmPlayer) bgmPlayer.stop();
     bgmSong = song;
@@ -147,6 +148,8 @@ function updateBgm() {
 }
 
 const sfx=window.ENGINE.createSfx(SFX_MANIFEST,()=>audio,()=>muted,()=>opt().sfx);
+// 라그에게 들리는 소리는 시청자 화면에도 알린다
+{ const play=sfx.play; sfx.play=(name,gain=1)=>{ const ok=play(name,gain); if(ok) window.PARTY?.heard(name,gain*(SFX_MANIFEST[name]?.volume??1)); return ok; }; }
 const impact=window.createImpact(G,tone,img,ready,sfx);
 // 사건을 소리 열 가지에 잇는다. 여기서 재생되면 합성음은 내지 않는다.
 const SFX_EVENT={
@@ -319,9 +322,10 @@ function readInput() {
   input.space = held.has('Space') && !blocked.has('Space');   // 겜블러: 걸린 판돈 챙기기
   for (const action of tapped) input[action] = true;
   input.taps = new Set(tapped);
-  return input;
+  return window.PARTY?.drive(input) || input;      // 도움 추랑이가 빙의했으면 그 사람의 손으로 움직인다
 }
 function press(code) {
+  if (code === 'KeyQ') { if (G.state === 'play' && !paused) window.PARTY?.plead(); return; }      // 온라인을 켰을 때만: 시청자에게 도움 요청
   const action = KEYMAP[code];
   if (!action) return;
   if (inputLock.active) { blocked.add(code); return; }

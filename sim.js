@@ -3336,6 +3336,7 @@ function createGame(rng = Math.random) {
       const n0 = G.shots.length;
       const foot=f.x;
       (f.boss ? updateBoss : updateFoe)(f);
+      if (f.rushT > 0 && !(--f.rushT % 3) && !f.boss && f.hp > 0 && G.state === 'play' && !G.wx?.scene) updateFoe(f);      // 방해 물건에 닿아 기운이 난 몹은 세 번에 한 번 더 움직인다
       if(!f.boss && C.sprites.gear[f.kind]){
         const since=G.frame-f.recoverAt;
         const state=f.state==='down'?'dead':f.hurt>0?'hit':f.state==='tell'||f.state==='note'?'windup':

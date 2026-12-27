@@ -48,6 +48,9 @@ const ACT = {
   // Z. 어깨로 파고든다. 쿠션에 박으면 그대로 튕겨 나온다
   shove: { n: 17, start(p, b, a) { b.dir = a.dir; }, move(b, t, a, p) { b.vx = t < 13 ? a.dir * S.dash : b.vx * .84; B.fall(b, ROOM, false); const side = wall(b); if (side) { p.act = null; return press(b, side); } }, cell: t => t < 3 ? 25 : t < 14 ? 27 : 37 },
   tumble: knocked,
+  // 라그가 마우스로 들고 있다. 자리는 라그 화면이 정한다
+  held: { n: 420, move(b) { b.vx = b.vy = 0; b.ground = false; }, cell: t => 29 + Math.floor(t / 7) % 2 },
+  tossed: { ...knocked, n: 84, start(p, b, a) { b.vx = a.dir * a.v; b.vy = -3; b.ground = false; b.dir = -a.dir; }, move(b) { glide(b, .955); rebound(b, .75); }, cell: (t, a, b) => !b.ground || t < 60 && Math.abs(b.vx) > .9 ? rolling(t) : t < 74 ? 31 : 38 },
   // 같이 시킨 분들. 뛰던 기세 그대로 배로 마루를 닦는다
   trip: { n: 72, start(p, b, a) { b.vx = a.dir * Math.max(4.6, a.v); b.dir = a.dir; b.vy = -2.2; b.ground = false; }, move(b) { glide(b, .955); rebound(b, .6); }, cell: (t, a, b) => t < 5 ? 29 : t < 46 ? 28 : t < 62 ? 31 : 38 },
   // 층간 소음. 엉덩방아
@@ -239,7 +242,7 @@ function draw(c, v) {
     if (g.lid) props.push(['props1', 15, 0, 16, 0, 2, 1]);
     if (p.b.ground && !gone) shade(c, x, FLOOR + .5, 13 * k / SIZE);
     A?.under?.(c, x, y, a.t, a);
-    PAINT.guest(c, g.look, { x, y, cell: cellOf(p, t, v.seated, g.no), dir: p.b.dir, k, alpha: g.dim ? .45 : 1, rot: A?.rot ? A.rot(a.t) : 0, hide: !!g.wear || gone, props });
+    PAINT.guest(c, g.look, { x, y, cell: cellOf(p, t, v.seated, g.no), dir: p.b.dir, k, alpha: g.dim ? .45 : v.me && g.no !== v.me ? .34 : 1, rot: A?.rot ? A.rot(a.t) : 0, hide: !!g.wear || gone, props });
     A?.over?.(c, x, y, a.t, a);
     if (p.deco?.n === 'egg') { const hop = Math.abs(Math.sin(p.deco.t * .16)); PAINT.stamp(c, 'box2', hop > .25 ? 15 : 14, p.deco.x, FLOOR + (hop > .25 ? -5 - hop * 9 : 1), { k: .95, rot: hop > .25 ? p.deco.t * .12 : 0 }); }
     if (few || g.no === v.me || g.no === v.hover || g.no === v.called || g.say && t - g.say.at < 200) tags.push([g, x, Math.min(y, FLOOR) - tall - 3.5 - (g.wear || g.lid ? 8 : 0), 1 + p.big * .7]);
@@ -250,19 +253,19 @@ function draw(c, v) {
   if (Q.b) PAINT.stamp(c, 'props2', 0, Q.b[0], Q.b[1] - 14, { k: .64, rot: Q.b[2] });                                 // 굴러다니는 양동이
   for (const o of v.toys || []) PAINT.stamp(c, o.kind === 'bucket' ? 'props2' : 'props1', o.kind === 'bucket' ? 5 : 21, o.x, o.y, { k: .66, rot: o.rot });
   for (const o of drops) { const k = Math.min(1, (o.t + mix) / FALL), [sheet, cell, s] = FLY[o.gift] || FLY.pail, x = o.x + (o.p.b.x - o.x) * k; PAINT.stamp(c, sheet, cell, x, TOP - 34 + k * k * (FLOOR - 22 - TOP + 34), { k: s, rot: k * 5 * (o.p.b.x < o.x ? -1 : 1) }); }
-  for (const [g, x, y, k] of tags) PAINT.tag(c, shorten(g.name, 10), fight ? '' : g.side, clamp(x, 24, W - 24), y, 6.6 * k, g.no === v.me ? '#a4dacb' : g.no === v.called ? '#ffe2a8' : '#f4ecd8');
+  for (const [g, x, y, k] of tags) faint(c, v.me && g.no !== v.me, () => PAINT.tag(c, shorten(g.name, 10), fight ? '' : g.side, clamp(x, 24, W - 24), y, 6.6 * k, g.no === v.me ? '#a4dacb' : g.no === v.called ? '#ffe2a8' : '#f4ecd8'));
   for (const z of v.zones || []) if (z.n > 0 || z.label) PAINT.txt(c, z.label + (z.n > 0 ? (z.label ? '  ' : '') + z.n + '명' : ''), z.x, TOP + 10, 8, z.n > 0 ? '#ffe2a8' : '#aeb9d6', 'center');
   for (const g of v.stage || []) {
     if (g.x == null) continue;
     const y = Math.max(16, g.y - 53);
+    c.save(); if (!g.me) c.globalAlpha = .5;
     PAINT.tag(c, shorten(g.name, 10), g.side, clamp(g.x, 26, W - 26), y, 7.4, g.me ? '#a4dacb' : '#f4ecd8');
     if (g.hearts < N.hearts || t - g.crack < 60 || g.me) PAINT.hearts(c, g.hearts, clamp(g.x, 26, W - 26), y - 11, .52, t - g.crack < 40);
+    c.restore();
     if (g.say && t - g.say.at < g.say.life) says.push([g.say, g.x, y - (g.hearts < N.hearts || g.me ? 17 : 9), 1]);
   }
   for (const [s, x, y, k] of says) PAINT.bubble(c, s.text, clamp(x, 8, W - 8), y, { size: 7.8 * k, w: 118 * k, alpha: Math.min(1, (t - s.at) / 5, (s.at + s.life - t) / 14) });
   if (v.label) PAINT.txt(c, v.label, W / 2, TOP + 11, 8.6, '#ffe2a8', 'center');
-  // 라그가 보는 다음 물건
-  if (v.next) { PAINT.txt(c, v.next.text, W - 10, TOP - 6, 8.6, v.next.color, 'right'); if (v.next.sub) PAINT.txt(c, v.next.sub, W - 10, TOP - 17, 7.6, '#cdd4e8', 'right'); }
   // 알림. 싸우는 동안은 왼쪽 위, 고르는 동안은 관람석 위
   (v.notes || []).slice(-3).forEach((o, i, all) => {
     const a = Math.min(1, (t - o.at) / 6, (o.at + o.life - t) / 20);
@@ -273,6 +276,8 @@ function draw(c, v) {
     c.restore();
   });
 }
+// 시청자 화면에서는 나 말고 다른 추랑이를 흐리게 둔다
+function faint(c, yes, run) { if (!yes) { run(); return; } c.save(); c.globalAlpha = .45; run(); c.restore(); }
 function shade(c, x, y, r) { c.fillStyle = 'rgba(10,6,14,.42)'; c.beginPath(); c.ellipse(x, y, r, 2.4, 0, 0, Math.PI * 2); c.fill(); }
 // 누른 자리에 있는 추랑이
 function at(list, x, y) {
