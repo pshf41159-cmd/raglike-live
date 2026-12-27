@@ -254,20 +254,30 @@ function want(g, item) {
   carry(g, item); api.tell(g.id, { k: 'next', i: item }); bump();
 }
 // 관람석에서 물건을 넣는다. 순서는 없고, 하나를 넣으면 그 사람의 물건이 모두 함께 쉰다(restTill)
+// 라그가 고르거나 이야기하는 중에 쓴 것은 버리지 않고 하나를 맡아 두었다가(held) 싸움이 시작되면 넣는다. 쿨타임은 들어갈 때부터 돈다
+const fighting = () => (mode === 'room' || mode === 'stage') && !waiting && G.state === 'play' && !quietRoom() && !G.host.paused() && !filming() && !(G.clearTimer > 0) && G.player?.hp > 0;
 function ordered(g, gift) {
   if (!Object.hasOwn(GIFTS, gift)) return;
-  const o = GIFTS[gift], t = now(), q = G.player, god = mighty(g), left = god ? 0 : Math.max(0, (g.restTill || 0) - t), reply = (w, c = Math.round(left)) => api.tell(g.id, { k: 'did', w, i: gift, c });
-  if (document.hidden || t - frameAt > 700) return reply('dark');                 // 라그의 창이 가려져 게임이 멈춰 있다. 쿨타임을 쓰지 않고 알려 준다
-  if (mode !== 'room' && mode !== 'stage' || waiting || g.on || G.state !== 'play' || quietRoom() || G.host.paused() || filming() || G.clearTimer > 0 || !q || q.hp <= 0) return reply('fold');
-  if (o.room && G.isBossRoom()) return reply('boss');
+  const o = GIFTS[gift], t = now(), god = mighty(g), left = god ? 0 : Math.max(0, (g.restTill || 0) - t), reply = (w, c = Math.round(left)) => api.tell(g.id, { k: 'did', w, i: gift, c });
   if (left > 250) return reply('cool');
+  const dark = document.hidden || t - frameAt > 700;                              // 라그의 창이 가려져 게임이 멈춰 있다
+  if (dark || g.on || !fighting()) { g.held = gift; return reply(dark ? 'dark' : 'hold'); }
+  if (o.room && G.isBossRoom()) return reply('boss');
   if (!god && t - (g.sentAt || -1e9) < 250) return reply('cool', 300);
   if (!gifts.roomFor(gift, god)) return reply('busy');
-  g.sentAt = t; g.played++; g.restTill = god ? 0 : t + GRADES[o.grade].cool;
+  g.held = ''; g.sentAt = t; g.played++; g.restTill = god ? 0 : t + GRADES[o.grade].cool;
   gifts.start(gift, g.no, cut(g.name, 10)); reply('ok', god ? 0 : GRADES[o.grade].cool);
 }
-// 예고만 하고 못 들어간 물건은 쿨타임을 돌려준다
-function refund(list) { for (const [gift, no] of list) { const g = byNo(no); if (g) { g.restTill = 0; api.tell(g.id, { k: 'did', w: 'ok', i: gift, c: 0 }); } } }
+// 맡아 둔 것을 한 사람씩 넣는다. 자리가 없거나 보스방에 못 넣는 것이면 더 기다린다
+let heldGap = 0;
+function deliver() {
+  if (heldGap > 0) { heldGap--; return; }
+  if (!fighting()) return;
+  const boss = G.isBossRoom(), g = [...guests.values()].find(g => g.held && !g.on && !(boss && GIFTS[g.held].room) && gifts.roomFor(g.held, mighty(g)) && (mighty(g) || (g.restTill || 0) <= now()));
+  if (g) { heldGap = 14; ordered(g, g.held); }
+}
+// 예고만 하고 못 들어간 물건은 쿨타임을 돌려주고, 다음 싸움까지 맡아 둔다
+function refund(list) { for (const [gift, no] of list) { const g = byNo(no); if (g) { g.restTill = 0; g.held ||= gift; api.tell(g.id, { k: 'did', w: 'hold', i: g.held, c: 0 }); } } }
 // 라그의 지목. 불린 사람은 가운데로 나오면 크게 보인다
 function call(g) { if (mode !== 'cards' && mode !== 'lobby') return; called = called === g.no ? 0 : g.no; if (called) note(fill(T.call, { 이름: g.name }), '#ffe2a8'); G.host.sfx('ui_pick', .7); bump(); }
 
@@ -287,7 +297,7 @@ const list = () => [...guests.values()].filter(g => !g.on);
 // ---------- 일반 방 ----------
 const quietRoom = () => G.job?.kind === 'tale';
 const filming = () => { const m = G.wx; return !!(m && (m.scene || m.ending) || G.scene); };
-function lane() { gifts.tick(); if (G.clearTimer > 0 && gifts.now.some(c => c.tell)) refund(gifts.cancel(true)); }
+function lane() { deliver(); gifts.tick(); if (G.clearTimer > 0 && gifts.now.some(c => c.tell)) refund(gifts.cancel(true)); }
 
 // ---------- 도움 요청과 빙의 ----------
 /* 라그가 Q를 누르면 도움 추랑이 모두에게 알린다. 먼저 나선 한 사람이 라그의 몸을 잠깐(N.help.ride) 대신 움직인다.

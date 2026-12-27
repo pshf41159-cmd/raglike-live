@@ -3,7 +3,7 @@
    장면이 늦어도 관람석은 바로 움직인다. 놓친 소식은 번호를 견주어 보고 모자란 것만 다시 달라고 한다. */
 (function () {
 'use strict';
-const D = window.PARTY_DATA, { N, ITEMS, GIFTS, GRADES, GAMES, BUMP, SIDES, OUTFITS, HATS, COLORS, EMOTES, TEXT: T, fill, lookOf } = D, S = N.strip;
+const D = window.PARTY_DATA, { AS, N, ITEMS, GIFTS, GRADES, GAMES, BUMP, SIDES, OUTFITS, HATS, COLORS, EMOTES, TEXT: T, fill, lookOf } = D, S = N.strip;
 const NET = window.PARTY_NET, PAINT = window.PARTY_PAINT, B = window.PARTY_BODY, Y = window.PARTY_GALLERY, { clamp } = B;
 const $ = id => document.getElementById(id), now = () => performance.now(), rnd = n => Math.floor(Math.random() * n);
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
@@ -133,7 +133,7 @@ const form = (() => {
 // ---------- 연결 ----------
 let room = null, code = location.hash.slice(1), boot = '', welcome = false, welcomeAt = 0, helloAt = 0, askAt = 0, refused = '', saidAt = 0, turn = 0, cut = false, dialed = null, dialAt = -1e9, offered = false;
 /* 내 처지. on 무대에 있다, free 무대에서 내 뜻대로 움직일 수 있다, epoch 무대의 몸 번호, ep 관람석에서 라그가 시킨 마지막 몸짓 번호(acted는 그것을 실제로 한 번호) */
-const me = { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, item: self.item, base: self.item, wants: '', hearts: N.hearts, cools: {}, of: 0, rest: { till: 0, of: 1 }, page: 0, hop: 1, tired: 0, slow: false, mute: false, up: false, upAt: 0, rode: false, healAt: 0, dashAt: -99,
+const me = { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, item: self.item, base: self.item, wants: '', hearts: N.hearts, cools: {}, of: 0, rest: { till: 0, of: 1 }, held: '', page: 0, hop: 1, tired: 0, slow: false, mute: false, up: false, upAt: 0, rode: false, healAt: 0, dashAt: -99,
   b: B.born(320, 200), px: 320, py: 200, p: Y.puppet(320), emote: 0, emoteAt: 0, hold: false, switchAt: 0, lostAt: 0 };
 const who = new Map(), seen = {};                                              // 명단, 받은 소식의 번호
 const EMPTY = { l: [] };
@@ -155,7 +155,7 @@ async function enter(moved) {
   } catch (e) { veil(T.oldLink, '신청서로', back); }
 }
 function forget() {
-  Object.assign(me, { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, up: false, rode: false, healAt: 0, hold: false, emote: 0, cools: {}, rest: { till: 0, of: 1 } }); who.clear(); welcome = false; cut = false; dialed = null; ask = null; bits = 0; help = { n: 0, by: 0, till: 0, left: 0 }; god = { till: 0, me: false, groups: [] }; tuned = { s: '', h: 0, p: 0 };
+  Object.assign(me, { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, up: false, rode: false, healAt: 0, hold: false, emote: 0, cools: {}, rest: { till: 0, of: 1 }, held: '' }); who.clear(); welcome = false; cut = false; dialed = null; ask = null; bits = 0; help = { n: 0, by: 0, till: 0, left: 0 }; god = { till: 0, me: false, groups: [] }; tuned = { s: '', h: 0, p: 0 };
   mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.html(''); card();
 }
 // 라그가 화면을 새로 열면 번호가 바뀐다. 받아 둔 번호와 장면을 모두 버린다
@@ -177,7 +177,7 @@ function wire(first) {
 }
 
 // 나에게만 온 말
-const SAID = { busy: T.crowded, fold: T.notNow, boss: T.notBoss, dark: T.hiddenStage };
+const SAID = { busy: T.crowded, hold: T.held, boss: T.notBoss, dark: T.hiddenStage };
 function told(o) {
   const b = me.b, t = Y.clock();
   switch (o.k) {
@@ -222,7 +222,7 @@ function told(o) {
     }
     case 'next': if (ITEMS[o.i]) { if (me.on) { me.wants = o.i; tip('내려갔다 다시 올라가면 ' + ITEMS[o.i].name + (closed(ITEMS[o.i].name) ? '을' : '를') + ' 듭니다.'); } else { me.item = me.base = o.i; me.page = 0; me.wants = ''; } card(); } break;
     // 물건을 넣은 답. c는 남은 쿨타임
-    case 'did': if (!GIFTS[o.i]) break; me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) }; if (SAID[o.w]) { panel.say(SAID[o.w]); dock.deny(o.i); } dock.tick(); break;
+    case 'did': if (!GIFTS[o.i]) break; me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) }; if (o.w === 'hold' || o.w === 'dark') me.held = o.i; else if (o.w === 'ok') me.held = ''; if (SAID[o.w]) { panel.say(SAID[o.w]); if (o.w !== 'hold') dock.deny(o.i); } dock.tick(); break;
     // 신의 손. ms 남은 시간, me 불러낸 추랑이가 나와 있는가, w 안 된 까닭, g 명령 묶음
     case 'god': { const was = god.me; god.till = now() + (+o.ms || 0); god.me = !!o.me; if (Array.isArray(o.g)) { god.groups = o.g; me.rest = { till: 0, of: 1 }; me.cools = {}; } if (was !== god.me) release(); if (o.w) tip(String(o.w)); card(); break; }
     case 'mute': me.mute = !!o.on; tip(o.on ? T.youMuted : '다시 채팅할 수 있습니다.'); card(); break;
@@ -420,7 +420,7 @@ function spring(mine) { const at = now(); if (!mine && at - springAt < 260) retu
 
 // ---------- 내 추랑이 ----------
 const held = { left: false, right: false, down: false };
-let jumpAt = -99, sentAt = 0, sentAs = '', slip = { x: 0, y: 0 }, shown = null, wasOwn = true, lastGift = '';
+let jumpAt = -99, sentAt = 0, sentAs = '', slip = { x: 0, y: 0 }, shown = null, wasOwn = true;
 const mighty = () => god.till > now(), riding = () => !!me.no && help.by === me.no, steering = () => riding() || mighty() && god.me;
 const can = () => welcome && !!mode.m && mode.m !== 'watch' && !(mode.p && me.on) && $('picker').hidden;
 const healing = () => Math.max(0, me.healAt - now());
@@ -437,9 +437,9 @@ function use(id) {
   dock.tick();
 }
 const inBoss = () => mode.m === 'stage' && !!mode.bs;
-// X와 C. 관람석에서 X는 방금 넣은 물건을 또 넣거나, 보스방이면 소환을 신청한다
-function skill(n) { if (me.on) use(slot(n)); else if (n === 0 && inBoss()) rise(); else if (n === 0 && lastGift) order(lastGift); }
-function flipKit() { if (!can() || !me.on) return; me.page = 1 - me.page; noise('swap', .5); dock.paint(); }
+// X와 C. 무대에서도 관람석에서도 지금 고른 내 기술 둘을 쓴다
+function skill(n) { if (me.on) use(slot(n)); else order(AS[slot(n)]); }
+function flipKit() { if (!can()) return; me.page = 1 - me.page; noise('swap', .5); dock.paint(); }
 function bump() {
   const b = me.b, t = Y.clock(), p = me.p;
   if (!can()) return;
@@ -613,11 +613,11 @@ const resting = () => mighty() ? 0 : Math.max(0, me.rest.till - now());
 function order(gift) {
   if (!welcome || !mode.m) return;
   if (cut) { panel.say(T.cutOff); return; }
-  if (folded()) { panel.say(T.notNow); dock.deny(gift); return; }
   if (barred(gift)) { panel.say(T.notBoss); dock.deny(gift); return; }
   if (resting() > 0) { dock.deny(gift); return; }
   if (!send(['o', gift])) return;
-  lastGift = gift; const ms = GRADES[GIFTS[gift].grade].cool; me.rest = { till: now() + (mighty() ? 0 : ms), of: ms };
+  if (folded()) return;                                                        // 싸움이 시작될 때까지 라그 화면이 맡아 둔다
+  const ms = GRADES[GIFTS[gift].grade].cool; me.rest = { till: now() + (mighty() ? 0 : ms), of: ms };
   dock.tick();
 }
 const panel = (() => {
@@ -664,7 +664,7 @@ const dock = (() => {
     const b = make('button', 'gift'), pic = pict(id), mark = make('u'), bar = make('i', 'cool'), g = GRADES[o.grade];
     b.style.setProperty('--side', SIDES[o.side].color); b.title = o.line; b.append(pic, make('em', '', g.name + ' · ' + g.wait), make('b', '', o.name), make('kbd', '', LABEL[i]), mark, bar);
     b.onclick = () => order(id); b.onpointerenter = e => { if (e.pointerType === 'mouse') hint.about(id); }; b.onpointerleave = () => hint.about('');
-    gifts.append(b); all[id] = { b, pic, mark, bar };
+    gifts.append(b); all[id] = { b, pic, mark, bar, key: b.querySelector('kbd'), n: LABEL[i] };
   });
   const act = (cls, run, name) => { const b = make('button', 'act ' + cls), text = make('div'), title = make('b', '', name), sub = make('span'); text.append(title, sub); b.append(text); b.onclick = run; boss.append(b); return { b, title, sub }; };
   const up = act('up', rise, T.goUp);
@@ -674,6 +674,7 @@ const dock = (() => {
     const own = gods.away;
     gifts.hidden = own || me.on; boss.hidden = own || !me.on && !inBoss(); root.classList.toggle('fold', folded());
     for (const [id, o] of Object.entries(all)) if (!o.pic.style.backgroundImage) o.pic.style.backgroundImage = icon(id);
+    for (const [id, o] of Object.entries(all)) { const n = [0, 1].findIndex(i => AS[slot(i)] === id); write(o.key, o.n + (n < 0 ? '' : ' · ' + 'XC'[n])); }
     if (!me.on && !inBoss()) { tick(); return; }
     up.b.hidden = me.on; for (const o of [hit, down, ...tools4]) o.b.hidden = !me.on;
     kit().forEach((id, i) => {
@@ -685,7 +686,7 @@ const dock = (() => {
   }
   function tick() {
     if (!me.on) {
-      for (const [id, o] of Object.entries(all)) { const left = resting(); o.b.style.opacity = barred(id) ? .35 : ''; write(o.mark, left > 0 ? secs(left) : ''); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / me.rest.of, 0, 1) : 0) + ')'; }
+      for (const [id, o] of Object.entries(all)) { const left = resting(); o.b.style.opacity = barred(id) ? .35 : ''; write(o.mark, left > 0 ? secs(left) : me.held === id ? T.heldMark : ''); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / me.rest.of, 0, 1) : 0) + ')'; }
       if (!inBoss()) return;
     }
     if (me.on) {
@@ -695,7 +696,7 @@ const dock = (() => {
     }
     const heal = mighty() ? 0 : healing(), climbing = ups.c.includes(me.no), place = ups.l.indexOf(me.no);
     write(up.title, climbing ? fill(T.toWall, { 이름: self.name.trim() }) : heal > 400 ? fill(T.healing, { 시간: Math.ceil(heal / 1000) + '초' }) : me.up ? T.waitUp + (place > 0 ? ' · ' + (place + 1) + '번째' : '') : me.rode ? T.upAgain : T.goUp);
-    write(up.sub, climbing || heal > 400 ? '' : me.up ? T.cancelUp : onStage.size >= N.stage ? T.fullStage : ITEMS[me.base].name);
+    write(up.sub, climbing || heal > 400 ? '' : me.up ? T.cancelUp : 'E · ' + (onStage.size >= N.stage ? T.fullStage : ITEMS[me.base].name));
     up.b.classList.toggle('waiting', me.up || climbing); up.b.classList.toggle('cold', heal > 400);
   }
   late.add(() => { for (const o of tools4) o.drew = ''; });
@@ -817,11 +818,12 @@ const chat = (() => {
 
 // ---------- 입력 ----------
 // 라그와 같은 키다(view.js의 KEYMAP). 거기에 도움 요청에 답하는 Q와 감정 표현 F가 더 있다
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'bump', KeyJ: 'bump', KeyX: 'skill', KeyC: 'skill2', KeyV: 'swap', ControlLeft: 'dash', ControlRight: 'dash', KeyF: 'mood', KeyQ: 'help' };
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'bump', KeyJ: 'bump', KeyX: 'skill', KeyC: 'skill2', KeyV: 'swap', ControlLeft: 'dash', ControlRight: 'dash', KeyF: 'mood', KeyQ: 'help', KeyE: 'rise' };
 // 숫자 줄: 평소에는 넣을 물건 열두 가지, 무대에서는 내 물건 넷, 감정 표현 칸이 열려 있으면 감정 표현
 const DIGITS = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6, Digit8: 7, Digit9: 8, Digit0: 9, Minus: 10, Equal: 11, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3, Numpad5: 4, Numpad6: 5, Numpad7: 6, Numpad8: 7, Numpad9: 8, Numpad0: 9 };
 function press(act) {
   if (act === 'help') { answer(); return; }
+  if (act === 'rise') { rise(); return; }
   const n = RIDE.indexOf(act);
   if (n >= 0 && steering()) { bits |= 1 << n; steer(1 << n); return; }
   if (act in held) held[act] = true; else if (act === 'jump') jumpAt = Y.clock(); else if (act === 'bump') bump(); else if (act === 'skill') skill(0); else if (act === 'skill2') skill(1); else if (act === 'swap') flipKit(); else if (act === 'dash') dash(); else if (act === 'mood') moods();

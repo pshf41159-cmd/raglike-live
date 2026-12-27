@@ -53,6 +53,8 @@ const GIFTS = {
   photo:  { side: 'ally', grade: 3, room: true, name: '눈 감으셔도 됩니다', line: '렌즈 앞의 적을 얼립니다.', pic: ['props2', 17],
             say: ['움직이시면 그 자세로 나옵니다.', '뒤쪽 분들은 싸우셔도 됩니다.'], back: ['넘어지기 직전으로 한 장 부탁드립니다.', '사진부터 눕네요.'] },
 };
+// 관람석에서 X, C를 누르면 들고 온 물건이 이 모습으로 라그에게 간다
+const AS = { glove: 'palm', stick: 'rake', gift: 'bomb', parcel: 'stamp', bottle: 'water', bucket: 'pail', lunch: 'meal', camera: 'photo' };
 // room: 몹이 있는 일반 방에만 넣는다(보스방에는 못 넣는다)
 // 약, 중, 강. cool은 하나를 쓰면 그 사람의 모든 물건이 함께 쉬는 시간. rest는 다 같이 쉬는 틱, price는 그 방의 편 몫(100)에서 빠지는 양
 const GRADES = [null, { name: '약', wait: '4초', cool: 4000, rest: 480, price: 18 }, { name: '중', wait: '6초', cool: 6000, rest: 780, price: 28 }, { name: '강', wait: '9초', cool: 9000, rest: 1140, price: 42 }];
@@ -101,7 +103,7 @@ const TEXT = {
   full: '무대가 찼습니다. 관람석에서 차례를 기다려 주세요.', closed: '아직 방송이 열리지 않았습니다.', lost: '연결이 끊겼습니다. 다시 들어갈까요?', again: '다시 연결',
   doorShut: '라그가 문을 잠갔습니다.', oldLink: '예전 링크입니다. 새 링크로 들어와 주세요.', out: '이 방에서 내보내졌습니다.', over: '방송이 끝났습니다. 와 주셔서 감사합니다.',
   // 무대와 관람석
-  keys: '← → 이동 · Space 점프(두 번) · Z 부딪치기 · X 기술 · C 기술 2 · Ctrl 대시 · V 기술 바꾸기 · ↓+점프 내려가기 · F 감정 표현 · Enter 채팅', rowKeys: '← → 달리기 · Space 점프 · Z·Ctrl 부딪치기 · 숫자 물건 넣기 · X 방금 것 또 넣기 · ↓ 앉기 · F 감정 표현 · Enter 채팅', chatKeys: 'Enter로 보내기 · Esc로 채팅 닫기', chat: '채팅을 입력하세요.',
+  keys: '← → 이동 · Space 점프(두 번) · Z 부딪치기 · X 기술 · C 기술 2 · Ctrl 대시 · V 기술 바꾸기 · ↓+점프 내려가기 · F 감정 표현 · Enter 채팅', rowKeys: '← → 달리기 · Space 점프 · Z·Ctrl 부딪치기 · X·C 내 기술 · V 기술 바꾸기 · 숫자 물건 넣기 · E 올라가기 · ↓ 앉기 · F 감정 표현 · Enter 채팅', chatKeys: 'Enter로 보내기 · Esc로 채팅 닫기', chat: '채팅을 입력하세요.',
   stage: '무대', row: '관람석', next: '다음 차례', swapItem: '물건 바꾸기', rest: '이번 방 쉬기', line: '다시 줄 서기',
   broken: '거래가 깨졌습니다. 망치로요.', inGame: '미니게임 중에는 채팅만 됩니다.', inStory: '이야기 중에는 채팅만 됩니다.',
   aim: '반송 주소 변경 · 보스 앞으로', call: '{이름} 님, 라그가 부릅니다.',
@@ -131,7 +133,7 @@ const TEXT = {
   // 도움 요청과 빙의, 신의 손
   plea: '라그가 도움을 요청했습니다.', possess: '라그에게 빙의하기', driving: '지금 라그를 직접 움직입니다.', drivingKeys: '라그와 같은 키 · 이동 ← → · 점프 Space · 망치 Z · 기술 X, C · 대시 Ctrl · 망치 바꾸기 V',
   pleaOut: '방청객에게 도움을 요청했습니다.', possessed: '{이름} 님이 라그에게 빙의했습니다.', possessEnd: '라그가 돌아왔습니다.', noHelper: '지금은 도움 추랑이가 없습니다.', helpKey: '도움 요청 Q', helpStop: '빙의 풀기 Q',
-  god: '신의 손', godPuppet: '내 추랑이', running: '지금 들어간 것', crowded: '지금은 물건이 꽉 찼습니다. 잠시 뒤 다시 눌러 주세요.', notNow: '라그가 싸우는 동안 넣을 수 있습니다.', notBoss: '보스방에는 못 넣는 물건입니다.', pulled: '라그가 {이름} 님을 무대로 끌어올렸습니다.',
+  god: '신의 손', godPuppet: '내 추랑이', running: '지금 들어간 것', crowded: '지금은 물건이 꽉 찼습니다. 잠시 뒤 다시 눌러 주세요.', notNow: '지금 쓰면 싸움이 시작될 때 들어갑니다.', held: '받아 뒀습니다. 라그가 싸우기 시작하면 바로 들어갑니다.', heldMark: '대기', notBoss: '보스방에는 못 넣는 물건입니다.', pulled: '라그가 {이름} 님을 무대로 끌어올렸습니다.',
   // 화면이 늦을 때
   entered: '입장했습니다. 아래에서 먼저 뛰세요.', slowStage: '무대 화면이 늦습니다. 관람석은 움직입니다.', holdTurn: '무대가 보일 때까지 내 차례를 맡아 둡니다.', cutOff: '연결이 끊겼습니다. 다시 잇는 중입니다.', reconnect: '다시 연결하기', backOn: '연결이 돌아왔습니다.', yours: '지금부터 직접 움직이세요.',
   hiddenStage: '라그의 게임 창이 가려져 있습니다. 창이 보이면 이어집니다.',
@@ -173,6 +175,6 @@ function lookOf(o) {
   const hex = (v, or) => /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : or, int = (v, from, to, or) => Number.isInteger(v) && v >= from && v <= to ? v : or;
   return { o: int(o?.o, 0, OUTFITS.length - 1, 0), h: hex(o?.h, '#9aa0ae'), c: hex(o?.c, '#59b6ee'), d: int(o?.d, -1, HATS.length - 1, -1) };
 }
-window.PARTY_DATA = { ART, ITEMS, OVER, GIFTS, GRADES, GAMES, lookOf, BUMP, SIDES, OUTFITS, HATS, COLORS, EMOTES, TEXT, VOD, FAKE, N,
+window.PARTY_DATA = { ART, AS, ITEMS, OVER, GIFTS, GRADES, GAMES, lookOf, BUMP, SIDES, OUTFITS, HATS, COLORS, EMOTES, TEXT, VOD, FAKE, N,
   fill: (s, o) => s.replace(/\{(.+?)\}/g, (_, k) => o[k] ?? '') };
 })();
