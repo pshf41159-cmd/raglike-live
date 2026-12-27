@@ -103,6 +103,8 @@ let left = null;                                  // 직전에 보인 남은 알
 const lab = !!document.getElementById('tr');      // 테스트창
 const LAST = () => D.LAST_CHAPTER ?? D.CHAPTERS.length - 1;   // 이야기가 끝나는 장
 const storyIcon = (i, x, y, w, more = '') => '<i class="p" style="' + at(x, y, w, w) + "background-image:url('" + ASSET_BASE_URL + "story/icon.webp');background-size:1000% 100%;background-position:" + spot(10, 1, i) + ';' + more + '"></i>';
+// 옆방(neighbor): 뜯긴 벽지, 방석, 빌린 표시. 그림은 neighbor/view.js가 안다
+const NB = D.NEXT.TEXT, nb = (i, x, y, w, more = '', cls = '') => '<i class="p ' + cls + '" style="' + at(x, y, w, w) + window.NEXT_VIEW.ui.style(i) + more + '"></i>';
 const sfx = (n, v) => host.sfx(n, v);
 
 // ---------- 화면 넘기기: 방송 전환 그림이 훑고 지나가는 사이에 바꾼다 ----------
@@ -120,8 +122,8 @@ function wipe(run) {
 function look(r) {
   const p = G.player;
   if (r.type === 'relic') {
-    const o = D.RELICS[r.id];
-    return { frame: 0, icon: (x, y, w) => o.genre ? cell('icon/' + o.genre, 3, 3, o.cell, x, y, w) : cell('icon/gift', 4, 1, 3, x, y, w), name: o.name, desc: o.desc, genre: o.genre, add: 1 };
+    const o = D.RELICS[r.id], lent = G.next?.loaned(r.id);
+    return { frame: 0, icon: (x, y, w) => (o.genre ? cell('icon/' + o.genre, 3, 3, o.cell, x, y, w) : cell('icon/gift', 4, 1, 3, x, y, w)) + (lent ? nb(24, x + w * .3, y - w * .06, w * .8) : ''), name: o.name, desc: o.desc, genre: o.genre, add: lent ? 0 : 1, lent };
   }
   if (r.type === 'evolution') {
     const [title, desc] = D.EVOLUTIONS[r.id], link = D.SYNERGIES.find(([a, b]) => a === r.id && p.evolutions.includes(b) || b === r.id && p.evolutions.includes(a));
@@ -189,7 +191,7 @@ const bigPhone = inner => {
 const load = (path, ext = '.png') => { const i = E.loadImage(ASSET_BASE_URL + path + ext); return i.decode ? i.decode().then(() => i, () => null) : Promise.resolve(i); };
 function thumbnail(canvas, v) {
   const art = D.CHAPTERS[v.chapter || 0]?.art || 'gate', boss = BOSS_IDS.indexOf(v.foe), seat = v.end === 'crown' || v.foe === 'last';   // 마지막 공연은 뒤에 앉은 큰 얼굴이 그대로 나온다
-  return Promise.all([seat ? load('last/bg1', '.webp') : load('ch/' + art + '/bg'), load('show/vod/rag'), seat ? load('last/face', '.webp') : load(boss >= 0 ? 'show/vod/bosses' : 'show/vod/churang'), load('show/vod/deco'), load('show/vod/churang')]).then(([back, rag, foe, deco, plain]) => {
+  return Promise.all([seat ? load('last/bg1', '.webp') : load('ch/' + art + '/bg'), load('show/vod/rag'), seat ? load('last/face', '.webp') : load(boss >= 0 ? 'show/vod/bosses' : 'show/vod/churang'), load('show/vod/deco'), load('show/vod/churang'), v.next != null ? load('next/vod', '.webp') : null]).then(([back, rag, foe, deco, plain, sofa]) => {
     const c = canvas.getContext('2d'), k = canvas.width / 1280;
     c.setTransform(k, 0, 0, k, 0, 0); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     if (back) c.drawImage(back, -80, -90, 1500, 1500 * back.height / back.width);
@@ -198,9 +200,10 @@ function thumbnail(canvas, v) {
     const place = [[600, 60, 260], [930, -10, 320]];
     if (deco) (v.deco || []).forEach((d, i) => c.drawImage(deco, d % 4 * 320, Math.floor(d / 4) * 320, 320, 320, ...place[i % 2], place[i % 2][2]));
     const who = foe || plain, n = foe && boss >= 0 ? boss : v.chu;
-    if (seat && foe) { const f = v.kind === 'win' ? 19 : 7; c.drawImage(foe, f % 5 * 760, Math.floor(f / 5) * 480, 760, 480, 470, -14, 838, 529); }
+    if (sofa) { const under = v.next === 2; c.drawImage(sofa, v.next % 2 * 640, Math.floor(v.next / 2) * 480, 640, 480, ...(under ? [230, 6, 820, 615] : [548, 22, 720, 540])); }      // 옆집이 온 방송. 깔린 날에는 라그가 소파 밑에 있다
+    else if (seat && foe) { const f = v.kind === 'win' ? 19 : 7; c.drawImage(foe, f % 5 * 760, Math.floor(f / 5) * 480, 760, 480, 470, -14, 838, 529); }
     else if (who) c.drawImage(who, n % 3 * 480, Math.floor(n / 3) * 480, 480, 480, 704, 30, 590, 590);
-    if (rag) c.drawImage(rag, v.rag % 3 * 480, Math.floor(v.rag / 3) * 480, 480, 480, -70, 14, 748, 748);
+    if (rag && !(sofa && v.next === 2)) c.drawImage(rag, v.rag % 3 * 480, Math.floor(v.rag / 3) * 480, 480, 480, -70, 14, 748, 748);
     c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
     String(v.thumb).split('\n').forEach((line, i) => {
       let size = 132;
@@ -280,7 +283,7 @@ const SCREENS = {
   home: {
     key: () => [page, JSON.stringify(SAVE.data.opts), SAVE.data.subs, !!host.saved(), new Date().getMinutes()].join(),
     cls: () => 'home' + (lit ? '' : ' unlit'),
-    base: () => pic('room/room', 0, 0, 640, 360) +
+    base: () => pic('room/room', 0, 0, 640, 360) + (SAVE.data.next.patch || SAVE.data.next.house ? nb(20, 372, 146, 74, '', 'patch') : '') +
       Object.entries(ROOM).filter(([id]) => SAVE.has(id)).map(([id, [x, y, w, h]]) => pic('room/' + id, x / 2, y / 2, w / 2, h / 2, '', 'it-' + id)).join('') + tale.keeps() +
       (SAVE.data.vods[0] ? '<canvas class="p" data-vod="0" width="320" height="180" style="' + at(137, 168.3, 52.5, 31.2) + '"></canvas>' : '') +
       cell('room/rag', 3, 2, 0, 238, 140, 168, 184, '', 'rag') + tale.seat() + pic('room/dark', 0, 0, 640, 360, '', 'dark') + pic('room/logo', 228, 3, 186, 69.75, '', 'logo') +
@@ -304,6 +307,8 @@ const SCREENS = {
       let n = !lit ? 5 : now - inputAt > 40000 ? 5 : page === 'vods' || page === 'ends' || act === 'page:vods' || act === 'page:ends' ? 2 : page === 'room' || act === 'page:room' ? (chair ? 4 : 0) : act === 'new' || act === 'pick' ? 3 : 0;
       if (n === 0 && now % 3700 < 130) n = 1;
       tale.sit(root, now);
+      const patch = SAVE.data.next.house && root.querySelector('.patch'), q = now % 7400, peep = q > 1900 ? 20 : q < 130 ? 21 : q < 1750 ? 22 : 23;
+      if (patch && patch.dataset.n !== String(peep)) { patch.dataset.n = peep; patch.style.backgroundPosition = window.NEXT_VIEW.ui.spotOf(peep); }
       const el = root.querySelector('.rag');
       if (el && el.dataset.n !== String(n)) { el.dataset.n = n; el.style.backgroundPosition = spot(3, 2, n); root.classList.toggle('sit', n === 4); }
     },
@@ -355,12 +360,12 @@ const SCREENS = {
         const face = c.face != null ? c.face : c.kind === 'msg' ? S.FACES[first] ?? 0 : c.kind === 'revenge' ? S.FACES[c.who] ?? 0 : k.face;
         const frame = c.rest ? 'n4' : c.kind === 'revenge' || c.mod ? 'n3' : c.gift === 'gold' ? 'n2' : '';
         const goal = c.goal || c.rest ? c.goal || '싸움 없음. 생명 ' + (c.heal || 45) + ' 회복' : c.kind === 'msg' ? crowd(c) : k.goal || '싸움 없음';
-        const play = c.kind === 'tale';
-        const gift = play ? ['별만큼', GOLD, tale.starIcon(true, 264, 8, 26)] : c.rest ? ['회복', '#9dd5bf', cell('icon/gift', 4, 1, 0, 264, 8, 26)] : c.gift === 'corner' ? [S.GENRES[g].name + ' 코너', S.GENRES[g].color, genreIcon(g, 264, 9, 24)] :
-          c.gift === 'gold' ? ['대표 코너', GOLD, stat(9, 264, 9, 24)] : c.gift === 'hammer' ? ['새 망치', '#c9d6e6', hammerIcon('blade', 263, 7, 28)] : c.gift === 'shop' ? ['상점', '#ffb3cc', stat(1, 264, 9, 24)] : ['최대 생명', RED, cell('icon/gift', 4, 1, 1, 264, 8, 26)];
+        const play = c.kind === 'tale', torn = c.next, dx = torn ? 48 : 0;
+        const gift = play ? ['별만큼', GOLD, tale.starIcon(true, 264, 8, 26)] : c.rest ? ['회복', '#9dd5bf', cell('icon/gift', 4, 1, 0, 264, 8, 26)] : c.gift === 'corner' ? [S.GENRES[g].name + ' 코너', S.GENRES[g].color, genreIcon(g, 264 - dx, 9, 24)] :
+          c.gift === 'gold' ? ['대표 코너', GOLD, stat(9, 264 - dx, 9, 24)] : c.gift === 'hammer' ? ['새 망치', '#c9d6e6', hammerIcon('blade', 263 - dx, 7, 28)] : c.gift === 'shop' ? ['상점', '#ffb3cc', stat(1, 264, 9, 24)] : ['최대 생명', RED, cell('icon/gift', 4, 1, 1, 264 - dx, 8, 26)];
         return item('mail:' + i, 18, 76 + i * 66, 300, 62, bg('note ' + frame) + (play ? tale.gameIcon(c.game, 13, 11, 40) : avatar(face, 13, 11, 40)) + (c.kind === 'revenge' ? pic('job/crown', 19, 2, 26, 17) : '') + (play ? '' : kindIcon(k.icon, 37, 33, 18)) +
-          t(c.from, 60, 9, 7.2, { c: '#9fb0d2', w: 130, cls: 'one' }) + t(c.line, 60, 18.5, 11, { w: 160, cls: 'one' }) + t(goal + (c.mod ? ' · 방송 사고: ' + c.mod.name : ''), 60, 37.5, 7.4, { w: 150, c: c.mod ? '#ffc0b4' : '#c3cbe0', cls: 'one' }) +
-          t(c.range ? '-' + c.range[0] + '~' + c.range[1] : '-' + c.count, 200, c.range ? 11 : 9, c.range ? 12 : 15, { w: 60, al: 'right' }) + gift[2] + t(gift[0], 206, 37.5, 7.4, { w: 84, al: 'right', c: gift[1] }), { dig: i + 1, cls: 'drop', more: '--i:' + (i + 1) });
+          t(c.from, 60, 9, 7.2, { c: '#9fb0d2', w: 130, cls: 'one' }) + t(c.line, 60, 18.5, 11, { w: 160 - dx * .7, cls: 'one' }) + t(goal + (c.mod ? ' · 방송 사고: ' + c.mod.name : ''), 60, 37.5, 7.4, { w: 150 - dx, c: c.mod ? '#ffc0b4' : '#c3cbe0', cls: 'one' }) +
+          t(c.range ? '-' + c.range[0] + '~' + c.range[1] : '-' + c.count, 200 - dx, c.range ? 11 : 9, c.range ? 12 : 15, { w: 60, al: 'right' }) + gift[2] + t(gift[0], 206 - dx, 37.5, 7.4, { w: 84, al: 'right', c: gift[1] }) + (torn ? tear(torn) : ''), { dig: i + 1, cls: 'drop', more: '--i:' + (i + 1) });
       }).join('');
       return dim(.35) + build(8, 40, 146, 276) + status(502, 40, 130, 276, chatFor(m.offer)) +
         bigPhone(toll() + t('부재중 알림', 0, 36, 8.6, { w: 336, al: 'center', c: '#c6cfe6' }) + t(m.left + '건', 0, 45, 20, { w: 336, al: 'center', lh: 1.25, cls: 'roll' }) + cards +
@@ -370,25 +375,26 @@ const SCREENS = {
       const c = G.mail.offer[+el.dataset.act.split(':')[1]];
       if (!c) return;
       if (c.kind === 'tale') { root.querySelector('.detail').innerHTML = tale.gameIcon(c.game, 30, 285, 30) + t('미니게임 「' + c.title + '」', 66, 283, 9.4) + t(c.tip, 66, 297, 8, { w: 246, c: SOFT }); return; }
-      root.querySelector('.detail').innerHTML = kindIcon(S.KINDS[c.kind].icon, 30, 285, 30) + t(S.KINDS[c.kind].name, 66, 283, 9.4) + t(c.mod ? '방송 사고 ' + c.mod.name + '. ' + c.mod.desc : S.KINDS[c.kind].hint, 66, 297, 8, { w: 246, c: SOFT });
+      root.querySelector('.detail').innerHTML = kindIcon(S.KINDS[c.kind].icon, 30, 285, 30) + t(S.KINDS[c.kind].name, 66, 283, 9.4) + t(c.mod ? '방송 사고 ' + c.mod.name + '. ' + c.mod.desc : S.KINDS[c.kind].hint, 66, 297, 8, { w: 246, c: SOFT }) + (c.next ? wedged(c.next) : '');
     },
     after() { if (left != null && left > G.mail.left) roll(root.querySelector('.roll'), left, G.mail.left, 620, n => n + '건', true); left = G.mail.left; },
   },
   // ----- 보상 고르기, 방송 준비, 계약 -----
   reward: {
-    key: () => G.rewards.map(r => r.type + r.id).join() + G.rerolled + G.drafting + (G.run?.draft ?? ''),
+    key: () => G.rewards.map(r => r.type + r.id).join() + G.rerolled + G.drafting + (G.run?.draft ?? '') + !!G.next?.picking,
     body() {
       const curse = G.rewards[0]?.type === 'curse', m = G.mail, n = G.rewards.length, W = 164, H = 217.3, x0 = 320 - (n * W + (n - 1) * 12) / 2;
       const head = curse ? [G.encoreOffer ? '방송 연장 계약' : '와일즈가 계약서를 내밀었다', G.encoreOffer ? '고르면 다음 회차 내내 간다' : '나쁜 일 하나와 좋은 일 하나. 이 보스전에만 간다']
+        : G.next?.picking ? [NB.reward.extra, NB.reward.choice]
         : G.drafting ? ['방송 준비', '오늘 할 코너를 고른다' + (G.run.draft ? ' · 이것 말고 ' + countWord(G.run.draft) + ' 개 더' : '')]
         : G.isBossRoom() ? [G.show.whoIs(G.foes.find(f => f.boss)?.kind || 'wilds') + ' 격파', '알림함 하나를 다 비웠다'] : ['-' + (m?.cleared ?? 0) + '건', '남은 알림 ' + (m?.left ?? 0) + '건'];
-      return dim(.55) + t(head[0], 0, 9, 19, { w: 640, al: 'center', lh: 1.25 }) + t(head[1], 0, 35, 8.4, { w: 640, al: 'center', c: '#c6cfe6' }) +
+      return dim(.55) + t(head[0], 0, 9, 19, { w: 640, al: 'center', lh: 1.25 }) + t(head[1], 0, 35, 8.4, { w: 640, al: 'center', c: '#c6cfe6' }) + (G.next?.picking ? offering() : curse || G.drafting ? '' : borrowed(x0)) +
         G.rewards.map((r, i) => {
           const o = look(r), now = o.genre ? G.show.counts()[o.genre] : 0;
           let s = cell('ui/cue', 4, 1, o.frame, 0, 0, W, H) + cell('ui/cue', 4, 1, 3, 0, 0, W, H, '', 'ring') + o.icon(W / 2 - 32, 22, 64) + t(o.name, 10, 88, 11.5, { w: W - 20, al: 'center' });
           if (o.bad) s += t(o.bad, 20, 112, 8.4, { w: W - 40, al: 'center', c: RED }) + slab(34, 144, W - 68, .7, 'rgba(140,160,200,.5)') + t(o.good, 20, 151, 8.4, { w: W - 40, al: 'center', c: MINT });
           else s += t(o.desc, 18, 106, 8, { w: W - 36, al: 'center', c: '#d3d9ea', lh: 1.42 }) + (o.note ? t(o.note, 18, 137, 7.4, { w: W - 36, al: 'center', c: MINT }) : '');
-          if (o.genre) s += genreIcon(o.genre, 22, 162, 22) + t(S.GENRES[o.genre].name, 47, 162, 8, { c: S.GENRES[o.genre].color }) + pips(47, 175, now, S.GENRES[o.genre].color, o.add) + t(o.gold ? '두 개로 침' : now + 1 + '번째', W - 72, 165, 7.2, { w: 50, al: 'right', c: '#b9c4dc' });
+          if (o.genre) s += genreIcon(o.genre, 22, 162, 22) + t(S.GENRES[o.genre].name, 47, 162, 8, { c: S.GENRES[o.genre].color }) + pips(47, 175, now, S.GENRES[o.genre].color, o.add) + t(o.gold ? '두 개로 침' : o.lent ? NB.reward.kept : now + 1 + '번째', W - 72, 165, 7.2, { w: 50, al: 'right', c: '#b9c4dc' });
           else if (o.foot) s += t(o.foot, 18, 166, 7.8, { w: W - 36, al: 'center', c: '#b9c4dc' });
           return item('take:' + i, x0 + i * (W + 12), 58, W, H, s, { cls: 'card rise', dig: i + 1, more: '--i:' + i });
         }).join('') + '<div class="detail"></div>' +
@@ -507,11 +513,27 @@ const SCREENS = {
       const [verb, type, id] = el.dataset.act.split(':'), d = root.querySelector('.detail');
       if (verb !== 'own') { d.innerHTML = t('왼쪽으로 가면 가진 코너를 볼 수 있다', 28, 257, 7.6, { c: DIM }); return; }
       const o = look({ type, id: type === 'evolution' ? +id : id });
-      d.innerHTML = o.icon(22, 244, 40) + t(o.name, 68, 244, 10) + t(o.desc, 68, 259, 7.8, { w: 238, c: SOFT });
+      d.innerHTML = o.icon(22, 244, 40) + t(o.name, 68, 244, 10) + (o.lent ? t(NB.reward.borrowed + ' · ' + NB.reward[G.next.until(id)], 68, 246, 7, { w: 238, al: 'right', c: window.NEXT_VIEW.ui.CLOTH }) : '') + t(o.desc, 68, 259, 7.8, { w: 238, c: SOFT });
     },
     back: () => { if (page === 'menu') resume(); else go('menu', 'ui_back'); },
   },
 };
+// 옆방이 붙은 알림: 뜯긴 귀퉁이(고르고 있으면 고글이 나와 본다)와, 아래쪽에 적는 옆집의 말
+const relic = (id, x, y, w, more = '', cls = '') => cell('icon/' + D.RELICS[id].genre, 3, 3, D.RELICS[id].cell, x, y, w, w, more, cls);
+const tear = plan => nb(0, 243, 5, 57) + nb(2, 243, 5, 57, '', 'lit') + relic(plan.id, 266, 26, 25) + t(NB.inbox.tag, 246, 4, 7.4, { c: window.NEXT_VIEW.ui.CLOTH });
+const wedged = plan => relic(plan.id, 32, 321, 26) + t(plan.from + ' 「' + plan.line + '」', 66, 319, 7.8, { w: 246, c: window.NEXT_VIEW.ui.CLOTH, cls: 'one' }) + t(NB.inbox.reward + ' · ' + D.RELICS[plan.id].name + '. ' + D.RELICS[plan.id].desc, 66, 330, 7.2, { w: 246, c: SOFT, lh: 1.3 });
+// 보상 화면 왼쪽에 먼저 꽂혀 있는 것
+function borrowed(x) {
+  const got = G.next?.got?.();
+  if (!got) return '';
+  const o = D.RELICS[got.id], w = Math.min(x - 6, 74), left = x - w - 3;
+  if (got.lost) return relic(got.id, left + w / 2 - 15, 146, 30, 'opacity:.35;', 'rise') + t(NB.reward.lost, left, 180, 7, { w, al: 'center', c: DIM });
+  return '<div class="bx rise" style="inset:0">' + t(got.until === 'run' ? NB.reward.owned : NB.reward.borrowed, left, 112, 7.2, { w, al: 'center', c: window.NEXT_VIEW.ui.CLOTH }) +
+    nb(got.until === 'next' ? 3 : got.until === 'chapter' ? 4 : 5, left + w / 2 - 29, 124, 58) + relic(got.id, left + w / 2 - 19, 127, 38) + t(o.name, left, 184, 8.4, { w, al: 'center' }) + t(NB.reward[got.until], left, 196, 7, { w, al: 'center', c: MINT }) + '</div>';
+}
+// 하나 더 고를 때: 팔걸이에 앉아 있던 둘이 양옆에서 하나씩 내민다
+const offering = () => G.rewards.map((r, i) => '<div class="bx rise" style="inset:0">' + nb(14 + i, i ? 500 : 28, 132, 112) + relic(r.id, i ? 533 : 61, 144, 46) + '</div>').join('');
+
 // 알림함 위쪽: 다음 장으로 가는 조건이 얼마나 찼는지
 function toll() {
   const g = G.tale?.on() ? G.tale.gate?.() : null;

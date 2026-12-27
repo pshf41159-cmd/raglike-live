@@ -287,7 +287,7 @@ function install(G, rng) {
   }
 
   // ---------- 알림 고르기 ----------
-  const free = genre => Object.keys(S.CORNERS[genre]).filter(id => !has(id));
+  const free = genre => Object.keys(S.CORNERS[genre]).filter(id => !has(id) || G.next?.loaned(id));      // 옆집에서 빌린 것은 제 것으로 얻을 수 있다
   function genreSet(n) {
     const open = S.ORDER.filter(g => free(g).length), top = ranked().filter(g => open.includes(g));
     const out = [];
@@ -356,7 +356,9 @@ function install(G, rng) {
       else if (rng() < .13) c.gift = 'maxhp';
       if (c.gift !== 'corner') delete c.genre;
     }
-    return shuffle(cards);
+    const out = shuffle(cards);
+    G.next?.deal(out, T.twist);
+    return out;
   }
 
   // ---------- 보상 ----------
@@ -451,7 +453,7 @@ function install(G, rng) {
     const o = shop.items[i];
     if (!o || o.sold || !pay(o.price)) return false;
     o.sold = true;
-    if (o.type === 'relic') { p.relics.push(o.id); B.gainRelic(o.id); }
+    if (o.type === 'relic' && !G.next?.own(o.id)) { p.relics.push(o.id); B.gainRelic(o.id); }
     if (o.type === 'evolution') p.evolutions.push(o.id);
     if (o.type === 'maxhp') { p.max += 15; heal(15); }
     if (o.type === 'hammer') { if (p.hammers.length < 2) p.hammers.push(o.id); else { p.hammers[1] = o.id; if (p.active === 1) p.combo = 0; } }
@@ -469,7 +471,7 @@ function install(G, rng) {
   // ---------- 방송 하나 ----------
   function makeRun() {
     const battery = S.BATTERY + (SAVE.has('battery') ? 1 : 0), stats = {};
-    for (const k of STATS) stats[k] = 0;
+    for (const k of [...STATS, ...(D.NEXT?.STATS || [])]) stats[k] = 0;
     return { battery, batteryMax: battery, draft: (SAVE.has('mug') ? 1 : 0) + G.chapter * 2, goldFirst: SAVE.has('gold'), doll: SAVE.has('doll'),
       seed: Math.floor(rng() * 97), title: '', eaten: 0, grown: 0, full: 0, spicy: 0, time: 0, recent: [], ad: -1, ghost: -1, revenge: false, beat: null,
       foe: null, over: false, paid: 0, stats };
@@ -493,7 +495,7 @@ function install(G, rng) {
     retitle(true);
   }
   const best = s => { s.hits = Math.max(s.hits || 0, G.bestHits || 0); s.viewers = Math.max(s.viewers || 0, G.peakViewers || 0); };
-  const kindOf = o => o?.kind && (D.FOES[o.kind] || D.BOSSES[o.kind]) ? o.kind : null;
+  const kindOf = o => o?.kind && (D.FOES[o.kind] || D.BOSSES[o.kind] || D.NEXT?.KINDS.includes(o.kind)) ? o.kind : null;
   function fell(source) {
     const r = G.run;
     if (!r || r.over) return;
@@ -508,7 +510,7 @@ function install(G, rng) {
 
   // ---------- 다시보기 ----------
   const whoIs = kind => D.BOSSES[kind]?.name || S.CALLED[kind] || D.MAIL.names[kind] || '추랑이';
-  const faceOf = kind => S.FACES[kind] ?? { gold: 11, thief: 11, pitcher: 12, pusher: 13, ghosted: 15, mini: 1 }[kind] ?? null;
+  const faceOf = kind => S.FACES[kind] ?? { gold: 11, thief: 11, pitcher: 12, pusher: 13, ghosted: 15, mini: 1, sofa: 0, carry: 5 }[kind] ?? null;
   // 엔딩 하나의 기록. 마지막 공연은 'crown'
   const endOf = id => !id || !D.STORY ? null : id === 'crown' ? { ...D.STORY.CROWN, name: D.STORY.CROWN.label, title: pick(D.STORY.CROWN.win), thumb: pick(D.STORY.CROWN.thumb), whole: true }
     : D.STORY.ENDINGS.find(e => e.id === id) || null;
@@ -518,10 +520,11 @@ function install(G, rng) {
     const won = kind !== 'win' ? 0 : !end || end.whole || end.chapter >= (D.LAST_CHAPTER ?? 5) ? c.win : SAVE.data.ends[end.id] > 1 ? c.again * (end.chapter + 1) : c.first;
     return Math.round((c.base + s.mails * c.mail + s.kills * c.kill + s.bosses * c.boss + s.clean * c.clean + s.strikes * c.strike + won) * (G.hard ? c.hard : 1));
   }
-  function comments(kind, foe, end) {
+  function comments(kind, foe, end, next) {
     const V = S.VOD, s = G.run.stats, out = [], names = shuffle(V.names);
     for (const line of shuffle(end?.comments || []).slice(0, 2)) out.push({ name: names[out.length], text: line });
     if (kind === 'dead') out.push({ name: whoIs(foe), text: V.pin[foe] || V.pin.none, pin: true, face: faceOf(foe) });
+    if (next) out.push({ name: names[out.length], text: next.comment });
     // 같은 항목은 더 높은 기준의 말만 남긴다
     const said = new Map();
     for (const [key, min, line] of V.notes) if ((s[key] || 0) >= min) said.set(key, line.replace('{v}', Math.round(s[key])));
@@ -546,12 +549,13 @@ function install(G, rng) {
     const from = SAVE.data.subs, to = from + gain;
     const poses = { dead: [[0, 0], [1, 1], [4, 3], [5, 0]], boss: [[0, 0], [1, 5], [4, 1]], end: [[5, 2], [2, 3]], win: [[3, 4], [2, 2]] }[group];
     const [rag, chu] = pick(poses);
-    const crown = D.STORY?.CROWN, title = end?.title || (kind === 'dead' && foe === 'last' ? pick(crown.lose) : fill(pick(V[group])));
+    const crown = D.STORY?.CROWN, fallen = kind === 'dead' && foe === 'last', next = G.next?.vod(kind === 'dead' ? foe : null, !!end || fallen);      // 옆집이 왔던 방송
+    const title = end?.title || (fallen ? pick(crown.lose) : next?.title || fill(pick(V[group])));
     G.vod = {
-      kind, foe: kind === 'dead' ? foe : null, end: id || null, title, thumb: end?.thumb || fill(pick(V.thumb[group])), rag, chu, face: faceOf(foe),
+      kind, foe: kind === 'dead' ? foe : null, end: id || null, title, thumb: end?.thumb || next?.thumb || fill(pick(V.thumb[group])), next: next?.cell ?? null, rag, chu, face: faceOf(foe),
       deco: shuffle(kind === 'win' ? [0, 1, 2, 4] : [0, 1, 2, 3, 5, 6, 7]).slice(0, 2), genre: ranked()[0] || null, show: r.title,
       views: Math.round((gain * 37 + s.viewers * 6 + s.mails * 20) * (.85 + rng() * .3)), min, chapter: end?.chapter ?? Math.min(G.chapter, D.LAST_CHAPTER ?? 99), gain, from, to,
-      stats: { mails: s.mails, kills: s.kills, bosses: s.bosses, hits: s.hits, viewers: s.viewers }, comments: comments(kind, foe, end),
+      stats: { mails: s.mails, kills: s.kills, bosses: s.bosses, hits: s.hits, viewers: s.viewers }, comments: comments(kind, foe, end, next),
       opened: [...keepsakes(kind, id), ...S.UNLOCKS.filter(u => u.need > from && u.need <= to).map(u => u.id)], hard: !!G.hard,
     };
     r.over = true; r.paid = total;
@@ -561,7 +565,7 @@ function install(G, rng) {
     if (kind === 'dead') d.killer = bossed ? { wilds: 'noter', bathman: 'soaper', pilot: 'chuter', skipper: 'roper', cameraman: 'lighter', clocker: 'winder', last: 'guard' }[foe] || null
       : { mini: 'guard', pusher: 'carrier', pitcher: 'bow', thief: 'runner', gold: 'runner', ghosted: 'shieldy', none: null }[foe] ?? (S.FACES[foe] != null ? foe : null);
     d.best.mails = Math.max(d.best.mails, s.mails); d.best.viewers = Math.max(d.best.viewers, s.viewers); d.best.hits = Math.max(d.best.hits, s.hits);
-    d.vods.unshift({ title: G.vod.title, thumb: G.vod.thumb, rag, chu, deco: G.vod.deco, foe: G.vod.foe, end: id || null, chapter: G.vod.chapter, views: G.vod.views, gain, kind, at: Date.now() });
+    d.vods.unshift({ title: G.vod.title, thumb: G.vod.thumb, rag, chu, deco: G.vod.deco, foe: G.vod.foe, next: G.vod.next, end: id || null, chapter: G.vod.chapter, views: G.vod.views, gain, kind, at: Date.now() });
     d.vods.length = Math.min(d.vods.length, 6);
     SAVE.store();
     // 이어하기를 지운다. 다 깬 뒤 방송 연장을 고르면 그때 다시 생긴다.
@@ -576,13 +580,14 @@ function install(G, rng) {
     // 다른 파일이 쓰는 도구
     kit: { pick, shuffle, between, emit, sfx, say, has, boxOf, ragBox, alive, near, heal, power, hit, toss, fx, slow, later, drop, clamp, overlap, struck, get now() { return N; } },
     wide: () => SAVE.has('rack'),
-    clear() { N = G.now = fresh(); G.job = null; G.shop = null; G.drafting = false; G.tale?.clear(); },
+    clear() { N = G.now = fresh(); G.job = null; G.shop = null; G.drafting = false; G.tale?.clear(); G.next?.clear(); },
     // 방에 들어섰다
     arrive() {
       const r = G.run;
       const card = G.mail?.card;
       if (!r) return;
       G.tale?.arrive(card);
+      G.next?.arrive(card);
       if (G.isBossRoom()) { arriveBoss(); return; }
       if (!card) return;
       if (has('fridge') && !S.KINDS[card.kind].quiet) drop(G.player.x + 46, F - 40);
@@ -626,6 +631,7 @@ function install(G, rng) {
       if (G.wx) bossSnack();
       if (G.state === 'play') show.jobs.step();
       if (G.state === 'play') G.tale?.tick();
+      if (G.state === 'play') G.next?.tick();
       for (const e of N.fx) e.t++;
       N.fx = N.fx.filter(e => e.t * e.fps / 60 < e.n);
     },

@@ -461,6 +461,7 @@ function streamChat(e) {
     case 'bossdown': say1('viewer', SC.bossdown, 1); say1('churang', SC.bossTaunt, 1); break;
     case 'crown': say1('viewer', [window.DATA.STORY.CROWN.chat[e.i]], 1); break;   // 마지막 보스
     case 'mini': { const T = window.DATA.STORY.CHAT; say1('viewer', T[e.key] || (Math.random() < .16 && e.key !== 'start' ? T.any : T[e.id][e.key]), 1); break; }   // 미니게임 방
+    case 'next': { const list = window.DATA.NEXT.TEXT.chat[e.key]; if (list) say1('viewer', G.next.lines(list, e.plan), 1); break; }   // 옆방에서 온 소파
   }
 }
 function drawChat() {
@@ -532,7 +533,7 @@ function cameraGoal() {
 }
 function capture() {
   previous.clear();
-  for(const o of [G.player,G.player?.attack,G.wx,G.wx?.ally,G.wx?.bat,G.wx?.mount,...(G.wx?.props||[]),...G.foes,...G.shots,...G.waves,...(G.wx?.loose||[]),...(G.gadgets||[]),...(G.now?.food||[]),...(G.now?.balls||[]),...(G.now?.sings||[]),...(G.now?.coins||[]),G.job?.box]) {
+  for(const o of [G.player,G.player?.attack,G.wx,G.wx?.ally,G.wx?.bat,G.wx?.mount,...(G.wx?.props||[]),...G.foes,...G.shots,...G.waves,...(G.wx?.loose||[]),...(G.gadgets||[]),...(G.now?.food||[]),...(G.now?.balls||[]),...(G.now?.sings||[]),...(G.now?.coins||[]),G.job?.box,G.next?.on?.sofa]) {
     if(!o) continue;
     const pose={};
     for(const key of ['x','y','rot','angle','vx','vy','cx','cy','roll']) if(Number.isFinite(o[key])) pose[key]=o[key];

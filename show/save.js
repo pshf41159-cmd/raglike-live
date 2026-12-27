@@ -9,6 +9,7 @@ const blank = () => ({
   ends: {}, tale: {}, crown: 0,        // 본 엔딩, 이야기에서 남은 것, 마지막 보스를 이긴 횟수
   crownKit: null,                      // 마지막 보스 앞에 들고 갔던 장비
   mini: {},                            // 미니게임마다 최고 점수와 별
+  next: { count: 0, house: null, patch: false, told: false },      // 옆방: 벽을 뚫은 횟수, 다음 방송에 올 집, 방송실 벽지, 첫 다시보기 제목을 썼는지
   opts: { bgm: .8, sfx: 1, shake: 1, slow: true },
 });
 const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
@@ -20,6 +21,7 @@ function load() {
     if (!Number.isFinite(data.subs)) data.subs = 0;
     if (!Array.isArray(data.vods)) data.vods = [];
     for (const key of ['ends', 'tale', 'mini']) if (!data[key] || typeof data[key] !== 'object') data[key] = {};
+    data.next = { ...base.next, ...(old.next && typeof old.next === 'object' ? old.next : null) };
     return data;
   }
   // 예전부터 하던 사람은 그동안의 기록만큼 구독자를 안고 시작한다.

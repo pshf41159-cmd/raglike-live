@@ -139,7 +139,7 @@ function createGame(rng = Math.random) {
     enterRoom();
   }
   // 골라야 할 코너가 남았으면 그것부터, 아니면 알림함을 연다.
-  const nextMail=()=>{ if(!G.show?.draft()) openInbox(); };
+  const nextMail=()=>{ if(!G.next?.extra() && !G.show?.draft()) openInbox(); };      // 옆집 소파에서 하나 더 꺼냈으면 그것부터
   // ---------- 부재중 알림함 ----------
   // 장마다 자기 알림함을 연다. 장에 적힌 값이 공통 값을 덮는다.
   let T=D.MAIL;
@@ -241,8 +241,9 @@ function createGame(rng = Math.random) {
     const n=G.show?.tally(c,clean,T.noHit) ?? c.count+(clean?T.noHit:0);
     m.left=Math.max(1,m.left-n); m.cleared=n;
     p.hp=Math.min(p.max,p.hp+T.heal);
+    G.next?.settle(c);
     G.rewards=G.show?.gifts(c) || giftsOf(c.gift);
-    if(!G.rewards.length) { openInbox(); return; }
+    if(!G.rewards.length) { nextMail(); return; }
     G.state='reward';
     emit('clear');
   }
@@ -372,6 +373,7 @@ function createGame(rng = Math.random) {
       ][G.room]
     };
     if(!isBossRoom() && !own) G.layout.pads=[[104,544],[105,565],[78,588]][G.room];
+    if(!isBossRoom() && !own && G.mail?.card?.next) G.layout.width=640;      // 옆방이 붙은 방은 양쪽 벽이 한 화면에 보인다
     Object.assign(G,{circuit:[], pulses:[], formation:0, delayed:[], linked:null, relay:{}, roomTitle:G.mail?.card?G.mail.card.from:D.WALL_ROOMS[G.room]});
     G.heat=(CHAPTERS[G.chapter].heat||1)+(G.mail?T.heat*(1-G.mail.left/T.total):0);
     Object.assign(p,{motion:null,loading:null,diveMotion:null,brake:0,stride:0,walking:false,pending:{},jumpBuf:0,swapAt:-100,swapCd:0,shieldSwapUntil:0,sliding:0,boostUntil:0,charge:0,charged:0,attackBuf:0,coast:0,blinkTicks:0,stored:null,afterSpot:null,lastSwing:null});
@@ -698,6 +700,7 @@ function createGame(rng = Math.random) {
       f.vx=-vx*.72; f.vy=-3; f.stun=18;
       emit('contact',{target:f,dir:Math.sign(vx),ms:50,chain:a.chain.count=(a.chain.count||0)+1});
       flare(f.x,f.y,5,110); G.quake=7; emit('boom');
+      G.next?.wall(f,Math.sign(vx));
     }
     for(const o of G.foes) {
       if(o===f || o.boss || o.hp<=0 || o.bg || (o.x-f.x)*vx<0 || !overlap(body(f),body(o))) continue;
@@ -726,7 +729,7 @@ function createGame(rng = Math.random) {
       emit('contact',{target:o,dir:Math.sign(vx),ms:50,chain:a.chain.count=(a.chain.count||0)+1});
       break;
     }
-    if(--a.left<=0) { f.flight=null; f.vx*=.3; }
+    if(--a.left<=0 && !G.next?.help(f,a)) { f.flight=null; f.vx*=.3; }
     return true;
   }
   function damageFoe(f, amount, kbDir, kb) {
@@ -2050,7 +2053,9 @@ function createGame(rng = Math.random) {
       if(dir*p.vx<0) p.vx=0;
       if(p.onGround || p.blinkTicks || p.plunge) p.vx=safeStep(p,p.vx,G.foes);
     }
+    const y0=p.y;
     physics(p, p.drop > 0);
+    G.next?.ride(y0);      // 옆집 소파의 좌석
     if(p.plunge) {
       hammerStep(p,dir,input.down,spd);
       if(p.onGround) {
@@ -3052,7 +3057,7 @@ function createGame(rng = Math.random) {
     if (G.state !== 'reward' || (i >= 0 && !G.rewards[i])) return;
     const p = G.player, r = i < 0 ? { type: 'none' } : G.rewards[i];   // -1: 보상 없이 넘어감
     if (r.type === 'heal') p.hp = Math.min(p.max, p.hp + 45);
-    if (r.type === 'relic') { p.relics.push(r.id); gainRelic(r.id); }
+    if (r.type === 'relic' && !G.next?.own(r.id)) { p.relics.push(r.id); gainRelic(r.id); }
     if (r.type === 'maxhp') { p.max += 15; p.hp = Math.min(p.max, p.hp + 15); }
     if (r.type === 'risky') {
       p.relics.push(r.id); gainRelic(r.id);
@@ -3121,6 +3126,7 @@ function createGame(rng = Math.random) {
     if (G.job && !G.job.done) return;
     if (G.foes.some((f) => (f.hp > 0 && !f.noClear) || f.flight)) return;   // 내 추랑이와 택배는 방 클리어를 막지 않는다
     if (G.waveLeft > 0) { spawnWave(); return; }
+    if (G.next?.busy()) return;      // 옆집 소파가 아직 방에 있다
     if(G.wx?.hunt) {
       if(!G.wx.settled) return;
       G.player.curse=-1; G.clearTimer=109;
@@ -3145,6 +3151,7 @@ function createGame(rng = Math.random) {
     G.shots = []; G.waves = []; G.zones = [];
     skills.clear();
     if(G.mail && !isBossRoom()) { settleMail(); return; }
+    G.next?.boss();
     G.rewards = G.show?.bossGifts() || makeRewards();
     G.state = 'reward';
     emit('clear');

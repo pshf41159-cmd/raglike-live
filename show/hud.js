@@ -110,7 +110,7 @@ function tag(c, f) {
 // ---------- 발밑: 문, 전화기, 상자, 점프대, 음식 ----------
 function under(c) {
   const j = G.job, p = G.player, N = now();
-  window.STORY_VIEW?.under(c);
+  window.STORY_VIEW?.under(c); window.NEXT_VIEW?.under(c);
   for (const x of G.layout.pads || []) {
     const mine = p.padT > 0 && Math.abs(p.x - x) < 90;
     put(c, 'job/pad', !mine ? 0 : p.padT > 36 ? 1 : p.padT > 24 ? 2 : p.padT > 12 ? 3 : 0, x, F + 1, .5);
@@ -147,7 +147,7 @@ function over(c) {
   for (const o of N.shadows) if (o.t >= 0) put(c, 'fx/shadow', o.t < 4 ? 0 : o.t < 8 ? 1 : o.t < 12 ? 2 : o.t < 15 ? 3 : o.t < 18 ? 4 : o.t < 21 ? 5 : o.t < 24 ? 6 : 7, o.x, o.y + 2, .46, o.dir);
   for (const o of N.coins) put(c, 'job/coin', (o.spin + (o.t >> 2)) % 4, o.x, o.y - 5, .27, 1, Math.min(1, (60 - o.t) / 12));
   for (const e of N.fx) put(c, FX[e.sheet], e.from + Math.min(e.n - 1, Math.floor(e.t * e.fps / 60)), e.x, e.y, e.k, e.dir);
-  window.STORY_VIEW?.over(c);
+  window.STORY_VIEW?.over(c); window.NEXT_VIEW?.over(c);
 }
 
 // ---------- 날아가는 말 ----------
@@ -415,7 +415,7 @@ function screen(c, log) {
 
 // ---------- 매 틱, 사건 ----------
 function tick(titled) {
-  T++; window.STORY_VIEW?.tick();
+  T++; window.STORY_VIEW?.tick(); window.NEXT_VIEW?.tick();
   const p = G.player;
   if (!p) return;
   for (const o of due) if (T >= o.at) o.run();
@@ -448,6 +448,7 @@ function event(e) {
     case 'set': note({ genre: e.genre, text: S.GENRES[e.genre].name + ' ' + S.STEPS[e.tier - 1] + '개', sub: S.GENRES[e.genre].sets[e.tier - 1], color: S.GENRES[e.genre].color, life: 170, sfx: 'unlock' }); break;
     case 'doll': note({ text: '추랑이 인형이 대신 맞았다', life: 100 }); break;
     case 'gate': note({ text: e.text, sub: e.sub, color: MINT, life: 160, sfx: 'unlock' }); break;
+    case 'next': window.NEXT_VIEW?.event(e, note); break;
     case 'battery': if (e.up) { batteryAt = T; G.host.sfx('battery_up', .8); } break;
     case 'dead': if (G.run && !G.run.over) later(40, () => G.host.sfx('battery_down')); break;
     case 'runover': if (G.vod?.kind === 'dead') { later(26, () => press(6, false)); later(30, () => G.host.sfx('over')); } break;

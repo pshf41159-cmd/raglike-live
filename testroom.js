@@ -22,6 +22,10 @@
   const games = document.createElement('optgroup'); games.label = '미니게임';
   for (const [id, r] of Object.entries(D.STORY.ROOMS)) games.appendChild(new Option(id[1] + '장 ' + r.name, 'game:' + id));
   $('tr-boss').appendChild(games);
+  // 옆방에서 온 소파. 첫 방송에는 옆집만 오고, 나머지 넷은 지난 방송에 만난 집이 다시 올 때의 모습이다.
+  const next = document.createElement('optgroup'); next.label = D.NEXT.TEXT.name;
+  for (const [id, name] of Object.entries(D.NEXT.TEXT.houses)) next.appendChild(new Option(name, 'next:' + id));
+  $('tr-boss').appendChild(next);
   // 엔딩과 이야기 장면. 조건을 채우지 않아도 볼 수 있고, 한 장면이 끝나면 다음 장면이 이어진다. 본편의 기록은 건드리지 않는다.
   const tales = document.createElement('optgroup'); tales.label = '엔딩과 이야기';
   D.STORY.ENDINGS.forEach((e, i) => tales.appendChild(new Option('엔딩 ' + (i + 1) + ' ' + e.name, 'tale:' + e.id)));
@@ -54,7 +58,7 @@
     $('tr-boss').value = asked; fillActs(); $('tr-act').value = '0';
     $('tr-chapter').value = D.CHAPTERS.findIndex(c => [].concat(c.boss).flat().includes(asked));
   }
-  const scene = ['tale:' + asked, 'game:' + asked].find(v => [...$('tr-boss').options].some(o => o.value === v));   // 주소 끝에 #e3, #c2_open처럼 적으면 그 장면부터
+  const scene = ['tale:' + asked, 'game:' + asked, 'next:' + asked].find(v => [...$('tr-boss').options].some(o => o.value === v));   // 주소 끝에 #e3, #c2_open처럼 적으면 그 장면부터
   if (scene) $('tr-boss').value = scene;
   // 다른 보스로 돌아가면 원래 무적 설정을 돌려준다.
   let inHunt = false, previousGod, huntGod = false;
@@ -80,7 +84,9 @@
   window.STORY_RUN.install(G, Math.random);
   window.STORY_GATES.install(G, Math.random);
   window.STORY_ROOMS.install(G, Math.random);
+  window.NEXT_RUN.install(G, Math.random);
   window.STORY_VIEW.install(G);
+  window.NEXT_VIEW.install(G);
   window.CHAPTER_DUEL.install(G, Math.random);
   window.CHAPTER_VIEW.install(G);
   window.LAST_VIEW.install(G);
@@ -92,6 +98,12 @@
     remember(); ended = 0; G.paused = false;   // 멈춘 채 다시 시작해도 바로 움직인다
     const key = $('tr-boss').value, ch = +$('tr-chapter').value;
     if (key.startsWith('game:')) { $('tr-chapter').value = +key[6] - 1; $('tr-act-label').hidden = true; G.tale.arcade(key.slice(5), () => begin()); return; }
+    if (key.startsWith('next:')) {
+      $('tr-act-label').hidden = true;
+      G.openPick(); G.start($('tr-hammer').value); G.advanceTalk(true); G.chapter = ch;
+      G.next.practice(key.slice(5));
+      return;
+    }
     if (key.startsWith('tale:')) {
       const id = key.slice(5), all = [...tales.children], at = all.findIndex(o => o.value === key);
       if (/^c\d/.test(id)) $('tr-chapter').value = +id[1] - 1;
@@ -145,7 +157,7 @@
     if (!G.player || G.practiceContract || (G.wx && G.wx.hunt && !G.wx.duel && G.wx.ending)) return;  // 정산서는 R을 누를 때까지 유지
     if ($('tr-god').checked && G.state === 'play') G.player.hp = G.player.max;
     // 보스를 잡으면 보상 화면 대신 같은 보스로 다시 시작합니다.
-    if (G.state === 'reward' || G.state === 'win') { if (++ended > 30) begin(); }
+    if (G.state === 'reward' || G.state === 'win') { if (++ended > ($('tr-boss').value.startsWith('next:') ? 150 : 30)) begin(); }   // 옆방은 무엇을 빌렸는지 볼 틈을 둔다
   }, 40);
   begin();
 })();
