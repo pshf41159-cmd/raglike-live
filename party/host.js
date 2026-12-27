@@ -14,6 +14,7 @@ let boot = birth();                                                            /
 const pick = list => list[Math.floor(Math.random() * list.length)], r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, now = () => performance.now();
 
 let G = null, api = null, link = 'off', locked = false, far = false, code = '', version = 0, stage = null, yard = null, gifts = null, encore = null, canvas = null, brush = null;
+let mini = null, swapped = null;                  // 다 같이 하는 미니게임(party/mini)과, 화면을 갈아 끼우는 가림막
 let mode = 'lobby', waiting = false, called = 0, hover = 0, copied = 0, lastVod = null, roomNo = 0, order = 0, nextNo = 1;
 const guests = new Map(), away = new Map();       // 들어와 있는 사람, 잠깐 나간 사람(다시 오면 이어진다)
 let out = [], notes = [], records = [], undoing = null;                   // 내보낸 사람, 알림, 다시보기에 실릴 일
@@ -91,6 +92,14 @@ function begin() {
     say(c, kind) { const g = byNo(c.no); if (!g || kind === 'say' && Math.random() > .4) return; const text = pick(GIFTS[c.gift][kind]); speak(g, text); if (kind === 'back') { g.backs.unshift({ say: text, look: { ...g.look } }); g.backs.length = Math.min(4, g.backs.length); g.hits = (g.hits || 0) + 1; bump(); } },
     back(c, x, dir) { yard.back(c, x, dir); if (c.gift === 'letter') fake([11], .8); else if (yard.names.length) fake([15], .25); },
   });
+  // 다 같이 하는 미니게임. 소리는 라그 화면에서 내고, 모두에게 들릴 것(loud)은 이름을 함께 보낸다
+  const DING = window.MINI.DATA.SOUNDS, ding = (n, v = 1) => G.host.sfx('guest_mini_' + n, v, 3);
+  for (const n of DING) SFX_MANIFEST['show_guest_mini_' + n] ||= { file: 'assets/mini/' + n + '.wav', volume: .75, pitch: .03, cooldownMs: 40 };
+  mini = window.MINI.host({
+    list: () => [...guests.values()], byNo, say: o => api?.say(o), tell: (id, o) => api?.tell(id, o), gap: () => api?.gap || 0, dirty() {}, box: () => document.getElementById('frame'),
+    talk: no => { const s = byNo(no)?.say; return s && Y.clock() - s.at < s.life ? s.text : ''; },
+    sfx: ding, loud(n, v = 1) { ding(n, v); if (guests.size) { heardNow.push(['mini/' + n, r2(v)]); if (heardNow.length > 24) heardNow.shift(); } }, exit: () => (swapped || (run => run()))(() => mini?.close()),
+  });
   G.party = {
     near: safe(f => gifts.near(stage.near(f)), f => f), stomp: safe(feet => gifts.stomp(feet) || stage.stomp(feet), false), quake: safe((...a) => { gifts.quake(...a); stage.quake(...a); }),
     guard: safe((...a) => gifts.guard(...a) || stage.guard(...a), false), tick: safe(tick), room: safe(room), draw: safe((c, part) => { gifts.draw(c, part, between); stage.draw(c, part, between); if (part === 'front') rider(c); }),
@@ -103,7 +112,7 @@ function close() {
   if (!api) { link = 'off'; bump(); return; }
   api.say({ k: 'bye' });
   const old = api; setTimeout(() => old.close(), 500);
-  turns++; api = null; link = 'off'; locked = false; far = false; hush?.(); hush = null; G.party = null; stage.close(); gifts.cancel(); encore.clear(); handsOff(); plea = null; ride = null; grab = null; yard.reset(); Y.clear(); TAPE.unwire();
+  mini?.close(); mini = null; turns++; api = null; link = 'off'; locked = false; far = false; hush?.(); hush = null; G.party = null; stage.close(); gifts.cancel(); encore.clear(); handsOff(); plea = null; ride = null; grab = null; yard.reset(); Y.clear(); TAPE.unwire();
   guests.clear(); away.clear(); records = []; notes = []; called = 0; undoing = null; up = []; climbing.clear(); for (const n in slots) delete slots[n];
   uiEyes?.disconnect(); uiEyes = null; uiBody = undefined; shownUi = thumb = picsFor = ''; thumbOf = null; turned = changed = wiping = false;
   const frame = document.getElementById('frame');
@@ -159,14 +168,15 @@ function hello(id, said) {
     Object.assign(g, { name, key, dev, look: lookOf(said.look), direct: false, blind: false, lag: 0 }); carry(g, said.item);
     if (!old) { note(fill(T.came, { 이름: name, 물건: ITEMS[g.item].name })); fake([2, 7, 8], .5); }
   } else { Object.assign(g, { name, key, dev, look: lookOf(said.look) }); if (!g.on) carry(g, said.item); }
+  g.watch = false;                                                              // 구경만 하겠다던 사람은 제 화면이 다시 알려 준다
   g.seen = now(); g.on = !!stage.actorOf(g.no); if (!g.on) g.p.hide = false;
   api.tell(id, { k: 'in', b: boot, no: g.no, ep: g.ep, item: g.item, mute: g.mute ? 1 : 0, x: r1(g.p.b.x), far: far ? 1 : 0 });
-  for (const n of ['css', 'roster', 'mode', 'line', 'yard', 'up', 'help', 'tune', 'ui', 'pic', 'pics']) again(id, n);
+  for (const n of ['css', 'roster', 'mode', 'mini', 'line', 'yard', 'up', 'help', 'tune', 'ui', 'pic', 'pics']) again(id, n);
   personal(g); bandAll = 0; whole = true; bump();
 }
 const carry = (g, item) => { g.item = ITEMS[item] ? item : g.item || 'bottle'; g.side = ITEMS[g.item].side; g.wants = ''; };
 function leave(g, quiet) {
-  guests.delete(g.id); stage.drop(g.no); g.on = false; up = up.filter(no => no !== g.no); climbing.delete(g.no); if (ride?.no === g.no) ride = null; if (grab?.g === g) grab = null; if (g.god) { g.god = 0; handsOff(); }
+  guests.delete(g.id); mini?.left(g.no); stage.drop(g.no); g.on = false; up = up.filter(no => no !== g.no); climbing.delete(g.no); if (ride?.no === g.no) ride = null; if (grab?.g === g) grab = null; if (g.god) { g.god = 0; handsOff(); }
   if (called === g.no) called = 0;
   if (!quiet) { away.set(g.id, g); if (away.size > 80) away.delete(away.keys().next().value); note(fill(T.left, { 이름: g.name })); }
   api?.forget(g.id); bump();
@@ -200,6 +210,7 @@ function talk(g, raw) {
   g.words = Math.min(3, g.words + (t - g.wordAt) / 1400); g.wordAt = t;
   if (g.words < 1 || text === g.last && t - g.lastAt < 6000) { api.tell(g.id, { k: 'slow' }); return; }
   g.words--; g.last = text; g.lastAt = t;
+  if (mini?.on && mini.chat(g, text)) return;                                // 그림 맞히기의 답이다. 채팅에 띄우지 않는다
   utter(g, text); G.liveChat(g.name, cut(text, 34)); api.say({ k: 'chat', no: g.no, t: text });
 }
 const noise = [];
@@ -235,6 +246,7 @@ function hear(id, said) {
     case 'g': if (Array.isArray(a[0]) && now() - (g.askAt || 0) > 200) { g.askAt = now(); for (const n of a[0].slice(0, 12)) if (n === 'ui' && now() - frameAt < 300 && !G.host.paused()) uiWhole = true; else again(id, n); } break;
     case 'w': personal(g); break;                                             // 제 처지를 다시 묻는다
     case 'y': g.idle = !!a[0]; if (Number.isFinite(a[1])) g.lag = clamp(a[1], 0, 5000); break;      // 장면이 얼마나 밀려서 오는가
+    case 'M': mini?.hear(g, a); break;
     case 'q': leave(g); break;
   }
 }
@@ -262,11 +274,12 @@ function want(g, item) {
 // 관람석에서 물건을 넣는다. 순서는 없고, 하나를 넣으면 그 사람의 물건이 모두 함께 쉰다(restTill)
 // 다시보기, 카드 고르기, 대기실, 대화처럼 싸우지 않는 화면(offstage)에서는 그 화면 위에 바로 나온다(encore.js).
 // 미니게임, 장면, 멈춤, 방이 끝나는 순간에 쓴 것은 하나를 맡아 두었다가(held) 싸움이 시작되면 넣는다. 쿨타임은 들어갈 때부터 돈다
-const offstage = () => !!mode && G.state !== 'play' && G.state !== 'scene' && !G.host.paused();
+const offstage = () => !!mode && mode !== 'mini' && G.state !== 'play' && G.state !== 'scene' && !G.host.paused();
 const fighting = () => (mode === 'room' || mode === 'stage') && !waiting && G.state === 'play' && !quietRoom() && !G.host.paused() && !filming() && !(G.clearTimer > 0) && G.player?.hp > 0;
 function ordered(g, gift, at) {
   if (!Object.hasOwn(GIFTS, gift)) return;
   const o = GIFTS[gift], t = now(), god = mighty(g), left = god ? 0 : Math.max(0, (g.restTill || 0) - t), reply = (w, c = Math.round(left), more) => api.tell(g.id, { k: 'did', w, i: gift, c, ...more });
+  if (mini?.on) return reply('busy');                                            // 미니게임에는 물건 대신 저마다 할 일이 따로 있다
   if (left > 250) return reply('cool');
   const dark = document.hidden || t - frameAt > 700;                              // 라그의 창이 가려져 게임이 멈춰 있다
   if (!dark && offstage()) {
@@ -412,7 +425,7 @@ function grabbing(frame) {
   frame.addEventListener('pointerdown', safe(e => {
     if (!api || grab || e.button > 0 || G.host.paused() || mode === 'watch' || mode === '' || e.target.closest?.('button')) return;
     const [x, y] = at(e), a = stage.live ? stage.actors.filter(a => a.free && a.sx != null && Math.abs(a.sx - x) < 22 && y > a.sy - 52 && y < a.sy + 6).sort((p, q) => Math.abs(p.sx - x) - Math.abs(q.sx - x))[0] : null;
-    const g = a ? null : y > Y.TOP - 14 ? Y.at(list(), x, y) : null;
+    const g = a ? null : y > Y.TOP - (mode === 'mini' ? 0 : 14) ? Y.at(list(), x, y) : null;
     if (!a && (!g || Y.hard(g.p) || g.p.hide)) return;
     grab = { a, g, id: e.pointerId, x0: x, y0: y, x, y, v: 0, live: false, at: now() };
     if (a) { e.stopPropagation(); e.preventDefault(); }
@@ -568,6 +581,7 @@ function vod(v) {
 }
 let vodAt = 0;
 function label() {
+  if (mode === 'mini') return '';
   if (G.vod && ['dead', 'over', 'win'].includes(G.state) && vodAt) { const n = Y.clock() - vodAt; return n > 420 && [...guests.values()].some(g => !g.played) && Math.floor(n / 360) % 2 ? T.waited : T.today; }
   if (mode === 'watch' && G.state === 'play' && quietRoom()) return T.inGame;
   if (mode === 'watch' && ['story', 'talk', 'scene'].includes(G.state)) return T.inStory;
@@ -580,6 +594,7 @@ function label() {
 // ---------- 매 장 ----------
 function modeNow() {
   const s = G.state;
+  if (mini?.on) return 'mini';
   if (s === 'title' || s === 'pick') return 'lobby';
   if (s === 'play') return stage.live || waiting ? 'stage' : quietRoom() ? 'watch' : 'room';
   if (s === 'talk' && (mode === 'room' || mode === 'stage')) return mode;          // 싸우다 잠깐 나오는 말에는 관람석이 멈추지 않는다
@@ -629,7 +644,7 @@ const before = safe(alpha => {
   const wired = api.wired, apart = [...guests.values()].filter(g => !g.direct && !g.idle);
   if (t - easeAt > 1000) { easeAt = t; ease = apart.length && apart.filter(g => g.lag > 450).length * 2 >= apart.length ? Math.max(.3, ease * .75) : Math.min(1, ease + .06); }
   pace = Math.max(clamp(heavy / (clamp(480 / Math.max(1, guests.size - wired), 12, 60) * 1.024 * ease), 48, 180), api.gap, [0, 110, 240][veiled()]);
-  taping = guests.size > 0 && (api.open || wired > 0) && mode !== 'lobby' && (turned || t - tapeAt > (wired ? 29 : pace - 4)) && api.load() < 24000;
+  taping = guests.size > 0 && (api.open || wired > 0) && mode !== 'lobby' && mode !== 'mini' && (turned || t - tapeAt > (wired ? 29 : pace - 4)) && api.load() < 24000;
   if (taping) TAPE.begin();
 });
 const after = safe(() => {
@@ -662,17 +677,17 @@ const after = safe(() => {
   const t = Y.clock(), shut = G.host.paused() || filming() || G.state !== 'play', all = zones();
   notes = notes.filter(o => t - o.at < o.life);
   for (const z of all) z.n = list().filter(g => inside(z, g)).length;
-  const waited = label() === T.waited, some = list().filter(g => g.no !== ride?.no);
+  const waited = label() === T.waited, some = list().filter(g => g.no !== ride?.no && !mini?.away(g.no));
   for (const g of guests.values()) { g.dim = waited && g.played > 0; g.lid = yard.lid(g); }
   if (vacant()) all.push({ x: VACANT, w: 46, n: 0, label: '' });
   Y.draw(brush, { t, mix: clamp(lag, 0, 1), mode, seated: mode === 'watch', list: some, hover, called, zones: all, box: yard.box, toys: yard.toys, yard: { ...yard.slow, ...yard.quick }, label: vacant() ? T.absent : label(), notes: G.host.paused() ? [] : notes,
     stage: shut ? [] : stage.actors.filter(a => a.no !== ride?.no).map(a => ({ no: a.no, name: a.g.name, side: ITEMS[a.item].side, x: a.sx, y: a.sy, hearts: a.hearts, crack: a.crack || -999, say: a.g.say })) });
-  encore.draw(brush);
+  encore.draw(brush); mini?.frame();
 });
 // 장면이 끊긴 사람에게만 보내는 작은 사진
 function snap() {
   const t = now(), who = new Set();
-  if (shooting || t - shotAt < 480 || mode === 'lobby') return;
+  if (shooting || t - shotAt < 480 || mode === 'lobby' || mode === 'mini') return;
   for (const g of guests.values()) if (t - g.shotAt < 4500) who.add(g.id);
   if (!who.size) return;
   shotAt = t; shooting = true;
@@ -700,7 +715,7 @@ const MAKE = {
   yard: () => yard.slow,
   up: () => ({ l: upLine().map(g => g.no), c: [...climbing.keys()] }),
   help: () => ({ n: plea ? 1 : 0, t: plea ? Math.max(0, Math.round(plea.till - now())) : 0, by: ride?.no || 0, left: ride ? Math.round(ride.left / .06) : 0 }),
-  tune: () => tuned,
+  tune: () => tuned, mini: () => ({ ...(mini?.state() || { s: '' }), h: r1(now()) }),
   ui: () => ({ h: shownUi, n: uiNo }), css: () => ({ s: window.SHOW_UI.css || '' }), pic: () => ({ s: thumb, n: thumbNo }), pics: () => ({ l: ahead() }),
 };
 /* 시청자 화면이 미리 받아 둘 그림을 급한 차례로 적는다: 곧 나올 이야기 컷, 고르는 화면, 이번 장과 그 몹, 늘 쓰는 것.
@@ -734,12 +749,14 @@ function beat() {
   if (!api || !stage) return;
   const t = now();
   if (document.hidden || t - frameAt > 250) pump(t);
+  safe(() => mini?.tick())();
   for (const g of [...guests.values()]) if (t - g.seen > 13000) leave(g);
   for (const g of guests.values()) if (g.god && !mighty(g)) { g.god = 0; g.puppet = false; handsOff(); }
   if (t - beatAt > (guests.size ? 900 : 3000)) { beatAt = t; api.say({ k: 'beat', b: boot, v: Object.fromEntries(Object.entries(slots).filter(([n]) => n !== 'pics').map(([n, s]) => [n, s.v])) }); }      // 그림 목록은 번호표에 넣지 않는다. 그것을 모르는 옛 시청자 화면이 끝없이 다시 달라고 한다
   if (!guests.size) { acts = []; fell = []; jolts = []; noise.length = 0; heardNow.length = 0; gone = []; return; }
   if (gone.length) { api.say({ k: 'gone', l: gone }); gone = []; }
   share('css'); share('roster'); share('mode'); share('yard'); share('up'); share('line'); share('tune'); share('help', MAKE.help(), JSON.stringify([plea?.id || 0, ride?.no || 0]));
+  if (mini && (mini.on || slots.mini)) { const m = mini.state(); share('mini', { ...m, h: r1(t) }, JSON.stringify(m)); }
   if (t - picsAt > 1000) { picsAt = t; const s = [G.chapter, roomNo, window.ENGINE.paths().length, window.STORY_UI?.paths().length, G.player?.hammers].join(); if (s !== picsFor) { picsFor = s; share('pics'); } }
   band(t);
 }
@@ -777,7 +794,7 @@ function differ(a, b) {
 function mirror(t) {
   if (uiEyes?.takeRecords().length) uiDirty = true;
   if (G.host.paused()) return false;
-  const root = G.host.root, body = mode === 'lobby' || !mode ? null : root.firstElementChild, fresh = body !== uiBody;
+  const root = G.host.root, body = mode === 'lobby' || mode === 'mini' || !mode ? null : root.firstElementChild, fresh = body !== uiBody;
   if (!fresh && (!uiDirty && !uiWhole || t - uiAt < Math.max(110, api.gap * 1.5))) return false;
   uiAt = t; uiDirty = false;
   let html = body ? root.innerHTML.replace(/ data-(act|dig|spin|n|done)="[^"]*"/g, '').replace(/background-image:\s*url\((&quot;|'|)data:[^)]*\)/g, '') : '';
@@ -806,8 +823,17 @@ const CSS = `
 #frame .party-help{position:absolute;z-index:5;right:1%;bottom:13.4%;padding:.42em .95em;border:0;border-radius:99px;background:#a4dacb;color:#10162e;font:900 clamp(12px,1.5vw,19px) "Malgun Gothic",sans-serif;cursor:pointer}
 #frame .party-help[hidden]{display:none}#frame .party-help.wait{background:#33406b;color:#cdd4e8}#frame .party-help.ride{background:#ffd08a}
 #frame .party-link{position:absolute;z-index:7;left:10%;top:42%;width:80%;padding:.7em 1em;font:700 15px "Malgun Gothic",sans-serif;background:#10162e;color:#f4ecd8;border:2px solid #a4dacb;border-radius:6px}
+#frame .party-mini{position:absolute;left:0;top:0;width:100%;height:87.804878%;z-index:2}#frame.minigame #saveBtn{display:none}
+#frame .party-mini-in{position:absolute;z-index:5;box-sizing:border-box;padding:0 .8em;border:2px solid #a4dacb;border-radius:99px;background:#10162e;color:#f7f0de;font:900 clamp(12px,1.7vw,21px) "Malgun Gothic",sans-serif;outline:none}
 @media(pointer:coarse){#frame.party{width:min(100vw,calc((100vh - 76px)*64/41))}}
 `;
+// 미니게임이 열려 있으면 키는 모두 거기로 간다. 참이면 게임은 이 키를 듣지 않는다
+function minikey(e, on) {
+  if (!mini?.on) return false;
+  if (e.target?.closest?.('input, select, textarea')) return true;               // 답을 적는 중이다
+  if (on && e.ctrlKey && !e.code.startsWith('Control')) return true;              // 새로고침 같은 브라우저의 키
+  const used = mini.key(e.code, on, e.repeat); if (used && on) e.preventDefault(); return used;
+}
 function install(game) {
   G = game;
   if (document.getElementById('tr')) return;      // 시험방에서는 켜지 않는다
@@ -820,6 +846,8 @@ function install(game) {
 }
 window.PARTY = {
   install, before, after, plead: safe(plead), drive: safe(drive, x => x), heard: safe(heard), tune: safe(tune), wire: c => { if (api) TAPE.wire(c); }, open, close, renew, lock, kick, undo, mute, call, reach,
+  // 다 같이 하는 미니게임: 열기(wipe는 화면을 갈아 끼우는 함수), 열려 있는가, 키, 단추, 배경 노래('-'는 조용히)
+  mini(wipe) { swapped = wipe || null; if (mini) { for (const n of window.MINI.DATA.SOUNDS) sound('mini_' + n, 0); mini.open(); } }, get playing() { return !!mini?.on; }, key: safe(minikey, false), tap: safe((code, on) => !!mini?.on && mini.key(code, on, false), false), rest: safe(() => mini?.release()), get song() { return mini?.song || ''; },
   // 라그의 창이 가려지지 않게 따로 뜨는 창으로 연다
   copy: () => copy(address()), tab: () => window.open(address(true), 'raglike-viewer', 'width=1180,height=820'), LOCAL, SITE,
   get on() { return !!api; }, get link() { return link; }, get locked() { return locked; }, get far() { return far; }, get version() { return version; }, get copied() { return now() - copied < 1600; },

@@ -1,7 +1,7 @@
 /* 방송실 휴대폰의 온라인 쪽과, Esc를 누르면 나오는 방청객 명단. 틀을 짜는 조각(k)은 show/ui.js가 넘겨준다. */
 (function () {
 'use strict';
-const D = window.PARTY_DATA, { ITEMS, SIDES, TEXT: T, fill } = D, PAINT = window.PARTY_PAINT, P = window.PARTY;
+const D = window.PARTY_DATA, { ITEMS, SIDES, TEXT: T, fill } = D, PLAY = window.MINI.DATA.TEXT, PAINT = window.PARTY_PAINT, P = window.PARTY;
 const WAIT = [{ o: 0, h: '#e0455e', c: '#59b6ee', d: 5 }, { o: 5, h: '#4fc3a1', c: '#f2c84b', d: 1 }, { o: 1, h: '#f2c84b', c: '#7c4fb8', d: 7 }];
 
 function make(k) {
@@ -23,6 +23,10 @@ function make(k) {
   const head = s => shade() + t(T.title, 0, 19, 10.5, { w: 176, al: 'center' }) + (s ? t(s, 0, 36, 8, { w: 176, al: 'center', c: MINT }) : '');
   const back = (to = 'page:menu') => button(to, '뒤로 X', 38, 306, 100, 22);
   let was = false;
+  // 큰 단추 둘: 라그라이크, 미니게임
+  const art = (src, x, y, w, h, more = '') => '<i class="p" style="left:calc(' + x + '*var(--u));top:calc(' + y + '*var(--u));width:calc(' + w + '*var(--u));height:calc(' + h + '*var(--u));background-image:url(' + src + ');' + more + '"></i>';
+  const card = (i, x, y) => art('assets/mini/cards.webp', x, y, 62, 31, 'border-radius:calc(3*var(--u));background-size:300% 300%;background-position:' + i % 3 * 50 + '% ' + Math.floor(i / 3) * 50 + '%;');
+  const choice = (act, y, pics, name, sub) => item(act, 14, y, 148, 119, bg('btn') + pics + t(name, 6, 81, 12, { w: 136, al: 'center' }) + t(sub, 4, 98, 6.9, { w: 140, al: 'center', c: SOFT }), { cur: true });
   function page(name, saved) {
     opened = true;
     if (view === 'mine') view = 'list';
@@ -31,11 +35,13 @@ function make(k) {
     if (name === 'party-end') return head() + t('온라인을 끄면\n들어온 분들이 모두 나간다', 14, 100, 9, { w: 148, al: 'center', lh: 1.5 }) + button('party:close', '온라인 끄기', 26, 152, 124, 28, 9.4) + button('page:party', T.cancel, 26, 186, 124, 28, 9.4) + roster();
     if (name === 'party-far') return head() + t('켜면 화면이 거의 안 밀린다.\n대신 들어온 사람이\n내 인터넷 주소를 알 수 있다.\n아는 사람들과 할 때만 켜기', 14, 84, 9, { w: 148, al: 'center', lh: 1.5 }) + button('party:far', '빠른 연결 켜기', 26, 152, 124, 28, 9.4) + button('page:party', T.cancel, 26, 186, 124, 28, 9.4) + roster();
     if (name === 'party-go') return head() + t('하던 방송이 있다', 0, 104, 10, { w: 176, al: 'center' }) + button('resume', '이어하기', 26, 134, 124, 30, 10) + button('pick', '새로 켜기', 26, 170, 124, 30, 10) + back('page:party') + roster();
+    if (name === 'party-start' && P.on) return shade() + t(PLAY.which, 0, 19, 11, { w: 176, al: 'center' }) + choice(saved ? 'page:party-go' : 'party:go', 44, art('assets/show/room/logo.png', 9, 16, 130, 48.75), PLAY.main, PLAY.mainSub) +
+      choice('party:mini', 170, card(0, 10, 9) + card(3, 76, 9) + card(4, 10, 44) + card(5, 76, 44), PLAY.games, PLAY.gamesSub) + back() + roster();
     if (P.on) {
       const n = P.list.length;
-      return head((P.link === 'open' ? '' : '중계소를 찾는 중 · ') + n + '명 들어옴' + (P.locked ? ' · 문 잠김' : '')) + button(saved ? 'page:party-go' : 'party:go', T.go, 16, 53, 144, 33, 11.5) + button('party:copy', P.copied ? T.copied : T.copy, 16, 91, 144, 28, 9.6, P.copied ? { c: MINT } : {}) +
-        button('party:lock', P.locked ? T.unlock : T.lock, 16, 123, 144, 25, 8.4) + button('page:party-renew', T.renew, 16, 151, 144, 25, 8.4) + button('party:tab', '내가 방청객으로 들어가 보기', 16, 179, 144, 25, 8) + button(P.far ? 'party:near' : 'page:party-far', P.far ? '빠른 연결 끄기' : '빠른 연결 켜기', 16, 207, 144, 25, 8.4, P.far ? { c: MINT } : {}) + button('page:party-end', '온라인 끄기', 16, 235, 144, 25, 8.4) +
-        t(T.invite + (P.far ? '' : '\n' + T.farHint), 10, 266, 7.8, { w: 156, al: 'center', c: SOFT, lh: 1.45 }) + back() + roster();
+      return head((P.link === 'open' ? '' : '중계소를 찾는 중 · ') + n + '명 들어옴' + (P.locked ? ' · 문 잠김' : '')) + button(saved ? 'page:party-go' : 'party:go', PLAY.start, 16, 50, 144, 31, 11.5) + button('party:mini', PLAY.mini, 16, 84, 144, 31, 11.5) + button('party:copy', P.copied ? T.copied : T.copy, 16, 121, 144, 26, 9.4, P.copied ? { c: MINT } : {}) +
+        button('party:lock', P.locked ? T.unlock : T.lock, 16, 150, 144, 23, 8.2) + button('page:party-renew', T.renew, 16, 175, 144, 23, 8.2) + button('party:tab', '내가 방청객으로 들어가 보기', 16, 200, 144, 23, 8) + button(P.far ? 'party:near' : 'page:party-far', P.far ? '빠른 연결 끄기' : '빠른 연결 켜기', 16, 225, 144, 23, 8.2, P.far ? { c: MINT } : {}) + button('page:party-end', '온라인 끄기', 16, 250, 144, 23, 8.2) +
+        t(T.invite + (P.far ? '' : '\n' + T.farHint), 10, 278, 7.8, { w: 156, al: 'center', c: SOFT, lh: 1.45 }) + back() + roster();
     }
     const busy = P.link === 'making' || P.link === 'connecting', bad = P.link === 'fail' ? '여기서는 온라인을 켤 수 없다.\n크롬이나 엣지에서 열어 달라' : P.link === 'file' ? '파일로 연 화면에서는\n온라인을 켤 수 없다.\n사이트에서 켜 달라' : '';
     return head() + WAIT.map((o, i) => face(o, 14 + i * 49, 38, 50, [4, 0, 6][i])).join('') + t(T.intro.join('\n'), 16, 96, 8.6, { w: 144, al: 'center', lh: 1.5 }) + t(bad || T.invite, 16, 170, 8, { w: 144, al: 'center', c: bad ? RED : SOFT, lh: 1.5 }) +
@@ -84,10 +90,11 @@ function make(k) {
   // ---------- 단추 ----------
   // 돌려주는 글이 있으면 그 단추에 커서를 둔다
   function run(verb, a, act) {
-    const { sfx, go, pick, page: turn } = act;
+    const { sfx, pick, page: turn, wipe } = act;
     switch (verb) {
       case 'party':
         if (a === 'go') { sfx('ui_pick'); pick(); return ''; }
+        if (a === 'mini') { sfx('ui_pick'); wipe(() => P.mini(wipe)); return ''; }
         sfx(a === 'close' ? 'ui_back' : 'ui_pick');
         if (a === 'open') P.open(); if (a === 'copy') P.copy(); if (a === 'lock') P.lock(); if (a === 'tab') P.tab(); if (a === 'near') P.reach(false);
         if (a === 'far') { P.reach(true); turn('party'); }
@@ -106,7 +113,7 @@ function make(k) {
   return {
     row: rows, run,
     get start() { return P.on ? T.go : T.solo; },
-    pages: saved => Object.fromEntries(['party', 'party-renew', 'party-end', 'party-far', 'party-go'].map(n => [n, () => page(n, saved())])),
+    pages: saved => Object.fromEntries(['party', 'party-renew', 'party-end', 'party-far', 'party-go', 'party-start'].map(n => [n, () => page(n, saved())])),
     // 멈춤 화면 왼쪽 판. 자리를 안 주면 가진 코너 판에 얹을 단추만 준다
     list: (x, y) => (x === undefined ? button('pview:list', T.list, 236, 9, 80, 20, 7.6, { cur: false }) : panelOf(x, y, 330, 304, 8)),
     get on() { return P.on; }, get mine() { return view === 'mine'; }, get votes() { return P.votes; },

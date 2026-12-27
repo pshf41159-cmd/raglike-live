@@ -267,15 +267,16 @@ function draw(c, v) {
     c.restore();
     if (g.say && t - g.say.at < g.say.life) says.push([g.say, g.x, y - (g.hearts < N.hearts || g.me ? 17 : 9), 1]);
   }
-  for (const [s, x, y, k] of says) PAINT.bubble(c, s.text, clamp(x, 8, W - 8), y, { size: 7.8 * k, w: 118 * k, alpha: Math.min(1, (t - s.at) / 5, (s.at + s.life - t) / 14) });
+  for (const [s, x, y, k] of says) PAINT.bubble(c, s.text, clamp(x, 8, W - 8), y, { size: (v.mode === 'mini' ? 6.8 : 7.8) * k, w: 118 * k, alpha: Math.min(1, (t - s.at) / 5, (s.at + s.life - t) / 14) });
   if (v.label) PAINT.txt(c, v.label, W / 2, TOP + 11, 8.6, '#ffe2a8', 'center');
   // 알림. 싸우는 동안은 왼쪽 위, 고르는 동안은 관람석 위
-  (v.notes || []).slice(-3).forEach((o, i, all) => {
+  const small = v.mode === 'mini';                                              // 미니게임에서는 놀이판을 가리지 않게 마지막 하나만 관람석에 적는다
+  (v.notes || []).slice(small ? -1 : -3).forEach((o, i, all) => {
     const a = Math.min(1, (t - o.at) / 6, (o.at + o.life - t) / 20);
     if (a <= 0) return;
     c.save(); c.globalAlpha = a;
     if (fight) PAINT.txt(c, o.text, 10, 104 + i * 12.5, 8.4, o.color || '#f4ecd8');
-    else PAINT.txt(c, o.text, W / 2, TOP - 5 - (all.length - 1 - i) * 12, 8.8, o.color || '#f4ecd8', 'center');
+    else PAINT.txt(c, o.text, W / 2, small ? TOP + 11 : TOP - 5 - (all.length - 1 - i) * 12, 8.8, o.color || '#f4ecd8', 'center');
     c.restore();
   });
 }

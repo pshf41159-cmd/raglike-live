@@ -129,6 +129,7 @@ function updateBgm() {
   if (boss && boss.kind === 'bard') want = null;   // 음유시인: 곡을 박자에 맞춰 bard-view.js가 직접 연주
   if (G.mg && G.mg.hush) want = null;
   if (calm) want = calm;   // 보스 앞에서 방송을 껐어도 방송실에서는 방송실 곡
+  const play = window.PARTY?.song; if (play) want = play === '-' ? null : play;   // 온라인 미니게임마다 곡이 다르다
   readyBgm(want);
   const fresh = !!want && BGM.on(want), song = fresh ? 'new/' + want : BGM.OLD[want] || want;
   window.PARTY?.tune(fresh ? want : '', calm || G.state !== 'play' ? 0 : boss ? 2 : G.foes.some(f => f.hp > 0 && !f.bg) ? 1 : 0, paused);
@@ -340,6 +341,7 @@ function wake() {
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.altKey) return;
   wake();
+  if (window.PARTY?.key(e, true)) return;                // 온라인 미니게임이 열려 있다
   if(window.DAY200?.active && ['Enter','Escape','KeyP','Tab'].includes(e.code)){
     if(e.code==='Enter'&&!e.repeat)window.DAY200.finish();
     e.preventDefault();return;
@@ -367,9 +369,9 @@ window.addEventListener('keydown', (e) => {
   else if ((e.code === 'Escape' || e.code === 'KeyP') && stoppable) paused = !paused;
   menuKey(e.code);
 });
-window.addEventListener('keyup', (e) => { held.delete(e.code); blocked.delete(e.code); });
+window.addEventListener('keyup', (e) => { held.delete(e.code); blocked.delete(e.code); window.PARTY?.key(e, false); });
 // 창을 벗어나도 멈추지 않습니다(멈춤은 Esc·P). 눌린 채로 남는 키만 풉니다.
-window.addEventListener('blur', () => { held.clear(); tapped.clear(); blocked.clear(); });
+window.addEventListener('blur', () => { held.clear(); tapped.clear(); blocked.clear(); window.PARTY?.rest(); });
 window.addEventListener('pointerdown', wake);
 // 탭이 가려지면 시간과 소리를 함께 멈추고, 돌아오면 그 순간부터 다시 센다.
 let tabHidden = document.hidden;
@@ -383,8 +385,8 @@ document.addEventListener('visibilitychange', () => {
 
 for (const b of document.querySelectorAll('#touch button')) {
   const code = b.dataset.code;
-  const up = () => { held.delete(code); blocked.delete(code); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); held.add(code); press(code); });
+  const up = () => { held.delete(code); blocked.delete(code); window.PARTY?.tap(code, false); };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (window.PARTY?.tap(code, true)) return; held.add(code); press(code); });
   b.addEventListener('pointerup', up);
   b.addEventListener('pointercancel', up);
   b.addEventListener('pointerleave', up);
@@ -1681,8 +1683,7 @@ function frame(now) {
   guardInput();
   resize();
   window.PARTY?.before(paused || G.state!=='play' ? 1 : acc/STEP);      // 온라인을 켰을 때만 일한다
-  paintWorld(acc/STEP);
-  window.SHOW_UI?.render();
+  if (!window.PARTY?.playing) { paintWorld(acc/STEP); window.SHOW_UI?.render(); }      // 미니게임이 화면을 덮고 있으면 뒤는 그리지 않는다
   window.PARTY?.after();
   updateBgm();
 }

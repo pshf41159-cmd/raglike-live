@@ -105,6 +105,12 @@
   #gods input { grid-column: 1 / -1; padding: 9px 15px; border: 2px solid var(--line); border-radius: 999px; background: #0f1530; font-size: 15px; outline: none; }
   #tools .off { color: var(--dim); }
   #boss { display: flex; gap: 8px; }
+  /* 다 같이 하는 미니게임: 놀이판, 구경하면서 할 일 */
+  #mini { position: absolute; left: 0; top: 0; width: 100%; height: 87.804878%; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #games { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mini-act { position: relative; flex: 1 1 150px; max-width: 420px; min-height: 64px; padding: 8px 17px 12px; border-radius: 18px; background: #1d2749; text-align: left; overflow: hidden; --side: var(--mint); }
+  .mini-act:hover { background: #2a3763; } .mini-act b { display: block; font-size: 17.5px; font-weight: 900; line-height: 1.3; } .mini-act span { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.35; color: var(--soft); }
+  .mini-act.on { box-shadow: inset 0 0 0 3px var(--mint); } .mini-act.cold b { color: var(--dim); } .mini-act.join { background: #2a3763; } .mini-act.join:hover { background: #38477c; }
   .act { position: relative; display: flex; align-items: center; gap: 12px; flex: 1 1 0; min-width: 0; min-height: 72px; padding: 8px 18px 10px; border-radius: 20px; background: #1d2749; text-align: left; overflow: hidden; }
   .act:hover { background: #2a3763; }
   .act b { display: block; font-size: 18px; font-weight: 900; line-height: 1.3; } .act span { display: block; font-size: 14px; font-weight: 700; line-height: 1.4; color: var(--soft); } .act span:empty { display: none; }
@@ -180,6 +186,7 @@
   }
   /* 세로 화면: 화면, 줄, 단추, 채팅 순서로 쌓는다. 단추는 옆으로 민다 */
   @media (max-width: 860px), (max-aspect-ratio: 1 / 1) {
+    #games { padding: 0 10px; } .mini-act { min-height: 54px; padding: 6px 13px 10px; }
     #play { display: flex; flex-direction: column; } #screen, #side { display: contents; }
     #fit { order: 1; flex: none; display: block; container-type: normal; } #show { width: 100%; border-radius: 0; }
     #line { order: 2; flex: none; margin: 8px 10px 0; padding: 9px 13px; } #dock { order: 3; flex: none; margin: 8px 0 0; } #tools { order: 4; flex: none; flex-wrap: nowrap; margin: 8px 10px 0; overflow-x: auto; }
@@ -195,6 +202,7 @@
   }
   /* 가로로 든 휴대폰: 조작 단추를 화면 위에 얹는다. 관람석에 있는 동안은 마루를 가리지 않게 띄운다 */
   @media (pointer: coarse) and (min-aspect-ratio: 1 / 1) and (max-height: 560px) {
+    #pad.off { display: none; } #games { padding: 0 8px; gap: 6px; } .mini-act { flex-basis: 100%; min-height: 44px; } .mini-act b { font-size: 14.5px; } .mini-act span { font-size: 12px; }
     #play { display: grid; grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) 236px; } #screen, #side { display: contents; }
     #fit { grid-area: 1 / 1 / -1 / 2; container-type: size; display: grid; } #show { width: min(100cqw, calc(100cqh * 64 / 41)); }
     #line, #dock, #log, #moods, #say { grid-column: 2; min-width: 0; } #line { grid-row: 1; margin: 6px 8px 0; } #dock { grid-row: 2; margin: 6px 0 0; } #log { grid-row: 3; margin: 6px 10px 0; } #moods { grid-row: 4; margin: 4px 8px 0; } #say { grid-row: 5; margin: 5px 8px 6px; }
@@ -212,12 +220,13 @@
     <div id="fit"><div id="show">
       <canvas id="game" width="1280" height="720" aria-label="라그의 방송 화면"></canvas>
       <div id="mirror" inert></div>
+      <canvas id="mini" hidden aria-label="미니게임"></canvas>
       <div id="wipe" hidden></div>
       <canvas id="top" width="1280" height="820"></canvas>
       <div id="call" hidden></div>
       <div id="veil"><p></p><button type="button" hidden></button></div>
     </div></div>
-    <div id="dock"><div id="gods" hidden></div><div id="gifts"></div><div id="boss" hidden></div></div>
+    <div id="dock"><div id="gods" hidden></div><div id="games" hidden></div><div id="gifts"></div><div id="boss" hidden></div></div>
     <p id="hint"></p>
   </section>
   <aside id="side">
@@ -234,17 +243,30 @@
   </div>
   <div id="picker" hidden></div>
 </main>
-<script src="party/data.js?v=12280551"></script>
-<script src="party/art.js?v=12280551"></script>
-<script src="party/body.js?v=12280551"></script>
-<script src="party/paint.js?v=12280551"></script>
-<script src="party/tape.js?v=12280551"></script>
-<script src="party/net.js?v=12280551"></script>
-<script src="party/gallery.js?v=12280551"></script>
-<script src="party/gifts.js?v=12280551"></script>
-<script src="party/encore.js?v=12280551"></script>
-<script src="bgm-songs.js?v=12280551"></script>
-<script src="bgm.js?v=12280551"></script>
-<script src="party/join.js?v=12280551"></script>
+<script src="party/data.js?v=12280747"></script>
+<script src="party/art.js?v=12280747"></script>
+<script src="party/body.js?v=12280747"></script>
+<script src="party/paint.js?v=12280747"></script>
+<script src="party/tape.js?v=12280747"></script>
+<script src="party/net.js?v=12280747"></script>
+<script src="party/gallery.js?v=12280747"></script>
+<script src="party/gifts.js?v=12280747"></script>
+<script src="party/encore.js?v=12280747"></script>
+<script src="party/mini/data.js?v=12280747"></script>
+<script src="party/mini/kit.js?v=12280747"></script>
+<script src="party/mini/views.js?v=12280747"></script>
+<script src="party/mini/tiles.js?v=12280747"></script>
+<script src="party/mini/apple.js?v=12280747"></script>
+<script src="party/mini/blocks.js?v=12280747"></script>
+<script src="party/mini/omok.js?v=12280747"></script>
+<script src="party/mini/jump.js?v=12280747"></script>
+<script src="party/mini/mole.js?v=12280747"></script>
+<script src="party/mini/statue.js?v=12280747"></script>
+<script src="party/mini/draw.js?v=12280747"></script>
+<script src="party/mini/hide.js?v=12280747"></script>
+<script src="party/mini/guest.js?v=12280747"></script>
+<script src="bgm-songs.js?v=12280747"></script>
+<script src="bgm.js?v=12280747"></script>
+<script src="party/join.js?v=12280747"></script>
 </body>
 </html>

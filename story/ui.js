@@ -136,7 +136,7 @@ function make(k) {
     if (G.tale.crowned()) out.push(['crown', T.CROWN.label, d.crown ? T.CROWN.again : T.CROWN.sub, '', kindIcon(7, 7, 6.5, 22)]);
     if (d.runs || n) out.push(['page:ends', '엔딩 모음', n < list.length ? n + ' / ' + list.length + '개 열림' : '전부 열림', '', stat(8, 7, 6.5, 22)]);
     const played = G.tale.minis?.().filter(o => o.best) || [];
-    if (played.length) out.push(['page:mini', '미니게임', '별 ' + played.reduce((a, o) => a + o.best.star, 0) + ' / ' + IDS.length * 3 + '개', '', gameIcon(played.at(-1).id, 7, 6.5, 22)]);
+    if (played.length) out.push(['page:mini', window.PARTY?.on ? window.MINI.DATA.TEXT.alone : '미니게임', '별 ' + played.reduce((a, o) => a + o.best.star, 0) + ' / ' + IDS.length * 3 + '개', '', gameIcon(played.at(-1).id, 7, 6.5, 22)]);
     return out;
   }
   function ends() {

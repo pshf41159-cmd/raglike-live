@@ -162,7 +162,7 @@ function forget() {
   mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.clear(); sting.stop(); aimed = playing = false; tossed = []; card();
 }
 // 라그가 화면을 새로 열면 번호가 바뀐다. 받아 둔 번호와 장면을 모두 버린다
-function reborn(b) { boot = b; for (const k in seen) delete seen[k]; player.clear(); still = null; eyes = { dark: false, sees: null, at: 0 }; cues = []; uiText = ''; uiNo = 0; waits = []; picsAsk = 0; aimed = playing; }
+function reborn(b) { boot = b; for (const k in seen) delete seen[k]; player.clear(); still = null; eyes = { dark: false, sees: null, at: 0 }; cues = []; uiText = ''; uiNo = 0; waits = []; picsAsk = 0; aimed = playing; mini.reset(); }
 function stop() { turn++; room?.stop(); room = null; welcome = false; }
 function back(text) { stop(); form.show(typeof text === 'string' ? text : ''); }
 function linked(s) {
@@ -193,7 +193,7 @@ function told(o) {
       veil('');
       if (cut) { cut = false; tip(T.backOn); } else if (!known) tip(T.entered);
       if (!known || !room.direct && now() - dialAt > 9000) { if (o.far !== undefined) mode.far = o.far; wire(true); }
-      send(['y', document.hidden ? 1 : 0]); eyes.sees = null; card(); break;
+      send(['y', document.hidden ? 1 : 0]); eyes.sees = null; mini.again(); card(); break;
     }
     case 'no': welcome = false;
       if (o.why === 'taken') back(T.taken); else if (o.why === 'name') back('쓸 수 없는 닉네임입니다. 다르게 적어 주세요.');
@@ -247,7 +247,7 @@ const STATE = {
     for (const [no, hearts, item, q] of o.on) { const g = onStage.get(no); next.set(no, { hearts, item, q, crack: g && hearts < g.hearts ? t : g?.crack ?? -999 }); }
     onStage = next;
     // 방송실과 방송 화면은 그 장면이 보이는 순간에 갈아 끼운다
-    const want = o.m !== 'lobby';
+    const want = o.m !== 'lobby' && o.m !== 'mini';
     if (want !== aimed || was !== o.m) { aimed = want; cue(o.t, () => { switched = now(); if (playing === want) return; playing = want; playAt = switched; if (!want) { mirror.clear(); player.empty(); } }); }
     if (was !== o.m) {
       if (o.m !== 'stage') Object.assign(me, { rode: false, up: false, healAt: 0 }); 
@@ -272,6 +272,7 @@ const STATE = {
   help(o) { const was = riding(); help = { n: o.n, by: +o.by || 0, till: now() + (+o.t || 0), left: now() + (+o.left || 0) }; if (riding() !== was) { held.left = held.right = held.down = false; bits = 0; } },
   tune(o) { tuned = { s: typeof o.s === 'string' ? o.s : '', h: +o.h || 0, p: o.p ? 1 : 0 }; },
   up(o) { ups = { l: o.l || [], c: Array.isArray(o.c) ? o.c : [] }; if (now() - me.upAt > 1500 && !me.on) me.up = ups.l.includes(me.no); },
+  mini(o) { mini.state(o); },
   ui(o) { uiText = String(o.h ?? ''); uiNo = o.n; repaint(o.t); }, css(o) { mirror.css(o.s); }, pic(o) { mirror.pic(o.s, o.n); }, pics(o) { if (Array.isArray(o.l)) player.stock(o.l); },
 };
 // ---------- 때 맞추기 ----------
@@ -319,7 +320,8 @@ function hear(o) {
   const t = Y.clock();
   if (document.hidden && now() - saidAt > 2500) send(['y', 1]);                 // 가려진 창에서는 시계가 느려져서 소식을 들을 때 대답한다
   if (o.b && o.b !== boot) { const first = !boot; reborn(o.b); if (!first) { welcome = false; hello(); } }
-  if (Object.hasOwn(STATE, o.k)) { if (!(o.v > (seen[o.k] || 0))) return; seen[o.k] = o.v; STATE[o.k](o); if (!['ui', 'css', 'pic', 'pics'].includes(o.k)) card(); return; }
+  if (Object.hasOwn(STATE, o.k)) { if (!(o.v > (seen[o.k] || 0))) return; seen[o.k] = o.v; STATE[o.k](o); if (!['ui', 'css', 'pic', 'pics', 'mini'].includes(o.k)) card(); return; }
+  if (mini.told(o)) return;
   switch (o.k) {
     // 0.9초마다 오는 번호표. 내가 못 받은 소식이 있으면 그것만 다시 달라고 한다
     case 'beat': miss(Object.keys(o.v || {}).filter(k => o.v[k] > (seen[k] || 0))); break;
@@ -379,7 +381,7 @@ function watch(bytes) { let ok = false; try { ok = player.push(bytes); } catch (
 function snapshot(bytes) { createImageBitmap(new Blob([bytes], { type: 'image/webp' })).then(pic => { still?.pic.close?.(); still = { pic, at: now() }; }).catch(() => {}); }
 // 무대 장면이 끊겼는지 본다. 끊겼으면 작은 사진이라도 달라고 하고, 그동안 내 소환 차례는 맡아 둔다
 function look(at) {
-  const dark = !!mode.m && mode.m !== 'lobby' && mode.p !== 2 && at - Math.max(welcomeAt, playAt) > 1900 && player.behind > 2600;
+  const dark = !!mode.m && mode.m !== 'lobby' && mode.m !== 'mini' && mode.p !== 2 && at - Math.max(welcomeAt, playAt) > 1900 && player.behind > 2600;
   if (dark !== eyes.dark) { eyes.dark = dark; room.shots(dark); send(dark ? ['k'] : ['s', 0]); card(); }
   if (dark && at - eyes.at > 1800) { eyes.at = at; send(['s', 1]); }
   const sees = !dark || !!still && at - still.at < 3000;
@@ -656,10 +658,10 @@ function frame() {
   const t = Y.clock(), q = yard;
   spots.clear(); due(at);
   let clear = true;
-  if (playing) clear = scene(at); else lobby();
+  if (mini.frame()) clear = true; else if (playing) clear = scene(at); else lobby();
   sting.tick(at);
   notes = notes.filter(o => t - o.at < o.life);
-  const list = [...who.values()].filter(g => g.no !== help.by && (g.no === me.no ? !me.on : !onStage.has(g.no))), zones = mode.z.map(([x, w, text]) => ({ x, w, label: String(text || ''), n: 0 })), waited = mode.lb === T.waited;
+  const list = [...who.values()].filter(g => g.no !== help.by && !mini.away(g.no) && (g.no === me.no ? !me.on : !onStage.has(g.no))), zones = mode.z.map(([x, w, text]) => ({ x, w, label: String(text || ''), n: 0 })), waited = mode.lb === T.waited;
   for (const z of zones) z.n = list.filter(g => Math.abs(g.p.b.x - z.x) < z.w / 2 + 3).length;
   if (mode.va) zones.push({ x: 594, w: 46, n: 0, label: '' });                    // 관람석 1번의 빈자리
   for (const g of who.values()) { g.dim = waited && g.played > 0; g.lid = q.slow.g === 'tail' && q.slow.h === g.no; }
@@ -677,7 +679,7 @@ const nameOf = no => who.get(no)?.name || '';
 const folded = () => mode.m !== 'room' && mode.m !== 'stage', barred = gift => inBoss() && !!GIFTS[gift].room;
 const resting = () => mighty() ? 0 : Math.max(0, me.rest.till - now());
 function order(gift) {
-  if (!welcome || !mode.m) return;
+  if (!welcome || !mode.m || mini.on) return;
   if (cut) { panel.say(T.cutOff); return; }
   if (barred(gift)) { panel.say(T.notBoss); dock.deny(gift); return; }
   if (resting() > 0) { dock.deny(gift); return; }
@@ -714,10 +716,10 @@ const panel = (() => {
     foot.hidden = !cut;
   }
   function tick() {
-    const next = ups.c[0] || ups.l[0], text = now() < saidUntil ? said.dataset.text : '';
-    write(title, cut ? T.cutOff : inBoss() ? next ? fill(ups.c.length ? T.toWall : T.nextUp, { 이름: nameOf(next) }) : T.goUp : T.running);
+    const next = ups.c[0] || ups.l[0], text = now() < saidUntil ? said.dataset.text : '', game = !cut && mini.on ? mini.status() : null;
+    write(title, game ? game.title : cut ? T.cutOff : inBoss() ? next ? fill(ups.c.length ? T.toWall : T.nextUp, { 이름: nameOf(next) }) : T.goUp : T.running);
     write(clock, !cut && inBoss() ? onStage.size + ' / ' + N.stage : '');
-    write(sub, cut || inBoss() ? '' : !folded() ? line.l.length ? '' : T.canSend : mode.lb || T.notNow);
+    write(sub, game ? game.sub : cut || inBoss() ? '' : !folded() ? line.l.length ? '' : T.canSend : mode.lb || T.notNow);
     write(said, text); said.hidden = !text;
   }
   return { paint, tick, say(text) { said.dataset.text = text; saidUntil = text ? now() + 3200 : 0; tick(); } };
@@ -740,7 +742,7 @@ const dock = (() => {
   const hit = act('hit', bump, T.bump), down = act('down', () => send(['d']), T.goDown);
   function paint() {
     const own = gods.away;
-    gifts.hidden = own || me.on; boss.hidden = own || !me.on && !inBoss(); root.classList.toggle('fold', folded());
+    gifts.hidden = own || me.on || mini.on; boss.hidden = own || mini.on || !me.on && !inBoss(); root.classList.toggle('fold', folded());
     for (const [id, o] of Object.entries(all)) if (!o.pic.style.backgroundImage) o.pic.style.backgroundImage = icon(id);
     for (const [id, o] of Object.entries(all)) { const n = [0, 1].findIndex(i => AS[slot(i)] === id); write(o.key, o.n + (n < 0 ? '' : ' · ' + 'XC'[n])); }
     if (!me.on && !inBoss()) { tick(); return; }
@@ -784,7 +786,7 @@ const gods = (() => {
     for (const [cmd, pic, name] of all[at][1]) { const b = make('button', aim === cmd ? 'on' : ''); b.append(make('i', '', pic), name); b.onclick = () => { if (cmd.startsWith('parcel_')) { aim = aim === cmd ? '' : cmd; if (aim) tip('떨어뜨릴 자리를 화면에서 누르세요.'); fillGrid(); } else command(cmd); }; grid.append(b); }
   }
   function paint() {
-    const on = mighty(); root.hidden = !on; $('show').classList.toggle('mighty', on);
+    const on = mighty() && !mini.on; root.hidden = !on; $('show').classList.toggle('mighty', on);
     if (!on) { if (made) { made = null; at = 0; aim = ''; } return; }
     if (made !== god.groups) { made = god.groups; tabs.textContent = ''; groups().forEach(([name], i) => { const b = make('button', '', name); b.onclick = () => { at = i; aim = ''; fillGrid(); dock.paint(); }; tabs.append(b); }); if (!at) at = 1; fillGrid(); }
   }
@@ -792,7 +794,7 @@ const gods = (() => {
   // 화면 위에서 끌면 라그든 몹이든 잡아 끈다. 택배를 골랐으면 누른 자리에 떨어진다
   const show = $('show'), spot = e => { const r = $('game').getBoundingClientRect(); return [r2((e.clientX - r.left) / r.width * 100) / 100, r2((e.clientY - r.top) / r.height * 100) / 100]; };
   let drag = 0, dragAt = 0;
-  show.addEventListener('pointerdown', e => { if (!mighty() || e.button > 0 || e.target.closest('button')) return; const [x, y] = spot(e); if (y > 1) return; e.preventDefault(); if (aim) { command(aim, x); aim = ''; fillGrid(); return; } drag = e.pointerId + 1; show.setPointerCapture?.(e.pointerId); send(['P', x, y, 1]); });
+  show.addEventListener('pointerdown', e => { if (!mighty() || mini.on || e.button > 0 || e.target.closest('button')) return; const [x, y] = spot(e); if (y > 1) return; e.preventDefault(); if (aim) { command(aim, x); aim = ''; fillGrid(); return; } drag = e.pointerId + 1; show.setPointerCapture?.(e.pointerId); send(['P', x, y, 1]); });
   show.addEventListener('pointermove', e => { if (drag !== e.pointerId + 1 || now() - dragAt < 45) return; dragAt = now(); send(['P', ...spot(e), 1]); });
   for (const n of ['pointerup', 'pointercancel']) show.addEventListener(n, e => { if (drag !== e.pointerId + 1) return; drag = 0; send(['P', ...spot(e), 0]); });
   return { paint, words: () => input.value.trim(), get away() { return mighty() && at > 0; } };
@@ -811,9 +813,9 @@ const calls = (() => {
 const hint = (() => {
   const el = $('hint'); let gift = '', typing = false, sig = '';
   function paint() {
-    const o = GIFTS[gift], g = GAMES[yard.slow.g];
+    const o = GIFTS[gift], g = GAMES[yard.slow.g], play = mini.hint();
     let name = '', text = T.rowKeys, keys = true;
-    if (typing) text = T.chatKeys; else if (riding()) { name = T.driving; text = T.drivingKeys; } else if (o) { name = o.name; text = o.line; keys = false; } else if (me.on) text = T.keys; else if (mode.m === 'watch') { text = mode.lb || T.notNow; keys = false; } else if (g) { name = g.name; text = g.line; keys = false; }
+    if (typing) text = T.chatKeys; else if (play) { [name, text] = play; keys = false; } else if (riding()) { name = T.driving; text = T.drivingKeys; } else if (o) { name = o.name; text = o.line; keys = false; } else if (me.on) text = T.keys; else if (mode.m === 'watch') { text = mode.lb || T.notNow; keys = false; } else if (g) { name = g.name; text = g.line; keys = false; }
     if (name + text === sig) return;
     sig = name + text; el.textContent = ''; el.classList.toggle('keys', keys); if (name) el.append(make('b', '', name)); el.append(text);
   }
@@ -860,7 +862,7 @@ const sheet = { shot: null, open(kind) {
 
 const chat = (() => {
   const log = $('log'), input = $('say').querySelector('input'); let waiting = false;
-  const send1 = () => { const text = input.value.trim(); input.value = ''; if (text) { if (me.mute) tip(T.youMuted); else send(['t', text.slice(0, N.chat)]); } if (!text || mode.m === 'stage' || mode.m === 'room') input.blur(); };
+  const send1 = () => { const text = input.value.trim(); input.value = ''; if (text) { if (me.mute) tip(T.youMuted); else send(['t', text.slice(0, N.chat)]); } if (!text || mode.m === 'stage' || mode.m === 'room' || mini.on && !mini.chatty) input.blur(); };
   $('say').onsubmit = e => { e.preventDefault(); if (!waiting) send1(); };
   input.onkeydown = e => {
     e.stopPropagation();
@@ -884,6 +886,13 @@ const chat = (() => {
   };
 })();
 
+// ---------- 다 같이 하는 미니게임 ----------
+const mini = window.MINI.guest({
+  send, me: () => me.no, name: no => who.get(no)?.name || '', look: no => who.get(no)?.look, people: () => [...who.keys()], effect, tip, changed: () => card(),
+  talk: no => { const s = who.get(no)?.say; return s && Y.clock() - s.at < s.life ? s.text : ''; },
+  canvas: $('mini'), dock: $('games'), pad: [...document.querySelectorAll('#pad button')], padBox: $('pad'), focusChat: () => chat.focus(),
+});
+
 // ---------- 입력 ----------
 // 라그와 같은 키다(view.js의 KEYMAP). 거기에 도움 요청에 답하는 Q와 감정 표현 F가 더 있다
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'bump', KeyJ: 'bump', KeyX: 'skill', KeyC: 'skill2', KeyV: 'swap', ControlLeft: 'dash', ControlRight: 'dash', KeyF: 'mood', KeyQ: 'help', KeyE: 'rise' };
@@ -897,24 +906,25 @@ function press(act) {
   if (act in held) held[act] = true; else if (act === 'jump') jumpAt = Y.clock(); else if (act === 'bump') bump(); else if (act === 'skill') skill(0); else if (act === 'skill2') skill(1); else if (act === 'swap') flipKit(); else if (act === 'dash') dash(); else if (act === 'mood') moods();
 }
 function lift(act) { if (act in held) held[act] = false; const n = RIDE.indexOf(act); if (n >= 0 && bits >> n & 1) { bits &= ~(1 << n); if (steering()) steer(); } }
-function release() { held.left = held.right = held.down = false; if (bits) { bits = 0; if (steering()) steer(); } }
+function release() { held.left = held.right = held.down = false; mini.release(); if (bits) { bits = 0; if (steering()) steer(); } }
 const typing = e => !!e.target.closest?.('input, textarea');
 addEventListener('keydown', e => {
   if (form.open || typing(e) || e.metaKey || e.altKey || e.ctrlKey && !KEYS[e.code]) return;      // Ctrl은 대시라서 누른 채로 다른 키도 듣는다
   if (sheet.close) { if (e.code === 'Escape') sheet.close(); return; }
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (e.target.closest?.('button')) return; e.preventDefault(); if (welcome) chat.focus(); return; }
-  const act = KEYS[e.code], n = DIGITS[e.code];
+  const act = KEYS[e.code], n = DIGITS[e.code], feeling = n !== undefined && $('moods').classList.contains('open');
+  if (!feeling && mini.key(e.code, true, e.repeat)) { e.preventDefault(); return; }             // 하고 있는 미니게임이 먼저 듣는다
   if (act === undefined && n === undefined) return;
   e.preventDefault();
   if (e.repeat) return;
-  if (act) press(act); else if ($('moods').classList.contains('open')) mood(n + 1); else if (me.on) { if (n < 4) use(kit()[n]); } else order(Object.keys(GIFTS)[n]);
+  if (act) press(act); else if (feeling) mood(n + 1); else if (me.on) { if (n < 4) use(kit()[n]); } else order(Object.keys(GIFTS)[n]);
 });
-addEventListener('keyup', e => { const act = KEYS[e.code]; if (act !== undefined && !typing(e)) lift(act); });
+addEventListener('keyup', e => { const act = KEYS[e.code]; if (typing(e)) return; mini.key(e.code, false); if (act !== undefined) lift(act); });
 addEventListener('blur', release);
 for (const b of document.querySelectorAll('#pad button')) {
   const act = KEYS[b.dataset.key];
-  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); press(act); });
-  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => lift(act));
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); if (!mini.key(b.dataset.key, true, false, true)) press(act); });
+  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { mini.key(b.dataset.key, false, false, true); lift(act); });
 }
 $('pad').addEventListener('contextmenu', e => e.preventDefault());
 // 누른 단추에 초점이 남으면 Space가 그 단추를 다시 누른다

@@ -252,7 +252,8 @@ const shade = () => { const q = 176 / 680; return slab(30 * q, 34 * q, 620 * q, 
 function phoneMenu() {
   const now = new Date(), d = SAVE.data, saved = host.saved(), next = SAVE.next(), rows = [];
   if (saved) rows.push(['resume', '이어하기', (D.CHAPTERS[saved.chapter].hidden ? D.CHAPTERS[saved.chapter].name : (saved.chapter + 1) + '장') + ' · ' + (saved.boss ? '보스 앞' : saved.mail ? '남은 알림 ' + saved.mail.left + '건' : D.CHAPTERS[saved.chapter].name), saved.run ? stat(battery(saved.run.battery), 128, 3, 16) : '', kindIcon(7, 7, 6.5, 22)]);
-  rows.push(['new', net ? net.start : '방송 켜기', d.runs ? pick(['오늘은 진짜 켠다', '어제보다 한 건 더', '알림이 또 쌓였다']) : '석 달 밀린 알림 47건', '', kindIcon(0, 7, 6.5, 22)]);
+  if (net?.on) rows.push(['page:party-start', window.MINI.DATA.TEXT.begin, window.MINI.DATA.TEXT.either, '', kindIcon(0, 7, 6.5, 22)]);      // 온라인에서는 무엇을 할지부터 고른다
+  else rows.push(['new', net ? net.start : '방송 켜기', d.runs ? pick(['오늘은 진짜 켠다', '어제보다 한 건 더', '알림이 또 쌓였다']) : '석 달 밀린 알림 47건', '', kindIcon(0, 7, 6.5, 22)]);
   if (net) rows.push(net.row());
   rows.push(['page:room', '방송실', '구독자 ' + fmt(d.subs) + '명', next.item ? t(fmt(next.to) + '명', 100, 6.5, 6.2, { w: 42, al: 'right', c: DIM }) : '', stat(9, 7, 6.5, 22)]);
   if (tale) rows.push(...tale.rows());
@@ -294,7 +295,7 @@ const SCREENS = {
       opts: () => shade() + t('설정', 0, 19, 10.5, { w: 176, al: 'center' }) + optRows(16, 44, 144) + button('page:keys', '조작 보기', 16, 168, 144, 27) + button('page:menu', '뒤로 X', 38, 306, 100, 22),
       keys: () => shade() + t('조작', 0, 19, 10.5, { w: 176, al: 'center' }) + keyRows(16, 40, 27.5) + button('page:opts', '뒤로 X', 38, 306, 100, 22) })[page](),
     def: () => Math.max(0, items.findIndex(el => el.dataset.act === 'party:copy')),
-    back: () => { if (page.startsWith('party') && net.back()) { sfx('ui_back'); return; } if (page !== 'menu') go(page === 'keys' ? 'opts' : page.startsWith('party-') ? 'party' : 'menu', 'ui_back'); },
+    back: () => { if (page.startsWith('party') && net.back()) { sfx('ui_back'); return; } if (page !== 'menu') go(page === 'keys' ? 'opts' : page.startsWith('party-') && page !== 'party-start' ? 'party' : 'menu', 'ui_back'); },
     pick(el) {
       const id = el.dataset.act.split(':');
       if (id[0] === 'end') tale.about(root.querySelector('.detail'), id[1]);
@@ -693,7 +694,7 @@ function run(act) {
     case 'game': if (!SAVE.data.mini[a]) { sfx('ui_deny'); break; } sfx('ui_pick'); left = null; wipe(() => G.tale.arcade(a, (id, out) => wipe(() => { out(); page = 'mini'; cameFrom = 'game:' + id; }))); break;
     case 'solo-out': sfx('ui_back'); host.pause(false); G.tale.soloOver(); break;
     case 'crown': sfx('ui_pick'); left = null; wipe(() => G.tale.crown()); break;
-    default: { const to = net?.run(verb, a, { sfx, page: go, pick: openPick }); if (to) { cameFrom = to; sel = -1; } }
+    default: { const to = net?.run(verb, a, { sfx, page: go, pick: openPick, wipe }); if (to) { cameFrom = to; sel = -1; } }
   }
 }
 
