@@ -168,7 +168,8 @@ function trimFx(list) {
   return list;
 }
 
-const ENGINE = { loadImage, isReady, arrived, createGate, STATE_PRIORITY, pickState, sweep, createSfx, createLock, trimFx };
+const ENGINE = { loadImage, isReady, arrived, createGate, STATE_PRIORITY, pickState, sweep, createSfx, createLock, trimFx,
+  paths: () => [...images.keys()] };                       // 지금까지 부른 그림의 주소. 방청객 화면이 미리 받아 두는 데 쓴다
 if (typeof module !== 'undefined') module.exports = ENGINE;
 else root.ENGINE = ENGINE;
 })(this);

@@ -735,7 +735,7 @@ function render() {
     if (!first) root.classList.remove('fresh');
     root.querySelector('.body').innerHTML = scr.body();
     items = [...root.querySelectorAll('[data-act]')];
-    for (const cv of root.querySelectorAll('canvas[data-vod]')) if (!cv.dataset.done) { const v = cv.dataset.vod === 'now' ? G.vod : SAVE.data.vods[+cv.dataset.vod]; cv.dataset.done = 1; if (v) thumbnail(cv, v).catch(() => {}); }
+    for (const cv of root.querySelectorAll('canvas[data-vod]')) if (!cv.dataset.done) { const v = cv.dataset.vod === 'now' ? G.vod : SAVE.data.vods[+cv.dataset.vod]; cv.dataset.done = 1; if (v) thumbnail(cv, v).then(() => { cv.dataset.done = 2; }, () => {}); }      // 2: 다 그렸다. 방청객에게는 이때 보낸다
     const back = cameFrom ? items.findIndex(el => el.dataset.act === cameFrom) : -1; cameFrom = '';
     mark(sel >= 0 ? sel : back >= 0 ? back : scr.def ? scr.def() : 0);
     scr.after?.();
@@ -800,5 +800,5 @@ function install(game) {
   ['ui/phone', 'ui/phone_wall', 'ui/note_0', 'ui/note_1', 'ui/note_2', 'ui/note_3', 'ui/note_4', 'ui/btn_0', 'ui/btn_1', 'ui/btn_2', 'ui/panel_0', 'ui/cue', 'ui/kind', 'ui/genre', 'ui/stat', 'ui/pick', 'ui/sting', 'ui/hud_slot', 'vod/avatar', 'vod/rag', 'icon/hammer', 'icon/gold', 'icon/gift', 'room/room', 'room/dark', 'room/rag', 'room/logo',
     ...S.ORDER.map(g => 'icon/' + g)].forEach(n => E.loadImage(SHOW + n + '.png'));
 }
-window.SHOW_UI = { install, render, key: pressed, thumbnail, get covers() { return !!name && name !== 'fallen'; }, get busy() { return busy; } };
+window.SHOW_UI = { install, render, key: pressed, thumbnail, get covers() { return !!name && name !== 'fallen'; }, get screen() { return name; }, get busy() { return busy; } };
 })();

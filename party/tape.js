@@ -115,7 +115,9 @@ const quiet = run => { hush++; try { run(); } finally { hush--; } };
 // ---------- 묶기 ----------
 /* 한 장은 바로 앞 장이 아니라 '본'에 견주어 적는다. 본은 0.6초쯤마다 새로 잡는다.
    종류: 0 보통 장(본을 바꾸지 않는다), 1 새 본이 되는 장, 2 처음부터 볼 수 있는 장.
-   그래서 보통 장은 몇 장을 놓쳐도 다음 장이 그대로 보인다. 놓치면 멈추던 예전 방식이 화면을 세웠다. */
+   그래서 보통 장은 몇 장을 놓쳐도 다음 장이 그대로 보인다. 놓치면 멈추던 예전 방식이 화면을 세웠다.
+   맨 끝에 표시(tail)가 하나 붙는다. 장면 번호 × 2, 앞이 덮여 있어 일부러 성기게 보내는 장이면 + 1. 번호가 달라지면 장면이 바뀐 것이라 앞 장과 이어 움직이지 않는다.
+   번호를 장마다 적으므로 바뀌는 바로 그 장을 놓쳐도 다음 장에서 안다. */
 const enc = new TextEncoder(), dec = new TextDecoder();
 function writer() {
   let b = new Uint8Array(1 << 15), n = 0;
@@ -134,6 +136,7 @@ function reader(b) {
     uint() { let v = 0, k = 1, c; do { if (n >= b.length) throw new Error('short'); c = b[n++]; v += (c & 127) * k; k *= 128; } while (c & 128); return v; },
     int() { const v = r.uint(); return v % 2 ? -(v + 1) / 2 : v / 2; },
     text() { const size = r.uint(), s = dec.decode(b.subarray(n, n + size)); n += size; return s; },
+    get more() { return n < b.length; },
   };
   return r;
 }
@@ -142,7 +145,7 @@ let base = null, seq = 0;                      // base: {n 몇 번째 장인가,
 function follow(list, at, shape) { for (let i = at; i < Math.min(list.length, at + 60); i++) if (list[i] === shape) return i + 1; return at; }
 // 본에 없던 글과 그림 이름을 표에서 도로 뺀다. 보내지 않은 장이나 보통 장은 표에 흔적을 남기지 않는다
 function forget() { for (const table of [strings, pictures]) { for (const s of table.fresh) table.map.delete(s); table.fresh = []; } }
-function encode(frame, time, kind) {
+function encode(frame, time, kind, tail = 0) {
   if (!base || strings.map.size > 4000 || base.shapes.size > 2600) kind = 2;
   if (kind === 2) {
     // 표를 모두 비우고 이번 장에 쓴 것만 다시 싣는다
@@ -180,33 +183,38 @@ function encode(frame, time, kind) {
     for (let j = 0; j < it.nums.length; j++) w.int(it.nums[j] - (ref ? ref[j] : 0));
   });
   if (kind) { for (const [k, id] of born) base.shapes.set(k, id); base = { n, shapes: base.shapes, order: list, groups: next }; strings.fresh = []; pictures.fresh = []; } else forget();
+  if (tail) w.uint(tail);
   return w.done();
 }
 
 // ---------- 다시 그리기 ----------
 const SAFE = /^(key:|cut\|)?assets\/[\w\-/]+(\.[a-z]+)?(\|\d+){0,3}$/;
-function picture(name) {
-  const p = { name, image: null };
-  if (!SAFE.test(name)) return p;
+// done은 다 왔거나 끝내 못 받았을 때 한 번 부른다. low면 지금 그리는 그림에 자리를 양보하며 받는다
+function picture(name, done, low) {
+  const p = { name, image: null, lost: false }, end = () => { const run = done; done = null; run?.(); };
+  if (!SAFE.test(name)) { p.lost = true; end(); return p; }
   const [path, i, cols, rows] = name.replace(/^(key:|cut\|)/, '').split('|'), image = new Image();
+  if (low) image.fetchPriority = 'low';
   image.onload = () => {
-    if (name.startsWith('assets/')) { p.image = image; return; }
+    if (name.startsWith('assets/')) { p.image = image; end(); return; }
     const cv = document.createElement('canvas'), key = name.startsWith('key:'), w = image.naturalWidth / (key ? 1 : cols), h = image.naturalHeight / (key ? 1 : rows);
     cv.width = w; cv.height = h;
     const c = cv.getContext('2d');
     c.drawImage(image, key ? 0 : -(i % cols) * w, key ? 0 : -Math.floor(i / cols) * h);
-    if (key) try { const d = c.getImageData(0, 0, w, h), q = d.data; for (let n = 0; n < q.length; n += 4) if (q[n] > 200 && q[n + 1] < 60 && q[n + 2] > 200) q[n + 3] = 0; c.putImageData(d, 0, 0); } catch (e) { return; }
-    p.image = cv;
+    if (key) try { const d = c.getImageData(0, 0, w, h), q = d.data; for (let n = 0; n < q.length; n += 4) if (q[n] > 200 && q[n + 1] < 60 && q[n + 2] > 200) q[n + 3] = 0; c.putImageData(d, 0, 0); } catch (e) { p.lost = true; end(); return; }
+    p.image = cv; end();
   };
   let tries = 0;
-  image.onerror = () => { if (tries++ < 2) setTimeout(() => { image.src = path + '?again=' + tries; }, 900 * tries); };
+  image.onerror = () => { if (tries++ < 2) setTimeout(() => { image.src = path + '?again=' + tries; }, 900 * tries); else { p.lost = true; end(); } };
   image.src = path;
   return p;
 }
 const rank = (list, k) => { const l = list.slice().sort((a, b) => a - b); return l.length ? l[Math.min(l.length - 1, Math.floor(l.length * k))] : 0; };
+const BROAD = 500 * UNIT.p, HIGH = 280 * UNIT.p;                                // 이보다 크게 그리는 그림은 배경으로 친다
 function player(onGuest) {
   const bank = new Map(), forms = new Map();                // 그림, 토막 모양. 같은 모양은 어느 장에서 왔든 같은 물건 하나다
   let bases = new Map(), frames = [], lead = null, late = 130, lates = [], gaps = [], shown = -1e9;
+  let up = null, hold = null, first = 0, turned = -1e9, cameAt = -1e9, queue = [], busy = 0, rest = 0;      // up 지금 보이는 장, hold 새 배경이 올 때까지 대신 두는 장, first 첫 장의 배경을 기다리는 끝, turned 바뀐 장면이 보인 때, queue 미리 받을 그림
   // 받은 한 장을 푼다. 견줄 본을 못 받았으면 false
   function push(bytes) {
     const r = reader(bytes), kind = r.uint(), n = r.uint(), back = r.uint(), time = r.uint();
@@ -238,17 +246,18 @@ function player(onGuest) {
       return { form, nums, ref: null };
     });
     if (kind) { bases.set(n, { words, pics, shapes, order: list, groups: next }); while (bases.size > 3) bases.delete(bases.keys().next().value); }
+    const tail = r.more ? r.uint() : 0, scene = tail >> 1;
     // 언제 틀지. 가장 빨리 온 장을 기준으로 삼고 아주 천천히 늦춘다
-    const here = performance.now() - time;
+    const here = (cameAt = performance.now()) - time;
     if (lead === null || kind === 2 && Math.abs(here - lead) > 1500) { lead = here; frames = []; lates = []; gaps = []; shown = -1e9; } else lead = Math.min(here, lead + .6);
     const last = frames[frames.length - 1];
     if (last && time <= last.time) return true;                                        // 늦게 온 옛 장. 본으로만 쓴다
     lates.push(here - lead); if (lates.length > 36) lates.shift();
-    if (last) { gaps.push(Math.min(400, time - last.time)); if (gaps.length > 24) gaps.shift(); }
-    // 다음 장이 와 있을 만큼만 늦춘다. 줄이 고르면 짧아지고, 들쭉날쭉하면 길어진다
-    const want = Math.max(40, Math.min(420, rank(gaps, .7) + rank(lates, .85) + 10));
-    late += (want - late) * (want > late ? .3 : .05);
-    frames.push({ time, items, words, groups: null, from: null, solid: !last || time - last.time > 600 });
+    if (last && !(tail & 1)) { gaps.push(Math.min(400, time - last.time)); if (gaps.length > 24) gaps.shift(); }
+    // 다음 장이 와 있을 만큼만 늦춘다. 줄이 고르면 짧아지고, 들쭉날쭉하면 길어진다. 잠깐 막혔던 것 때문에 오래 늦어 있지 않는다
+    const want = Math.max(40, Math.min(260, rank(gaps, .7) + rank(lates, .8) + 10));
+    late += (want - late) * (want > late ? .3 : .1);
+    frames.push({ time, items, words, groups: null, from: null, scene, solid: !last || scene !== last.scene || time - last.time > 600 });
     if (frames.length > 40) frames.splice(0, frames.length - 40);
     return true;
   }
@@ -293,24 +302,55 @@ function player(onGuest) {
       default: c[ALL[code][0]](...args);
     }
   }
-  // now는 이 컴퓨터의 시각
+  // now는 이 컴퓨터의 시각. 지금 보여 줄 장면이 라그 화면에서는 몇 시였는가. 늦추는 폭이 바뀌어도 거꾸로 가지는 않는다
+  const time = now => (lead === null ? null : Math.max(shown, now - lead - late));
+  // 배경처럼 크게 그리는 그림이 아직 안 온 장인가
+  const lacks = f => f.items.some(it => it.form.ops.some(op => op.art && !op.art.image && !op.art.lost && op.code > IMAGE && it.nums[op.at + op.kinds.length - 2] >= BROAD && it.nums[op.at + op.kinds.length - 1] >= HIGH));
   function draw(c, now) {
     if (!frames.length) return false;
-    const t = shown = Math.max(shown, now - lead - late);              // 늦추는 폭이 바뀌어도 거꾸로 가지는 않는다
-    let i = 0;
+    const t = shown = time(now);
+    let i = 0, k = 1;
     while (i < frames.length - 1 && frames[i].time < t) i++;
-    const b = frames[i], a = frames[i - 1], k = a && !b.solid ? Math.max(0, Math.min(1, (t - a.time) / Math.max(1, b.time - a.time))) : 1;
-    if (a && b.from !== a) pair(a, b);
-    if (i > 1) frames.splice(0, i - 1);
+    if (i > 1) { frames.splice(0, i - 1); i = 1; }
+    const a = frames[i - 1];
+    let b = frames[i];
+    if (a && !b.solid) { if (b.from !== a) pair(a, b); k = Math.max(0, Math.min(1, (t - a.time) / Math.max(1, b.time - a.time))); }
+    else if (a && t < b.time) b = a;                                   // 장면이 바뀌는 장은 제때가 되어야 갈아 끼운다
+    // 새 장면의 배경이 덜 왔으면 앞 장면을 조금 더 둔다. 앞 장면이 없으면 부른 쪽이 정한다
+    if (!up && lacks(b) && now < (first ||= now + 1500)) return false;
+    if (b !== up) { const other = !up || b.scene !== up.scene; if (other && up && lacks(b)) hold ||= { pic: up, till: now + 1200 }; if (other) turned = now; up = b; }
+    if (hold) { if (now < hold.till && lacks(b)) { b = hold.pic; k = 1; } else hold = null; }
     const size = c.canvas.width / 640;
     if (c.reset) c.reset(); else c.canvas.width = c.canvas.width;
     c.setTransform(size, 0, 0, size, 0, 0);
     for (const it of b.items) for (const op of it.form.ops) { try { run(c, op, it.nums, it.ref, k, size, b.words); } catch (e) { /* 이 한 획만 건너뛴다 */ } }
     return true;
   }
+  /* 그림은 처음 나오는 순간에 받기 시작하면 이미 늦다. stock은 곧 나올 것을 두 장씩 뒤에서 받아 두고, fetch는 지금 필요한 것을 바로 받는다.
+     미리 받느라 장면이 밀리면 쉬었다가 받는다. 데이터를 아끼는 중이거나 휴대폰 통신망이면 미리 받지 않는다 */
+  function next() {
+    clearTimeout(rest);
+    if (queue.length && performance.now() - cameAt < 1500 && rank(lates, .5) > 350) { rest = setTimeout(next, 600); return; }
+    while (busy < 2 && queue.length) { const name = queue.shift(); if (bank.has(name) || !SAFE.test(name)) continue; busy++; bank.set(name, picture(name, () => { busy--; next(); }, true)); }
+  }
+  function stock(names) {
+    const line = navigator.connection;
+    if (line?.saveData || line?.type === 'cellular') return;
+    if (!line && matchMedia('(pointer: coarse)').matches) names = names.slice(0, 80);                  // 어떤 줄인지 알려 주지 않는 휴대폰(아이폰)에서는 급한 것만
+    queue = names.filter(n => typeof n === 'string' && !bank.has(n)); next();
+  }
+  function fetch(names) { for (const n of names) if (!bank.has(n) && SAFE.test(n)) bank.set(n, picture(n)); }
   return {
-    push, draw, clear() { bases = new Map(); frames = []; lead = null; lates = []; gaps = []; shown = -1e9; },
+    push, draw, time, stock, fetch,
+    clear() { bases = new Map(); frames = []; lead = null; lates = []; gaps = []; shown = -1e9; up = hold = null; first = 0; },
+    // 방송실로 돌아갔다. 지난 방송의 마지막 장면을 버리고 시계는 그대로 둔다
+    empty() { frames = []; up = hold = null; first = 0; },
+    has: name => !!bank.get(name)?.image, got: name => { const p = bank.get(name); return !p || !!p.image || p.lost; },
     get late() { return late; },
+    get newest() { return frames.length ? frames[frames.length - 1].time : -1e9; },
+    get lacking() { return !!up && lacks(up); }, get turned() { return turned; },
+    // 가장 빨랐던 장보다 요즘 장들이 얼마나 늦게 오는가. 줄이 막히면 커진다
+    get lag() { return Math.round(rank(lates, .5)); },
     // 마지막으로 온 장이 몇 밀리초 묵었는가
     get behind() { return frames.length ? performance.now() - lead - frames[frames.length - 1].time : 1e9; },
   };

@@ -9,10 +9,10 @@
      라그가 '빠른 연결'을 켜고 시청자도 켰을 때만 인터넷 너머로도 곧바로 잇는다. 그때는 서로의 인터넷 주소를 알 수 있다. */
 (function () {
 'use strict';
-// 중계소. extra는 고를 때 얹는 벌점(밀리초). 뒤의 둘은 1초에 열 번 넘게 보내면 버리는 것을 재어 보고 뒤로 미뤘다
+// 중계소. extra는 고를 때 얹는 벌점(밀리초). 뒤의 둘은 1초에 열 번 넘게 보내면 버리는 것을 재어 보고 뒤로 미뤘고, 쓰게 되면 장면 사이를 gap만큼 벌린다
 const RELAYS = [
   { url: 'wss://broker.hivemq.com:8884/mqtt', extra: 0 }, { url: 'wss://test.mosquitto.org:8081/mqtt', extra: 250 },
-  { url: 'wss://broker.emqx.io:8084/mqtt', extra: 900 }, { url: 'wss://broker.connectmq.com:8084/mqtt', extra: 900 },
+  { url: 'wss://broker.emqx.io:8084/mqtt', extra: 900, gap: 170 }, { url: 'wss://broker.connectmq.com:8084/mqtt', extra: 900, gap: 170 },
 ];
 const BURST = 8, GAP = 60;                                                     // 중계소를 고를 때 연달아 보내 보는 수와 간격
 const BEACON = 1, WIDE = 2, CLOSE = 3, HELLO = 4, WORD = 5, KNOCK = 6;         // 봉투 종류
@@ -189,8 +189,9 @@ async function host(secret, on) {
   const sign = async body => new Uint8Array(await subtle.sign(SHA, signer, body));
   const next = () => (seq = Math.max(seq + 1, Date.now()));
 
-  // 네 중계소에 여덟 번씩 연달아 보내 보고, 빠르면서 하나도 흘리지 않는 곳을 쓴다
-  function choose() {
+  /* 네 중계소에 여덟 번씩 연달아 보내 보고, 빠르면서 하나도 흘리지 않는 곳을 쓴다.
+     same: 잘 쓰던 중계소가 잠깐 끊긴 것이면 다시 재지 않고 그 주소에 바로 건다. 시청자들도 거기서 기다리고 있다 */
+  function choose(same) {
     if (!live) return;
     on.state?.('connecting');
     const began = performance.now(), tries = [];
@@ -198,15 +199,17 @@ async function host(secret, on) {
     const judge = late => {
       if (done || !live) return;
       const good = tries.filter(t => t.score && !t.gone).sort((a, b) => a.score - b.score)[0], left = tries.filter(t => !t.score && !t.gone);
+      if (same && !good && (late || !left.length)) { done = true; clearTimeout(limit); for (const t of tries) t.line.stop(); choose(); return; }      // 거기는 안 된다. 처음부터 다시 고른다
       if (good && !late && left.some(t => t.extra + 120 < good.score)) return;                 // 아직 재는 곳 가운데 더 나을 수 있는 데가 있다
       if (!good && left.length && performance.now() - began < 10000) { if (late) { clearTimeout(limit); limit = setTimeout(() => judge(true), 900); } return; }
       done = true; clearTimeout(limit);
       for (const t of tries) { clearTimeout(t.timer); if (t !== good) t.line.stop(); }
-      if (!good) { on.state?.('down'); setTimeout(choose, 5000); return; }
-      link = good; link.line.unsub([top + '/e']); on.state?.('open'); shine();
+      if (!good) { on.state?.('down'); setTimeout(() => choose(), 5000); return; }
+      link = good; link.from = performance.now(); link.line.unsub([top + '/e']); on.state?.('open'); shine();
     };
     for (const r of RELAYS) {
-      const t = { url: r.url, extra: r.extra + (fails[r.url] || 0) * 400, score: 0, gone: false, sent: [], got: [], timer: 0, line: null };
+      if (same && r.url !== same) continue;
+      const t = { url: r.url, extra: r.extra + (fails[r.url] || 0) * 400, gap: r.gap || 0, from: 0, score: 0, gone: false, sent: [], got: [], timer: 0, line: null };
       const count = () => {
         if (t.score || t.gone || done) return;
         clearTimeout(t.timer);
@@ -217,6 +220,7 @@ async function host(secret, on) {
       tries.push(t);
       t.line = relay(r.url, [top + '/u', top + '/e'], {
         open() {
+          if (same) { t.score = 1; judge(true); return; }
           for (let i = 0; i < BURST; i++) setTimeout(() => { if (done || t.gone) return; t.sent[i] = performance.now(); t.line.put(top + '/e', join([i], random(900))); }, i * GAP);
           t.timer = setTimeout(count, BURST * GAP + 1400);
         },
@@ -229,11 +233,11 @@ async function host(secret, on) {
         },
         close() {
           t.gone = true; clearTimeout(t.timer);
-          if (link === t) { link = null; fails[r.url] = (fails[r.url] || 0) + 1; on.state?.('connecting'); setTimeout(choose, 600); } else judge();
+          if (link === t) { const again = performance.now() - t.from > 20000 ? r.url : ''; link = null; fails[r.url] = (fails[r.url] || 0) + 1; on.state?.('connecting'); setTimeout(() => choose(again), again ? 250 : 600); } else judge();
         },
       });
     }
-    limit = setTimeout(() => judge(true), 3600);
+    limit = setTimeout(() => judge(true), same ? 2500 : 3600);
   }
   // 방송이 열려 있다는 신호. 시청자는 이 신호가 들리는 중계소를 찾아온다
   async function shine() {
@@ -337,6 +341,7 @@ async function host(secret, on) {
     // 밀린 양. 많으면 그림을 잠깐 쉰다
     load: () => (link ? link.line.load() : 0) + waiting * 4000,
     get open() { return !!link; },
+    get gap() { return link?.gap || 0; },
     get wired() { let n = 0; for (const g of guests.values()) if (g.direct) n++; return n; },
     get far() { return far; },
     set far(v) { if (far === !!v) return; far = !!v; if (!far) for (const g of guests.values()) hang(g); },
@@ -380,7 +385,7 @@ async function guest(code, on) {
       return t;
     });
   }
-  const retry = () => { if (live && !again) { if (!wired) state(was === 'open' ? 'lost' : was || 'connecting'); again = setTimeout(scan, 1600); } };
+  const retry = () => { if (live && !again) { if (!wired) state(was === 'open' ? 'lost' : was || 'connecting'); again = setTimeout(scan, Date.now() - scanAt > 8000 ? 300 : 1600); } };      // 잘 되다가 끊긴 것이면 바로 다시 찾는다
   async function proves(data) {
     const plain = await unseal(wideKey, data, 1);
     if (plain.length !== 200) return false;
@@ -482,7 +487,7 @@ async function guest(code, on) {
   const watch = setInterval(() => {
     const now = Date.now();
     if (wired && now - rang > 5000) line.end();                                                     // 이어진 줄 알았는데 조용하다
-    if (link && now - heard > 9000) { link.line.stop(); link = null; scan(); }
+    if (link && now - heard > 6500) { link.line.stop(); link = null; scan(); }                      // 라그의 신호는 2초마다 온다
     else if (!link && !again) { if (now - scanAt > 9000 && was === 'connecting') state('closed'); if (now - scanAt > 40000) scan(); }
   }, 1500);
   scan();

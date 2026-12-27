@@ -161,5 +161,5 @@ function make(k) {
   }
   return { screens: { story }, rows, ends, about, replay, minis, aboutGame, gameIcon, starIcon, keeps, seat, sit, gift };
 }
-window.STORY_UI = { make, preload, CSS };
+window.STORY_UI = { make, preload, CSS, paths: () => [...kept.keys()].map(n => ROOT + n + '.webp') };
 })();

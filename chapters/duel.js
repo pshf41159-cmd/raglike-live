@@ -292,7 +292,7 @@ function install(G, rng) {
     play(function* (s) {
       yield* rule.awaken(s);
       b.hp = b.max;
-    }, () => { m.fightAt = m.t; m.song = num.song2 || m.song; m.bag = [];      // 2페이즈는 노래도 다르다
+    }, () => { m.fightAt = m.t; m.song = m.num.song2 || m.song; m.bag = [];      // 2페이즈는 노래도 다르다
       m.lastBig = m.t; rule.second?.(); rule.settle?.(); say(m.num.rage); go(fight()); }, { mood: 'awaken' });
   };
   // 장면 안에서 새 체력이 차오른다.

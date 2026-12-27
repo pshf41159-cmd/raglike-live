@@ -4,12 +4,13 @@
    켜기 전에는 아무 일도 하지 않는다. 켠 뒤에도 여기서 난 오류가 본 게임을 멈추게 하지 않는다. */
 (function () {
 'use strict';
-const D = window.PARTY_DATA, { N, ITEMS, GIFTS, GAMES, SIDES, FAKE, TEXT: T, fill, lookOf } = D;
+const D = window.PARTY_DATA, { N, ITEMS, GIFTS, GRADES, GAMES, SIDES, FAKE, TEXT: T, fill, lookOf } = D;
 const NET = window.PARTY_NET, TAPE = window.PARTY_TAPE, PAINT = window.PARTY_PAINT, Y = window.PARTY_GALLERY, { clamp } = window.PARTY_BODY;
 const SITE = 'https://pshf41159-cmd.github.io/raglike-live/', STORE = 'rag-party-room', KEEP = 12 * 3600e3;
 const LOCAL = !/^https?:$/.test(location.protocol) || /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const SOUNDS = ['aim', 'scrape', 'bonk', 'smack', 'push', 'reach', 'fold', 'drop', 'open', 'catch', 'slide', 'lid', 'lens', 'swap', 'head', 'return', 'spring', 'floor', 'leap', 'stamp', 'paper', 'pour', 'freeze', 'crack', 'fuse', 'bang', 'bulge'];
-const boot = Math.random().toString(36).slice(2, 9);
+const birth = () => Math.random().toString(36).slice(2, 9);
+let boot = birth();                                                            // 이번 방송의 이름. 바뀌면 시청자 화면이 받아 둔 번호를 모두 버린다
 const pick = list => list[Math.floor(Math.random() * list.length)], r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, now = () => performance.now();
 
 let G = null, api = null, link = 'off', locked = false, far = false, code = '', version = 0, stage = null, yard = null, gifts = null, encore = null, canvas = null, brush = null;
@@ -67,6 +68,7 @@ function metronome(run) {
 let hush = null;
 function begin() {
   const frame = document.getElementById('frame');
+  boot = birth(); uiEyes = new MutationObserver(() => { uiDirty = true; }); uiEyes.observe(G.host.root, { childList: true, subtree: true, attributes: true, characterData: true });
   canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 820; canvas.className = 'party-top'; brush = canvas.getContext('2d');
   const row = document.createElement('div'); row.className = 'party-row';
   frame.classList.add('party'); frame.append(canvas, row);
@@ -95,7 +97,7 @@ function begin() {
     pound: safe(x => { if (!(stage.live && stage.busy)) yard.pound(x - G.camX); }), get slick() { return !!gifts.slick; },
   };
   hush = metronome(safe(beat));
-  lastVod = G.vod; mode = ''; last = now(); whole = true;
+  lastVod = G.vod; mode = ''; last = now(); whole = uiDirty = true; heavy = 2600; ease = 1;
 }
 function close() {
   if (!api) { link = 'off'; bump(); return; }
@@ -103,6 +105,7 @@ function close() {
   const old = api; setTimeout(() => old.close(), 500);
   turns++; api = null; link = 'off'; locked = false; far = false; hush?.(); hush = null; G.party = null; stage.close(); gifts.cancel(); encore.clear(); handsOff(); plea = null; ride = null; grab = null; yard.reset(); Y.clear(); TAPE.unwire();
   guests.clear(); away.clear(); records = []; notes = []; called = 0; undoing = null; up = []; climbing.clear(); for (const n in slots) delete slots[n];
+  uiEyes?.disconnect(); uiEyes = null; uiBody = undefined; shownUi = thumb = picsFor = ''; thumbOf = null; turned = changed = wiping = false;
   const frame = document.getElementById('frame');
   frame.classList.remove('party'); frame.querySelectorAll('.party-top,.party-row,.party-link,.party-help').forEach(e => e.remove()); canvas = null;
   bump();
@@ -152,12 +155,13 @@ function hello(id, said) {
     const old = away.get(id) || twin; away.delete(id);
     g = old ? Object.assign(old, { id }) : { id, no: nextNo++, came: order++, played: 0, mute: false, epoch: 0, ep: 1, backs: [], p: Y.puppet(60 + Math.random() * 520), say: null, wear: '', wearTill: 0, words: 3, wordAt: 0, last: '', on: false, prize: '', healAt: 0, rides: 0, missed: 0, upAt: 0, dashAt: 0, shotAt: -1e9, blind: false, direct: false };
     guests.set(id, g);
-    Object.assign(g, { name, key, dev, look: lookOf(said.look), direct: false, blind: false }); carry(g, said.item);
+    if (guests.size === 1) { uiBody = undefined; thumbOf = null; shownUi = ''; if (slots.ui) slots.ui.text = null; }      // 아무도 없는 동안에는 화면 글을 베끼지 않았다. 옛 글 대신 다음 장에 새로 보낸다
+    Object.assign(g, { name, key, dev, look: lookOf(said.look), direct: false, blind: false, lag: 0 }); carry(g, said.item);
     if (!old) { note(fill(T.came, { 이름: name, 물건: ITEMS[g.item].name })); fake([2, 7, 8], .5); }
   } else { Object.assign(g, { name, key, dev, look: lookOf(said.look) }); if (!g.on) carry(g, said.item); }
   g.seen = now(); g.on = !!stage.actorOf(g.no); if (!g.on) g.p.hide = false;
   api.tell(id, { k: 'in', b: boot, no: g.no, ep: g.ep, item: g.item, mute: g.mute ? 1 : 0, x: r1(g.p.b.x), far: far ? 1 : 0 });
-  for (const n of ['css', 'roster', 'mode', 'line', 'yard', 'up', 'help', 'tune', 'ui', 'pic']) again(id, n);
+  for (const n of ['css', 'roster', 'mode', 'line', 'yard', 'up', 'help', 'tune', 'ui', 'pic', 'pics']) again(id, n);
   personal(g); bandAll = 0; whole = true; bump();
 }
 const carry = (g, item) => { g.item = ITEMS[item] ? item : g.item || 'bottle'; g.side = ITEMS[g.item].side; g.wants = ''; };
@@ -215,7 +219,7 @@ function hear(id, said) {
     case 'z': if (g.on) stage.use(g.no, false, ...a); else dash(g, a); break;
     case 'd': stage.goDown(g.no); break;
     case 'u': rise(g, !!a[0]); break;
-    case 'o': ordered(g, a[0]); break;
+    case 'o': ordered(g, a[0], a[1]); break;
     case 'h': possess(g); break;
     case 'r': steer(g, a); break;
     case 'G': wield(g, a[0], a[1], a[2]); break;
@@ -227,9 +231,10 @@ function hear(id, said) {
     case 'k': whole = true; break;
     case 's': g.shotAt = a[0] ? now() : -1e9; break;                                        // 장면이 안 온다. 사진으로라도 보여 달라
     case 'v': g.blind = !a[0]; break;
-    case 'g': if (Array.isArray(a[0]) && now() - (g.askAt || 0) > 300) { g.askAt = now(); for (const n of a[0].slice(0, 12)) again(id, n); } break;
+    // 놓친 소식을 다시 달라고 한다. 화면 글은 토막으로 이어지므로 다음 장에 모두에게 통째로 보낸다
+    case 'g': if (Array.isArray(a[0]) && now() - (g.askAt || 0) > 200) { g.askAt = now(); for (const n of a[0].slice(0, 12)) if (n === 'ui' && now() - frameAt < 300 && !G.host.paused()) uiWhole = true; else again(id, n); } break;
     case 'w': personal(g); break;                                             // 제 처지를 다시 묻는다
-    case 'y': g.idle = !!a[0]; break;
+    case 'y': g.idle = !!a[0]; if (Number.isFinite(a[1])) g.lag = clamp(a[1], 0, 5000); break;      // 장면이 얼마나 밀려서 오는가
     case 'q': leave(g); break;
   }
 }
@@ -259,7 +264,7 @@ function want(g, item) {
 // 미니게임, 장면, 멈춤, 방이 끝나는 순간에 쓴 것은 하나를 맡아 두었다가(held) 싸움이 시작되면 넣는다. 쿨타임은 들어갈 때부터 돈다
 const offstage = () => !!mode && G.state !== 'play' && G.state !== 'scene' && !G.host.paused();
 const fighting = () => (mode === 'room' || mode === 'stage') && !waiting && G.state === 'play' && !quietRoom() && !G.host.paused() && !filming() && !(G.clearTimer > 0) && G.player?.hp > 0;
-function ordered(g, gift) {
+function ordered(g, gift, at) {
   if (!Object.hasOwn(GIFTS, gift)) return;
   const o = GIFTS[gift], t = now(), god = mighty(g), left = god ? 0 : Math.max(0, (g.restTill || 0) - t), reply = (w, c = Math.round(left), more) => api.tell(g.id, { k: 'did', w, i: gift, c, ...more });
   if (left > 250) return reply('cool');
@@ -267,7 +272,7 @@ function ordered(g, gift) {
   if (!dark && offstage()) {
     if (!god && t - (g.sentAt || -1e9) < 250) return reply('cool', 300);
     if (encore.full) return reply('busy');
-    const x = Math.round(clamp(g.p.b.x + (Math.random() - .5) * 60, 70, 570)), cool = god ? 0 : GRADES[o.grade].cool;
+    const x = Math.round(Number.isFinite(at) ? clamp(at, 40, 600) : clamp(g.p.b.x + (Math.random() - .5) * 60, 70, 570)), cool = god ? 0 : GRADES[o.grade].cool;      // 보낸 사람 화면에 먼저 뜬 자리
     g.held = ''; g.sentAt = t; g.played++; g.restTill = t + cool;
     encore.cast(gift, cut(g.name, 10), x, g.look); api.say({ k: 'cast', g: gift, no: g.no, x });
     return reply('ok', cool, { x });                                             // 보낸 사람은 이 답을 받고 제 화면에 띄운다
@@ -483,7 +488,7 @@ function climb(g) {
   stage.spawn(g, (G.camX || 0) + g.p.b.x, Y.TOP - 58, -8.6); bump();
 }
 function room() {
-  off(); stage.close(); yard.room(); Y.clear(); roomNo++;
+  off(); stage.close(); yard.room(); Y.clear(); roomNo++; roomsHere = roomsOf === G.chapter ? roomsHere + 1 : 0; roomsOf = G.chapter;
   refund(gifts.cancel()); gifts.fresh(); plea = null; if (ride) endRide(); grab = null;
   for (const g of guests.values()) g.missed = up.includes(g.no) ? 1 : 0;
   up = []; climbing.clear(); waiting = !quietRoom() && G.isBossRoom();
@@ -594,7 +599,11 @@ function pump(t) {
     yard.tick(); Y.tick(); encore.tick();
   }
 }
-let taping = false, whole = false, wholeAt = -1e9, baseAt = -1e9, wideAt = -1e9, tapeAt = 0, fuel = 0, fuelAt = 0, shotAt = 0, shooting = false, sending = Promise.resolve();
+let taping = false, whole = false, wholeAt = -1e9, baseAt = -1e9, wideAt = -1e9, tapeAt = 0, shotAt = 0, shooting = false, sending = Promise.resolve();
+// turned 장면이 바뀌었다(다음 장을 곧바로 새 본으로 보낸다), changed 화면의 종류가 바뀌었다, wiping 가림막이 지나가는 중, pace 장면 사이의 밀리초, heavy 요즘 한 장의 크기, ease 시청자 쪽이 밀릴 때 줄이는 비율
+let turned = false, changed = false, wiping = false, tapedRoom = 0, sceneNo = 1, pace = 74, heavy = 2600, ease = 1, easeAt = 0;
+// 화면 앞을 무엇이 덮고 있는가. 2 다 덮였다(다시보기, 이야기), 1 어둡게 깔렸다(고르는 화면). 뒤의 장면은 그만큼 성기게 보내도 된다
+const veiled = () => (['vod', 'story'].includes(window.SHOW_UI.screen) ? 2 : mode === 'cards' ? 1 : 0);
 const before = safe(alpha => {
   if (!api || !stage) return;
   between = alpha;
@@ -603,7 +612,7 @@ const before = safe(alpha => {
     if (next !== 'cards') called = 0;
     if (next !== 'watch') vodAt = 0;
     if (mode === 'lobby' || mode === '') whole = true;
-    mode = next; yard.mode(mode); if (mode === 'watch') for (const g of guests.values()) g.p.keys = 0;
+    mode = next; turned = changed = true; yard.mode(mode); if (mode === 'watch') for (const g of guests.values()) g.p.keys = 0;
     if (mode === 'lobby') gifts.cancel();
     if (mode !== 'room' && mode !== 'stage') { plea = null; if (ride) endRide(); }
     bump();
@@ -612,29 +621,43 @@ const before = safe(alpha => {
   if (stage.live && !['play', 'talk', 'story', 'scene', 'vote'].includes(G.state)) { off(); stage.close(); }
   if (G.vod !== lastVod) { lastVod = G.vod; if (G.vod) vod(G.vod); }
   if (!offstage()) encore.clear();
+  if (tapedRoom !== roomNo) { tapedRoom = roomNo; turned = true; }
   pump(t);
   for (const a of stage.actors) a.sx = null;
-  // 화면 보내기. 곧바로 이어진 사람에게는 매 장, 중계소로는 보낼 수 있는 양만큼만
-  const wired = api.wired, relayed = Math.max(0, guests.size - wired), rate = clamp(400 / Math.max(1, relayed), 10, 26) * 1024;
-  fuel = Math.min(rate * 1.2, fuel + (t - fuelAt) / 1000 * rate); fuelAt = t;
-  taping = guests.size > 0 && (api.open || wired > 0) && mode !== 'lobby' && t - tapeAt > (wired ? 29 : 74) && api.load() < 65536;
+  /* 화면 보내기. 곧바로 이어진 사람에게는 매 장, 중계소로는 고른 간격으로 보낸다. 예전에는 큰 장을 보내고 나면 1초 가까이 쉬어서 화면이 멈칫했다.
+     간격은 요즘 한 장의 크기와 보는 사람 수로 정하고, 절반 넘는 사람이 밀리면 늘린다 */
+  const wired = api.wired, apart = [...guests.values()].filter(g => !g.direct && !g.idle);
+  if (t - easeAt > 1000) { easeAt = t; ease = apart.length && apart.filter(g => g.lag > 450).length * 2 >= apart.length ? Math.max(.3, ease * .75) : Math.min(1, ease + .06); }
+  pace = Math.max(clamp(heavy / (clamp(480 / Math.max(1, guests.size - wired), 12, 60) * 1.024 * ease), 48, 180), api.gap, [0, 110, 240][veiled()]);
+  taping = guests.size > 0 && (api.open || wired > 0) && mode !== 'lobby' && (turned || t - tapeAt > (wired ? 29 : pace - 4)) && api.load() < 24000;
   if (taping) TAPE.begin();
 });
 const after = safe(() => {
   if (!api || !stage) return;
+  // 글과 단추, 화면의 종류, 장면에 모두 같은 시각을 적는다. 시청자 화면은 셋을 같은 순간에 바꾼다
+  const t0 = now(), busy = !!window.SHOW_UI.busy;
+  if (guests.size) {
+    if (busy && !wiping) api.say({ k: 'wipe', t: Math.round(t0) });
+    if (mirror(t0)) turned = true;
+    poster();
+    if (changed) { changed = false; const m = MAKE.mode(); share('mode', { ...m, t: Math.round(t0) }, JSON.stringify(m)); beatAt = Math.min(beatAt, t0 - 650); }      // 번호표도 곧 보낸다. 이 소식을 놓친 화면이 바로 알아챈다
+  }
+  wiping = busy;
   if (taping) {
     taping = false;
-    const frame = TAPE.end(), t = now(), wired = api.wired, relayed = guests.size > wired && api.open;
+    const frame = TAPE.end(), wired = api.wired, relayed = guests.size > wired && api.open;
     if (frame) {
-      const kind = whole && t - wholeAt > 1200 || TAPE.crowded ? 2 : t - baseAt > 560 && (!relayed || fuel > 0) ? 1 : 0, wide = relayed && (kind > 0 || t - wideAt > 74 && fuel > 0);
+      const kind = whole && t0 - wholeAt > 600 || TAPE.crowded ? 2 : turned || t0 - baseAt > 620 ? 1 : 0, wide = relayed && (kind > 0 || t0 - wideAt > pace - 4);
       if (kind || wide || wired) {
-        const bytes = TAPE.encode(frame, t, kind), to = api;
-        if (kind) baseAt = t; if (kind === 2) { whole = false; wholeAt = t; } if (wide) wideAt = t;
-        tapeAt = t;
-        sending = sending.then(() => NET.squeeze(bytes)).then(z => { if (wide) fuel -= z.length; to.cast(NET.TAPE, z, wide ? {} : { near: true }); }).catch(() => {});
+        if (turned) sceneNo = sceneNo % 60 + 1;
+        const bytes = TAPE.encode(frame, t0, kind, sceneNo * 2 + (veiled() ? 1 : 0)), to = api;
+        if (kind) baseAt = t0; if (kind === 2) { whole = false; wholeAt = t0; } if (wide) wideAt = t0;
+        tapeAt = t0; turned = false;
+        sending = sending.then(() => NET.squeeze(bytes)).then(z => { if (wide) heavy += (z.length - heavy) * .08; to.cast(NET.TAPE, z, wide ? {} : { near: true }); }).catch(() => {});
       }
     }
   }
+  if (guests.size) band(t0);
   snap(); helpPaint();
   const t = Y.clock(), shut = G.host.paused() || filming() || G.state !== 'play', all = zones();
   notes = notes.filter(o => t - o.at < o.life);
@@ -662,7 +685,8 @@ function snap() {
    명단, 처지, 줄 같은 것은 저마다 번호를 매긴다. 0.9초마다 모든 번호를 알려 주고, 뒤처진 화면은 모자란 것만 다시 달라고 한다.
    예전에는 바뀔 때 한 번만 보내서, 그 한 번을 놓친 화면이 옛 화면에 멈춰 있었다. */
 const slots = {};
-let shownUi = '', thumb = '', beatAt = 0, uiAt = 0, thumbAt = 0, bandAt = 0, bandAll = 0, wornWas = '[]', toysWere = 0, quickWas = '', boxWas = '';
+let uiEyes = null, uiDirty = true, uiWhole = false, uiBody, uiNo = 0, thumbOf = null, thumbNo = 0, picsFor = '', picsAt = 0;      // 화면 글: 바뀌었는가, 통째로 보낼 것인가, 지금 화면과 그 번호. 표지를 뜬 그림판. 미리 받을 그림을 정한 형편
+let shownUi = '', thumb = '', beatAt = 0, uiAt = 0, bandAt = 0, bandAll = 0, wornWas = '[]', toysWere = 0, quickWas = '', boxWas = '';
 const MAKE = {
   mode() {
     const m = { m: mode || 'lobby', sc: filming() ? 1 : 0, p: document.hidden ? 2 : G.host.paused() ? 1 : 0, lb: label(), cl: called, z: zones().map(z => [r1(z.x), z.w, z.label]), on: stage.actors.map(a => [a.no, a.hearts, a.item]), far: far ? 1 : 0, va: vacant() ? 1 : 0 };
@@ -677,8 +701,28 @@ const MAKE = {
   up: () => ({ l: upLine().map(g => g.no), c: [...climbing.keys()] }),
   help: () => ({ n: plea ? 1 : 0, t: plea ? Math.max(0, Math.round(plea.till - now())) : 0, by: ride?.no || 0, left: ride ? Math.round(ride.left / .06) : 0 }),
   tune: () => tuned,
-  ui: () => ({ h: shownUi }), css: () => ({ s: window.SHOW_UI.css || '' }), pic: () => ({ s: thumb }),
+  ui: () => ({ h: shownUi, n: uiNo }), css: () => ({ s: window.SHOW_UI.css || '' }), pic: () => ({ s: thumb, n: thumbNo }), pics: () => ({ l: ahead() }),
 };
+/* 시청자 화면이 미리 받아 둘 그림을 급한 차례로 적는다: 곧 나올 이야기 컷, 고르는 화면, 이번 장과 그 몹, 늘 쓰는 것.
+   이 장의 두 번째 방부터는 보스와 큰 컷, 장이 바뀔 때의 이야기, 다음 장까지. 들어오자마자 한꺼번에 받느라 줄이 막히지 않게 나눈다.
+   라그 화면은 켤 때 다 받아 두지만 시청자 화면은 처음 나오는 순간에야 받기 시작해서, 새 방이나 보스가 나올 때마다 앞 화면에 멈춰 있었다 */
+let roomsOf = -1, roomsHere = 0;                                               // 어느 장에서 몇 번째 방인가
+function ahead() {
+  const all = window.DATA, n = G.chapter || 0, c = all.CHAPTERS[n] || {}, next = all.CHAPTERS[n + 1], short = p => p.replace(/^\.\//, '').split('?')[0], sting = 'assets/show/ui/sting.png';
+  const have = window.ENGINE.paths().map(short), out = new Set();
+  const add = list => { for (const p of list || []) if (p.startsWith('assets/')) out.add(p); }, from = (...heads) => add(have.filter(p => heads.some(h => p.startsWith('assets/' + h))));
+  const story = id => add((all.STORY?.SCENES[id] || []).filter(o => o.pic).map(o => 'assets/story/' + o.pic + '.webp'));
+  const chapter = o => { const named = JSON.stringify([o.pool, o.mail]) || ''; from('ch/' + o.art + '/', ...Object.keys(all.FOES).filter(k => named.includes('"' + k + '"')).map(k => 'foes/' + (all.FOES[k].art || k) + '-')); };
+  add((window.STORY_UI?.paths() || []).slice(-4).map(short)); from('show/ui/', 'show/icon/'); out.delete(sting);
+  chapter(c); from('master/hammer/', 'master/lettering', 'skins/', 'remake/'); add((G.player?.hammers || []).map(id => 'assets/skins/' + id + '.png'));
+  add([sting]); from('show/room/dark', 'show/vod/avatar', 'show/fx/', 'show/job/');
+  if (c.art === 'last') from('last/');
+  if (!roomsHere && !G.isBossRoom()) return [...out];
+  add(window.CUT?.files(c.art)); story('c' + (n + 1) + '_end');
+  if (!n) from('bg_hunt', 'hunter', 'sol', 'rag_', 'vfx_', 'prop_', 'item_', 'sprites/', 'master/', 'foes/mw-', 'foes/wh-');
+  if (next && !next.hidden) { story('c' + (n + 2) + '_open'); chapter(next); add(window.CUT?.files(next.art)); }
+  return [...out].slice(0, 420);
+}
 function share(name, value = MAKE[name](), text = JSON.stringify(value), force) {
   const s = slots[name] ||= { v: 0, text: null };
   if (s.text === text && !force) return false;
@@ -692,17 +736,17 @@ function beat() {
   if (document.hidden || t - frameAt > 250) pump(t);
   for (const g of [...guests.values()]) if (t - g.seen > 13000) leave(g);
   for (const g of guests.values()) if (g.god && !mighty(g)) { g.god = 0; g.puppet = false; handsOff(); }
-  if (t - beatAt > (guests.size ? 900 : 3000)) { beatAt = t; api.say({ k: 'beat', b: boot, v: Object.fromEntries(Object.entries(slots).map(([n, s]) => [n, s.v])) }); }
+  if (t - beatAt > (guests.size ? 900 : 3000)) { beatAt = t; api.say({ k: 'beat', b: boot, v: Object.fromEntries(Object.entries(slots).filter(([n]) => n !== 'pics').map(([n, s]) => [n, s.v])) }); }      // 그림 목록은 번호표에 넣지 않는다. 그것을 모르는 옛 시청자 화면이 끝없이 다시 달라고 한다
   if (!guests.size) { acts = []; fell = []; jolts = []; noise.length = 0; heardNow.length = 0; gone = []; return; }
   if (gone.length) { api.say({ k: 'gone', l: gone }); gone = []; }
   share('css'); share('roster'); share('mode'); share('yard'); share('up'); share('line'); share('tune'); share('help', MAKE.help(), JSON.stringify([plea?.id || 0, ride?.no || 0]));
+  if (t - picsAt > 1000) { picsAt = t; const s = [G.chapter, roomNo, window.ENGINE.paths().length, window.STORY_UI?.paths().length, G.player?.hammers].join(); if (s !== picsFor) { picsFor = s; share('pics'); } }
   band(t);
-  if (t - uiAt > 250) { uiAt = t; mirror(t); }
 }
 // 관람석의 자리와 몸짓. 몸짓은 기다리지 않고 보낸다
 function band(t) {
   const lifted = grab?.live && grab.g?.p.act?.n === 'held' ? grab.g : null, busy = acts.length || fell.length || jolts.length || lifted;
-  if (t - bandAt < (busy ? 55 : api.wired >= guests.size ? 62 : 155)) return;
+  if (t - bandAt < Math.max(busy ? 66 : api.wired >= guests.size ? 62 : heardNow.length || noise.length ? 98 : 150, api.gap && 240)) return;
   const every = t - bandAll > 3000, here = list(), near = here.filter(g => every || g.fresh), o = { k: 'band' }, q = yard.quick;
   if (every) bandAll = t;
   if (near.length && mode !== 'watch' || every) o.l = near.map(g => { const b = g.p.b; g.fresh = false; return [g.no, r1(b.x), r1(b.y), r2(b.vx), r2(b.vy), b.dir, b.ground ? 1 : 0, g.p.keys, g.p.emote, b.fling | 0, b.press | 0, g.ep, Y.hard(g.p) || g.p.hide ? 1 : 0]; });
@@ -721,15 +765,36 @@ function band(t) {
   if (noise.length) o.s = noise.splice(0, noise.length).slice(-6);
   if (Object.keys(o).length > 1) { bandAt = t; api.say(o); }
 }
-// 고르는 화면은 그림이 아니라 글과 단추라서 그대로 베껴 보낸다. 방송실과 멈춤 화면은 보내지 않는다
+// 앞뒤로 몇 글자씩 같은지 세어, 바뀐 가운데 토막만 남긴다
+function differ(a, b) {
+  const most = Math.min(a.length, b.length); let i = 0, j = 0;
+  while (i < most && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  while (j < most - i && a.charCodeAt(a.length - 1 - j) === b.charCodeAt(b.length - 1 - j)) j++;
+  return [i, j, b.slice(i, b.length - j)];
+}
+/* 고르는 화면은 그림이 아니라 글과 단추라서 그대로 베껴 보낸다. 방송실과 멈춤 화면은 보내지 않는다.
+   화면이 통째로 바뀌면(번호 n이 오른다) 그 자리에서 보내고, 같은 화면에서 숫자나 고른 카드만 바뀌면 바뀐 토막(uid)만 보낸다. 통째로 바뀌었으면 참 */
 function mirror(t) {
-  if (G.host.paused() || window.SHOW_UI.busy) return;
-  const root = G.host.root, html = mode === 'lobby' ? '' : root.innerHTML.replace(/ data-(act|dig|spin|n)="[^"]*"/g, '').replace(/background-image:\s*url\((&quot;|'|)data:[^)]*\)/g, '');
-  if (html.length > 90000) return;
-  shownUi = html;
-  if (!share('ui', { h: html }, html)) return;
-  const cv = root.querySelector('canvas[data-vod="now"]');
-  if (cv && t - thumbAt > 8000) { thumbAt = t; setTimeout(() => { try { const small = document.createElement('canvas'); small.width = 480; small.height = 270; small.getContext('2d').drawImage(cv, 0, 0, 480, 270); thumb = small.toDataURL('image/webp', .7); if (api) share('pic'); } catch (e) { /* 파일로 연 화면에서는 보내지 않는다 */ } }, 1400); }
+  if (uiEyes?.takeRecords().length) uiDirty = true;
+  if (G.host.paused()) return false;
+  const root = G.host.root, body = mode === 'lobby' || !mode ? null : root.firstElementChild, fresh = body !== uiBody;
+  if (!fresh && (!uiDirty && !uiWhole || t - uiAt < Math.max(110, api.gap * 1.5))) return false;
+  uiAt = t; uiDirty = false;
+  let html = body ? root.innerHTML.replace(/ data-(act|dig|spin|n|done)="[^"]*"/g, '').replace(/background-image:\s*url\((&quot;|'|)data:[^)]*\)/g, '') : '';
+  if (html.length > 6e5) html = '';
+  const s = slots.ui ||= { v: 0, text: null };
+  if (fresh) { uiBody = body; uiNo++; } else if (html === s.text && !uiWhole) return false;
+  const d = fresh || uiWhole || s.text === null ? null : differ(s.text, html), part = !!d && d[2].length < html.length * .6;
+  uiWhole = false; s.text = shownUi = html; s.v++;
+  api.say({ k: part ? 'uid' : 'ui', b: boot, v: s.v, t: Math.round(t), n: uiNo, ...(part ? { d } : { h: html }) });
+  return fresh;
+}
+// 다시보기의 표지 그림. 다 그려지는 대로 한 번 보낸다
+function poster() {
+  const cv = uiBody && G.host.root.querySelector('canvas[data-vod="now"]');
+  if (!cv || cv === thumbOf || cv.dataset.done !== '2') return;
+  thumbOf = cv;
+  try { const small = document.createElement('canvas'); small.width = 480; small.height = 270; small.getContext('2d').drawImage(cv, 0, 0, 480, 270); thumb = small.toDataURL('image/webp', .7); thumbNo = uiNo; share('pic'); } catch (e) { /* 파일로 연 화면에서는 보내지 않는다 */ }
 }
 
 const CSS = `

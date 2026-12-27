@@ -16,8 +16,8 @@ const jolt = x => { jolted = { seat: clamp(Math.floor(x / SEAT), 0, 11), at: clo
 const squash = side => { pads[side < 0 ? 0 : 1] = clock(); };
 const mark = (kind, x, life, more) => { marks.push({ kind, x, t: 0, life, ...more }); if (marks.length > 14) marks.shift(); };
 const FALL = 26;
-// 반송품이 무대에서 이 사람에게 떨어진다
-function drop(gift, x, p) { drops.push({ gift, x: clamp(+x || 0, 20, W - 20), p, t: 0 }); if (drops.length > 6) drops.shift(); }
+// 반송품이 무대에서 이 사람에게 떨어진다. up이면 거꾸로 이 사람이 무대로 던져 올린다(누른 순간 제 화면에서만 보인다)
+function drop(gift, x, p, up) { drops.push({ gift, x: clamp(+x || 0, 20, W - 20), p, up: !!up, from: p.b.x, t: 0 }); if (drops.length > 6) drops.shift(); }
 function tick() { for (const o of marks) o.t++; for (const o of drops) o.t++; marks = marks.filter(o => o.t < o.life); drops = drops.filter(o => o.t < FALL); }
 const clear = () => { marks = []; drops = []; };
 
@@ -252,7 +252,10 @@ function draw(c, v) {
   if (Q.r) PAINT.stamp(c, 'props1', 15, Q.r[0], Q.r[1], { k: .72, rot: Math.sin(t * .08) * .3 });                       // 아무도 안 쓴 리본
   if (Q.b) PAINT.stamp(c, 'props2', 0, Q.b[0], Q.b[1] - 14, { k: .64, rot: Q.b[2] });                                 // 굴러다니는 양동이
   for (const o of v.toys || []) PAINT.stamp(c, o.kind === 'bucket' ? 'props2' : 'props1', o.kind === 'bucket' ? 5 : 21, o.x, o.y, { k: .66, rot: o.rot });
-  for (const o of drops) { const k = Math.min(1, (o.t + mix) / FALL), [sheet, cell, s] = FLY[o.gift] || FLY.pail, x = o.x + (o.p.b.x - o.x) * k; PAINT.stamp(c, sheet, cell, x, TOP - 34 + k * k * (FLOOR - 22 - TOP + 34), { k: s, rot: k * 5 * (o.p.b.x < o.x ? -1 : 1) }); }
+  for (const o of drops) {
+    const k = Math.min(1, (o.t + mix) / FALL), [sheet, cell, s] = FLY[o.gift] || FLY.pail, low = FLOOR - 22, high = TOP - (o.up ? 78 : 34), [from, to] = o.up ? [o.from, o.x] : [o.x, o.p.b.x];
+    PAINT.stamp(c, sheet, cell, from + (to - from) * k, o.up ? low - (1 - (1 - k) * (1 - k)) * (low - high) : high + k * k * (low - high), { k: s, rot: k * 5 * (to < from ? -1 : 1) });
+  }
   for (const [g, x, y, k] of tags) faint(c, v.me && g.no !== v.me, () => PAINT.tag(c, shorten(g.name, 10), fight ? '' : g.side, clamp(x, 24, W - 24), y, 6.6 * k, g.no === v.me ? '#a4dacb' : g.no === v.called ? '#ffe2a8' : '#f4ecd8'));
   for (const z of v.zones || []) if (z.n > 0 || z.label) PAINT.txt(c, z.label + (z.n > 0 ? (z.label ? '  ' : '') + z.n + '명' : ''), z.x, TOP + 10, 8, z.n > 0 ? '#ffe2a8' : '#aeb9d6', 'center');
   for (const g of v.stage || []) {

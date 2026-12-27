@@ -35,7 +35,7 @@ function make(k) {
       const n = P.list.length;
       return head((P.link === 'open' ? '' : '중계소를 찾는 중 · ') + n + '명 들어옴' + (P.locked ? ' · 문 잠김' : '')) + button(saved ? 'page:party-go' : 'party:go', T.go, 16, 53, 144, 33, 11.5) + button('party:copy', P.copied ? T.copied : T.copy, 16, 91, 144, 28, 9.6, P.copied ? { c: MINT } : {}) +
         button('party:lock', P.locked ? T.unlock : T.lock, 16, 123, 144, 25, 8.4) + button('page:party-renew', T.renew, 16, 151, 144, 25, 8.4) + button('party:tab', '내가 방청객으로 들어가 보기', 16, 179, 144, 25, 8) + button(P.far ? 'party:near' : 'page:party-far', P.far ? '빠른 연결 끄기' : '빠른 연결 켜기', 16, 207, 144, 25, 8.4, P.far ? { c: MINT } : {}) + button('page:party-end', '온라인 끄기', 16, 235, 144, 25, 8.4) +
-        t(T.invite, 16, 267, 7.8, { w: 144, al: 'center', c: SOFT, lh: 1.45 }) + back() + roster();
+        t(T.invite + (P.far ? '' : '\n' + T.farHint), 10, 266, 7.8, { w: 156, al: 'center', c: SOFT, lh: 1.45 }) + back() + roster();
     }
     const busy = P.link === 'making' || P.link === 'connecting', bad = P.link === 'fail' ? '여기서는 온라인을 켤 수 없다.\n크롬이나 엣지에서 열어 달라' : P.link === 'file' ? '파일로 연 화면에서는\n온라인을 켤 수 없다.\n사이트에서 켜 달라' : '';
     return head() + WAIT.map((o, i) => face(o, 14 + i * 49, 38, 50, [4, 0, 6][i])).join('') + t(T.intro.join('\n'), 16, 96, 8.6, { w: 144, al: 'center', lh: 1.5 }) + t(bad || T.invite, 16, 170, 8, { w: 144, al: 'center', c: bad ? RED : SOFT, lh: 1.5 }) +

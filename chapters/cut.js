@@ -128,5 +128,7 @@ function photo(c, n, x, y, tilt, k, w = 176) {
   put(c, 'ch/photo/snap', n, -w / 2, -h / 2, w, h);
   c.restore();
 }
-window.CUT = { load, ready, draw, figure, piece, photo, plan, SWAP };
+// 큰 컷에 쓰는 그림 파일. 방청객 화면이 보스 방 앞에서 미리 받는다
+const files = art => (WIPE[art] ? [...Object.keys(PARTS).filter(name => !(/gate|last/.test(art) && name === 'boss_in')).map(name => 'assets/ch/' + art + '/' + name + '.webp'), ...(art === 'photo' ? ['assets/ch/photo/snap.webp'] : []), 'assets/film/rag_cut.webp'] : []);
+window.CUT = { load, ready, draw, figure, piece, photo, plan, SWAP, files };
 })();

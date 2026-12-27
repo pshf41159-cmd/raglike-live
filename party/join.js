@@ -137,6 +137,9 @@ const me = { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, item: sel
   b: B.born(320, 200), px: 320, py: 200, p: Y.puppet(320), emote: 0, emoteAt: 0, hold: false, switchAt: 0, lostAt: 0 };
 const who = new Map(), seen = {};                                              // 명단, 받은 소식의 번호
 const EMPTY = { l: [] };
+/* 화면 넘기기. cues 장면과 때를 맞춰 할 일, uiText와 uiNo 라그 화면의 글과 그 화면의 번호, aimed와 playing 방송 화면을 보일 것인가(정해진 것, 지금),
+   playAt 방송 화면이 열린 때, switched 마지막으로 화면이 바뀐 때, waits 새 화면에 쓰는 그림, tossed 답을 기다리지 않고 먼저 띄운 물건 */
+let cues = [], uiText = '', uiNo = 0, aimed = false, playing = false, playAt = -1e9, switched = -1e9, waits = [], tossed = [], missAt = 0, lagAt = 0, picsAsk = 0;
 let mode = { m: '', on: [], z: [] }, onStage = new Map(), world = null, player = window.PARTY_TAPE.player(onGuest), notes = [], toys = [], crate = null, line = EMPTY, ups = { l: [], c: [] }, help = { n: 0, by: 0, till: 0, left: 0 }, god = { till: 0, me: false, groups: [] };
 let yard = { slow: {}, ribbon: null, mat: null, pail: null }, still = null, eyes = { dark: false, sees: null, at: 0 };          // eyes: 무대 장면이 보이는가
 const send = value => { if (!room || !welcome || !room.send(value)) return false; saidAt = now(); return true; };
@@ -156,10 +159,10 @@ async function enter(moved) {
 }
 function forget() {
   Object.assign(me, { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, up: false, rode: false, healAt: 0, hold: false, emote: 0, cools: {}, rest: { till: 0, of: 1 }, held: '' }); who.clear(); welcome = false; cut = false; dialed = null; ask = null; bits = 0; help = { n: 0, by: 0, till: 0, left: 0 }; god = { till: 0, me: false, groups: [] }; tuned = { s: '', h: 0, p: 0 };
-  mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.html(''); card();
+  mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.clear(); sting.stop(); aimed = playing = false; tossed = []; card();
 }
 // 라그가 화면을 새로 열면 번호가 바뀐다. 받아 둔 번호와 장면을 모두 버린다
-function reborn(b) { boot = b; for (const k in seen) delete seen[k]; player.clear(); still = null; eyes = { dark: false, sees: null, at: 0 }; }
+function reborn(b) { boot = b; for (const k in seen) delete seen[k]; player.clear(); still = null; eyes = { dark: false, sees: null, at: 0 }; cues = []; uiText = ''; uiNo = 0; waits = []; picsAsk = 0; aimed = playing; }
 function stop() { turn++; room?.stop(); room = null; welcome = false; }
 function back(text) { stop(); form.show(typeof text === 'string' ? text : ''); }
 function linked(s) {
@@ -222,7 +225,7 @@ function told(o) {
     }
     case 'next': if (ITEMS[o.i]) { if (me.on) { me.wants = o.i; tip('내려갔다 다시 올라가면 ' + ITEMS[o.i].name + (closed(ITEMS[o.i].name) ? '을' : '를') + ' 듭니다.'); } else { me.item = me.base = o.i; me.page = 0; me.wants = ''; } card(); } break;
     // 물건을 넣은 답. c는 남은 쿨타임
-    case 'did': if (!GIFTS[o.i]) break; me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) }; if (o.w === 'hold' || o.w === 'dark') me.held = o.i; else if (o.w === 'ok') { me.held = ''; if (Number.isFinite(o.x)) cast(o.i, me.no, o.x); } if (SAID[o.w]) { panel.say(SAID[o.w]); if (o.w !== 'hold') dock.deny(o.i); } dock.tick(); break;
+    case 'did': if (!GIFTS[o.i]) break; me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) }; if (o.w === 'hold' || o.w === 'dark') me.held = o.i; else if (o.w === 'ok') { me.held = ''; if (Number.isFinite(o.x) && !early(o.i)) cast(o.i, me.no, o.x); } if (SAID[o.w]) { panel.say(SAID[o.w]); if (o.w !== 'hold') dock.deny(o.i); } dock.tick(); break;
     // 신의 손. ms 남은 시간, me 불러낸 추랑이가 나와 있는가, w 안 된 까닭, g 명령 묶음
     case 'god': { const was = god.me; god.till = now() + (+o.ms || 0); god.me = !!o.me; if (Array.isArray(o.g)) { god.groups = o.g; me.rest = { till: 0, of: 1 }; me.cools = {}; } if (was !== god.me) release(); if (o.w) tip(String(o.w)); card(); break; }
     case 'mute': me.mute = !!o.on; tip(o.on ? T.youMuted : '다시 채팅할 수 있습니다.'); card(); break;
@@ -243,8 +246,10 @@ const STATE = {
     const next = new Map();
     for (const [no, hearts, item, q] of o.on) { const g = onStage.get(no); next.set(no, { hearts, item, q, crack: g && hearts < g.hearts ? t : g?.crack ?? -999 }); }
     onStage = next;
+    // 방송실과 방송 화면은 그 장면이 보이는 순간에 갈아 끼운다
+    const want = o.m !== 'lobby';
+    if (want !== aimed || was !== o.m) { aimed = want; cue(o.t, () => { switched = now(); if (playing === want) return; playing = want; playAt = switched; if (!want) { mirror.clear(); player.empty(); } }); }
     if (was !== o.m) {
-      if (o.m === 'lobby') mirror.html('');
       if (o.m !== 'stage') Object.assign(me, { rode: false, up: false, healAt: 0 }); 
       if (o.m === 'room' && was && was !== 'cards') tip(T.roomIn);
     }
@@ -267,20 +272,64 @@ const STATE = {
   help(o) { const was = riding(); help = { n: o.n, by: +o.by || 0, till: now() + (+o.t || 0), left: now() + (+o.left || 0) }; if (riding() !== was) { held.left = held.right = held.down = false; bits = 0; } },
   tune(o) { tuned = { s: typeof o.s === 'string' ? o.s : '', h: +o.h || 0, p: o.p ? 1 : 0 }; },
   up(o) { ups = { l: o.l || [], c: Array.isArray(o.c) ? o.c : [] }; if (now() - me.upAt > 1500 && !me.on) me.up = ups.l.includes(me.no); },
-  ui(o) { mirror.html(o.h); }, css(o) { mirror.css(o.s); }, pic(o) { mirror.pic(o.s); },
+  ui(o) { uiText = String(o.h ?? ''); uiNo = o.n; repaint(o.t); }, css(o) { mirror.css(o.s); }, pic(o) { mirror.pic(o.s, o.n); }, pics(o) { if (Array.isArray(o.l)) player.stock(o.l); },
 };
+// ---------- 때 맞추기 ----------
+/* 장면은 고르게 움직이도록 조금 늦춰서 튼다. 글과 단추, 가림막, 방송실로 넘어가는 것도 그 장면과 같은 순간에 바꾼다.
+   t 라그 화면의 시각(없으면 바로 한다), need 그때까지 와 있어야 할 그림. 그림이 늦어도 0.7초 넘게 기다리지 않는다 */
+function cue(t, run, need) {
+  if (document.hidden || !Number.isFinite(t) || player.time(now()) === null) { while (cues.length) cues.shift().run(); run(); return; }
+  cues.push({ t, run, need, till: now() + 700 }); while (cues.length > 14) cues.shift().run();
+}
+function due(at) { const t = player.time(at); while (cues.length && (t === null || at > cues[0].till || t >= cues[0].t && (cues[0].need || []).every(n => player.got(n)))) cues.shift().run(); }
+// 라그 화면의 글과 단추를 새로 그린다. 거기 쓰는 그림은 소식을 들은 지금부터 받는다
+function repaint(t) {
+  const text = uiText, n = uiNo, need = [...new Set(Array.from(text.matchAll(/url\((?:&quot;|["'])?(?:\.\/)?(assets\/[\w\-/.]+)/g), m => m[1]))];
+  player.fetch(need);
+  cue(t, () => { if (mirror.html(text, n)) { switched = now(); waits = need; } }, n !== undefined && n !== mirror.no ? need : null);
+}
+// 놓친 소식을 다시 달라고 한다
+function miss(names) { if (names.length && welcome && now() - missAt > 350) { missAt = now(); send(['g', names.slice(0, 12)]); } }
+/* 라그 화면이 장면을 갈아 끼울 때 훑고 지나가는 그림. 같은 그림이 같은 빠르기로 지나간다(show/ui.js의 ui-sting).
+   다 가린 자리에서 새 화면과 그 그림이 와 있는지 보고, 덜 왔으면 가린 채로 잠깐 기다린다 */
+const sting = (() => {
+  const el = $('wipe') || make('div'), PIC = 'assets/show/ui/sting.png', LONG = 660, FULL = 352, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const MOVE = [[0, -100], [.44, -12.4], [.56, -12.4], [1, 75.3]].map(([offset, x]) => ({ offset, transform: 'translateX(' + x + '%)' }));
+  let run = null, since = 0, passed = false, timer = 0;
+  function stop() { clearTimeout(timer); run?.cancel(); run = null; el.hidden = true; }
+  return {
+    stop,
+    start() { stop(); if (calm.matches || document.hidden || !player.has(PIC) || !el.animate) return; el.hidden = false; since = now(); passed = false; run = el.animate(MOVE, { duration: LONG, fill: 'both' }); timer = setTimeout(stop, 3400); },
+    tick(at) {
+      if (!run) return;
+      const here = +run.currentTime || 0;
+      if (here >= LONG) { stop(); return; }
+      if (passed || here < FULL) return;
+      const come = Math.max(switched, player.turned) >= since && (!playing || drew && !player.lacking) && waits.every(n => player.got(n));
+      if (come || at - since > 1900) { passed = true; run.play(); } else if (run.playState === 'running') { run.pause(); run.currentTime = FULL; }
+    },
+  };
+})();
 // 싸우지 않는 화면 위에 나오는 물건
 const encore = window.PARTY_ENCORE.make((n, v) => noise(n, v));
+const early = gift => { tossed = tossed.filter(o => now() - o.at < 5000); const i = tossed.findIndex(o => o.gift === gift); if (i >= 0) tossed.splice(i, 1); return i >= 0; };      // 누른 순간에 이미 띄운 것인가
 function cast(gift, no, x) { if (Object.hasOwn(GIFTS, gift) && Number.isFinite(x) && !document.hidden) encore.cast(gift, Y.shorten(who.get(no)?.name || self.name.trim(), 10), clamp(x, 40, 600), who.get(no)?.look || null); }
 // 모두에게 온 말
 function hear(o) {
   const t = Y.clock();
   if (document.hidden && now() - saidAt > 2500) send(['y', 1]);                 // 가려진 창에서는 시계가 느려져서 소식을 들을 때 대답한다
   if (o.b && o.b !== boot) { const first = !boot; reborn(o.b); if (!first) { welcome = false; hello(); } }
-  if (Object.hasOwn(STATE, o.k)) { if (!(o.v > (seen[o.k] || 0))) return; seen[o.k] = o.v; STATE[o.k](o); if (!['ui', 'css', 'pic'].includes(o.k)) card(); return; }
+  if (Object.hasOwn(STATE, o.k)) { if (!(o.v > (seen[o.k] || 0))) return; seen[o.k] = o.v; STATE[o.k](o); if (!['ui', 'css', 'pic', 'pics'].includes(o.k)) card(); return; }
   switch (o.k) {
     // 0.9초마다 오는 번호표. 내가 못 받은 소식이 있으면 그것만 다시 달라고 한다
-    case 'beat': { const behind = Object.keys(o.v || {}).filter(k => o.v[k] > (seen[k] || 0)); if (behind.length && welcome && now() - askAt > 850) { askAt = now(); send(['g', behind.slice(0, 12)]); } break; }
+    case 'beat': miss(Object.keys(o.v || {}).filter(k => o.v[k] > (seen[k] || 0))); break;
+    // 라그 화면의 글에서 바뀐 토막: 앞에서 그대로인 글자 수, 뒤에서 그대로인 글자 수, 새 글. 사이의 것을 놓쳤으면 통째로 다시 받는다
+    case 'uid': {
+      if (!(o.v > (seen.ui || 0)) || !Array.isArray(o.d)) break;
+      if (o.v !== (seen.ui || 0) + 1 || o.n !== uiNo) { miss(['ui']); break; }
+      const [a, z, mid] = o.d; seen.ui = o.v; uiText = uiText.slice(0, a) + String(mid) + (z ? uiText.slice(-z) : ''); repaint(o.t); break;
+    }
+    case 'wipe': cue(o.t, sting.start); break;
     case 'band': band(o, t); break;
     case 'cast': if (o.no !== me.no) cast(o.g, o.no, o.x); break;                 // 내 것은 'did'를 받을 때 띄웠다
     case 'chat': { const g = who.get(o.no), text = String(o.t).slice(0, 90); if (!g) break; g.say = { text, at: t, life: 170 + [...text].length * 4 }; if (!o.a) chat.add(g.name, text, '#f7f0de'); break; }
@@ -326,11 +375,11 @@ function band(o, t) {
 }
 function note(text, color) { notes.push({ text, color, at: Y.clock(), life: 230 }); if (notes.length > 6) notes.shift(); }
 const tip = text => note(text, '#a4dacb');
-function watch(bytes) { let ok = false; try { ok = player.push(bytes); } catch (e) { /* 깨진 장 */ } if (!ok && now() - (watch.at || 0) > 1400) { watch.at = now(); send(['k']); } }
+function watch(bytes) { let ok = false; try { ok = player.push(bytes); } catch (e) { /* 깨진 장 */ } if (!ok && now() - (watch.at || 0) > 500) { watch.at = now(); send(['k']); } }
 function snapshot(bytes) { createImageBitmap(new Blob([bytes], { type: 'image/webp' })).then(pic => { still?.pic.close?.(); still = { pic, at: now() }; }).catch(() => {}); }
 // 무대 장면이 끊겼는지 본다. 끊겼으면 작은 사진이라도 달라고 하고, 그동안 내 소환 차례는 맡아 둔다
 function look(at) {
-  const dark = !!mode.m && mode.m !== 'lobby' && mode.p !== 2 && at - welcomeAt > 1900 && player.behind > 2600;
+  const dark = !!mode.m && mode.m !== 'lobby' && mode.p !== 2 && at - Math.max(welcomeAt, playAt) > 1900 && player.behind > 2600;
   if (dark !== eyes.dark) { eyes.dark = dark; room.shots(dark); send(dark ? ['k'] : ['s', 0]); card(); }
   if (dark && at - eyes.at > 1800) { eyes.at = at; send(['s', 1]); }
   const sees = !dark || !!still && at - still.at < 3000;
@@ -342,7 +391,7 @@ const mirror = (() => {
   const root = $('mirror').attachShadow({ mode: 'closed' }), style = make('style'), ui = make('div'); ui.id = 'ui'; root.append(style, ui);
   const TAGS = new Set(['SECTION', 'DIV', 'P', 'I', 'B', 'SPAN', 'BUTTON', 'BR', 'CANVAS']);
   const outside = s => /[\\@]|expression|javascript|image-set|url\((?!\s*(['"]?)(?:\.\/)?assets\/[\w\-/.]+\1\s*\))/i.test(s);
-  let thumb = null;
+  let thumb = null, thumbNo, no;                                               // 다시보기 표지와 그것이 나온 화면의 번호, 지금 화면의 번호
   function clean(from) {
     const to = document.createDocumentFragment();
     for (const n of from.childNodes) {
@@ -362,6 +411,8 @@ const mirror = (() => {
   }
   function kids(a, b) {
     const to = [...b.childNodes], from = [...a.childNodes];
+    // 이야기의 컷처럼 앞의 것만 빠졌으면 그것만 뺀다. 남은 그림의 움직임이 끊기지 않는다
+    while (to.length && from.length > to.length && !from[0].isEqualNode(to[0]) && from.some(n => n.isEqualNode(to[0]))) from.shift().remove();
     to.forEach((n, i) => {
       const o = from[i];
       if (!o) a.append(n); else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) o.replaceWith(n);
@@ -372,13 +423,19 @@ const mirror = (() => {
   function fillIn() {
     for (const e of ui.querySelectorAll('[data-look]')) { const [o, h, c, d, i] = e.dataset.look.split('|'), src = PAINT.photo(lookOf({ o: +o, h, c, d: +d }), clamp(+i || 0, 0, 39)); if (src) e.style.backgroundImage = 'url(' + src + ')'; }
     const cv = ui.querySelector('canvas[data-vod=now]');
-    if (cv && thumb?.complete && thumb.naturalWidth) cv.getContext('2d').drawImage(thumb, 0, 0, cv.width, cv.height);
+    if (cv && cv.shows !== thumb && thumb?.complete && thumb.naturalWidth && (thumbNo === undefined || thumbNo === no)) { cv.getContext('2d').drawImage(thumb, 0, 0, cv.width, cv.height); cv.shows = thumb; }
   }
   late.add(() => fillIn());
   return {
     css(s) { s = String(s).replace(/@(keyframes|media)/g, '\u0001$1'); if (!outside(s) && s.length < 2e5) style.textContent = s.replace(/\u0001/g, '@'); },
-    html(s) { const next = make('div'); next.append(clean(new DOMParser().parseFromString('<body>' + String(s ?? ''), 'text/html').body)); kids(ui, next); fillIn(); },
-    pic(s) { if (!/^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(s)) return; thumb = new Image(); thumb.onload = fillIn; thumb.src = s; },
+    // n은 화면의 번호. 번호가 바뀌면 통째로 갈아 끼워서 들어오는 움직임도 라그 화면처럼 처음부터 돈다. 갈아 끼웠으면 참
+    html(s, n) {
+      const next = make('div'), fresh = n !== undefined && n !== no; next.append(clean(new DOMParser().parseFromString('<body>' + String(s ?? ''), 'text/html').body));
+      if (fresh) { no = n; ui.replaceChildren(...next.childNodes); } else kids(ui, next);
+      fillIn(); return fresh;
+    },
+    clear() { no = undefined; ui.replaceChildren(); }, get no() { return no; },
+    pic(s, n) { if (!/^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(s)) return; thumbNo = n; thumb = new Image(); thumb.onload = fillIn; thumb.src = s; },
   };
 })();
 
@@ -569,10 +626,13 @@ function lobby() {
   if (ok(art.rag)) { const w = art.rag.naturalWidth / 3, h = art.rag.naturalHeight / 2, i = now() % 3700 < 130 ? 1 : 0; c.drawImage(art.rag, i * w, 0, w, h, 238, 140, 168, 184); }
   if (ok(art.logo)) c.drawImage(art.logo, 228, 3, 186, 69.75);
 }
-// 라그의 무대. 장면이 끊겼으면 마지막 사진을 대신 보여 준다
+// 라그의 무대. 장면이 끊겼으면 마지막 사진을 대신 보여 준다. 방송 화면이 막 열려 첫 장면이 오는 중이면 앞 화면을 잠깐 그대로 둔다
+let drew = false;
 function scene(at) {
-  if (eyes.dark && still && at - still.at < 6000) { wipe(); game.drawImage(still.pic, 0, 0, 640, 360); return true; }
-  if (player.draw(game, at)) return !eyes.dark;
+  if (eyes.dark && still && at - still.at < 6000) { drew = true; wipe(); game.drawImage(still.pic, 0, 0, 640, 360); return true; }
+  drew = player.draw(game, at);
+  if (drew) return !eyes.dark;
+  if (at - playAt < 2500) return true;
   wipe(); game.fillStyle = '#0d1124'; game.fillRect(0, 0, 640, 360);
   return false;
 }
@@ -593,10 +653,11 @@ function frame() {
   if (form.open) { lag = 0; form.draw(); return; }
   if (!$('picker').hidden) sheet.shot?.draw();
   while (lag >= 1) { lag--; tick(Y.clock()); }
-  const t = Y.clock(), play = !!mode.m && mode.m !== 'lobby', q = yard;
-  spots.clear();
+  const t = Y.clock(), q = yard;
+  spots.clear(); due(at);
   let clear = true;
-  if (play) clear = scene(at); else lobby();
+  if (playing) clear = scene(at); else lobby();
+  sting.tick(at);
   notes = notes.filter(o => t - o.at < o.life);
   const list = [...who.values()].filter(g => g.no !== help.by && (g.no === me.no ? !me.on : !onStage.has(g.no))), zones = mode.z.map(([x, w, text]) => ({ x, w, label: String(text || ''), n: 0 })), waited = mode.lb === T.waited;
   for (const z of zones) z.n = list.filter(g => Math.abs(g.p.b.x - z.x) < z.w / 2 + 3).length;
@@ -620,9 +681,11 @@ function order(gift) {
   if (cut) { panel.say(T.cutOff); return; }
   if (barred(gift)) { panel.say(T.notBoss); dock.deny(gift); return; }
   if (resting() > 0) { dock.deny(gift); return; }
-  if (!send(['o', gift])) return;
-  if (folded()) return;                                                        // 답(did)이 오면 화면에 띄우고 쿨타임을 돌린다
-  const ms = GRADES[GIFTS[gift].grade].cool; me.rest = { till: now() + (mighty() ? 0 : ms), of: ms };
+  const x = Math.round(clamp(me.p.b.x + (Math.random() - .5) * 60, 70, 570)), ms = GRADES[GIFTS[gift].grade].cool;
+  if (!send(['o', gift, x])) return;
+  // 라그 화면까지 갔다 오는 답(did)을 기다리지 않는다. 싸우지 않는 화면이면 물건을 바로 띄우고, 싸우는 중이면 무대로 던져 올린다
+  if (mode.en) { tossed.push({ gift, at: now() }); cast(gift, me.no, x); } else if (folded()) return; else if (!me.on) { Y.drop(gift, x, me.p, true); noise('leap', .4); }
+  me.rest = { till: now() + (mighty() ? 0 : ms), of: ms };
   dock.tick();
 }
 const panel = (() => {
@@ -864,7 +927,8 @@ setInterval(() => {
   const at = now();
   if (!room || form.open) return;
   if (!welcome) { if (helloAt && at - helloAt > (refused ? 8000 : 1700)) hello(); return; }
-  if (at - saidAt > 2000) send(['y', document.hidden ? 1 : 0]);
+  if (at - saidAt > 2000 || at - lagAt > 2500) { lagAt = at; send(['y', document.hidden ? 1 : 0, player.lag]); }      // 장면이 밀려서 오면 라그 화면이 덜 보낸다
+  if (!seen.pics && picsAsk < 3 && at - welcomeAt > 4000 && at - askAt > 4000) { askAt = at; picsAsk++; send(['g', ['pics']]); }      // 미리 받을 그림 목록을 놓쳤다
   if (!document.hidden) look(at);
   // 라그가 빠른 연결을 켜 두었으면 한 번만 물어본다. 같은 집이라 이미 바로 이어졌으면 물을 것이 없다
   if (mode.far && agree === null && !offered && !ask && !room.direct && at - welcomeAt > 6000) { offered = true; tools.offer(); card(); }
