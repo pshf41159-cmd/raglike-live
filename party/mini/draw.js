@@ -140,5 +140,6 @@ function make(A) {
     result() { const rows = [...score].filter(([no]) => !no || A.name(no)).sort((a, b) => b[1] - a[1]); return { title: M.first(A, rows[0]?.[0]), list: rows.map(([no, n]) => [no, n + '점']) }; },
   };
 }
+M.paper = { paper, INKS, WIDE, PW, PH };                                              // 그림 전달하기(relay.js)도 같은 종이를 쓴다
 M.GAMES.draw = { art: ['tools', 'rag'], make };
 })();

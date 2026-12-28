@@ -87,7 +87,7 @@ function make(A) {
   function tell(text) { news.unshift({ text, at: now() }); news.length = Math.min(news.length, 3); }
   // 살아 있는 다른 사람 가운데 아무에게나 방해 줄을 보낸다
   function attack(from, n) {
-    const list = alive().filter(no => no !== from); if (!list.length || !(n > 0 && n < 5)) return;
+    const list = alive().filter(no => no !== from && !A.mate(no, from)); if (!list.length || !(n > 0 && n < 5)) return;
     const to = list[Math.floor(Math.random() * list.length)]; if (to) A.tell(to, { j: n }); else take(n);
     A.say({ h: [from, to, n] }); tell(A.name(from) + ' → ' + A.name(to) + '  ' + n + '줄');
   }
@@ -165,7 +165,7 @@ function make(A) {
       if (d.h) tell(A.name(d.h[0]) + ' → ' + (d.h[1] === A.me ? '나' : A.name(d.h[1])) + '  ' + d.h[2] + '줄');
     },
     told(d) { if (d.j) take(clamp(d.j | 0, 1, 4)); },
-    get over() { const n = alive().length; return first > 1 ? n < 2 : n < 1; },
+    get over() { const list = alive(), n = list.length; return first > 1 ? n < 2 || list.every(no => no === list[0] || A.mate(no, list[0])) : n < 1; },       // 팀전에서는 한 팀만 남아도 끝난다
     result() {
       const order = [...alive().sort((a, b) => entry(b).lines - entry(a).lines), ...out.slice().reverse()]; if (mine) entry(0).lines = mine.lines;
       return { title: order.length > 1 ? (order[0] ? A.name(order[0]) + ' 님이 끝까지 남았어요' : '라그가 끝까지 남았어요') : mine.lines + '줄 지웠어요', list: order.map(no => [no, entry(no).lines + '줄']) };

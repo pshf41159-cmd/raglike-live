@@ -3,12 +3,13 @@
 (function () {
 'use strict';
 const M = window.MINI, K = M.kit, { C, W, H, now, clamp } = K;
-const G = 300, RUN = 2.6, JUMP = 7.2, FALL = .38, STEP = 1000 / 60, CUE = 750, SIDE = 45, R = 19, FLOAT = 5000;
-/* name 이름, rest 다시 놓을 때까지, stay 놓인 뒤 사라질 때까지, loop 미리 보기가 한 바퀴 도는 시간. 차례는 icons 그림의 차례다 */
-const KINDS = ['crumble', 'spike', 'log', 'glove', 'crate', 'cloud'], TOOL = {
-  crumble: { name: '무너뜨리기', rest: 4000, stay: 3900, loop: 1700 }, spike: { name: '가시', rest: 3000, stay: 2300, loop: 2500 }, log: { name: '통나무', rest: 5500, stay: 5200, loop: 3600 },
-  glove: { name: '장갑', rest: 4500, stay: 2400, loop: 2300 }, crate: { name: '상자', rest: 4000, stay: 4300, loop: 2300 }, cloud: { stay: FLOAT + 300 } };
-/* 길 조각: [너비, 땅 [[x, 너비]...], 떠 있는 발판 [[x, y, 너비]...]]. 제자리 뛰기의 높이는 68, 달리며 뛰는 거리는 98이다 */
+const G = 300, RUN = 2.6, JUMP = 7.2, FALL = .38, STEP = 1000 / 60, CUE = 750, SIDE = 45, R = 19, FLOAT = 5000, FUSE = 1300, BLAST = 78, FW = 62, SNAP = 220, FIRE = [60, 170, 330, 460, 560, 660, 790, 940];      // 폭탄이 터질 때까지, 닿는 거리, 가짜 발판의 너비, 밟고 나서 부서질 때까지, 불길 그림이 넘어가는 때
+/* name 이름, rest 다시 놓을 때까지, stay 놓인 뒤 사라질 때까지, loop 미리 보기가 한 바퀴 도는 시간. 앞의 다섯은 icons 그림의 차례다. BAR 라그의 단추에 놓이는 차례 */
+const KINDS = ['crumble', 'spike', 'log', 'glove', 'crate', 'cloud', 'bomb', 'fake'], BAR = [0, 1, 2, 3, 4, 6, 7], TOOL = {
+  crumble: { name: '부수기', rest: 4000, stay: 3900, loop: 1700 }, spike: { name: '가시', rest: 3000, stay: 2300, loop: 2500 }, log: { name: '통나무', rest: 5500, stay: 5200, loop: 3600 },
+  glove: { name: '장갑', rest: 4500, stay: 2400, loop: 2300 }, crate: { name: '상자', rest: 4000, stay: 4300, loop: 2300 }, cloud: { stay: FLOAT + 300 },
+  bomb: { name: '폭탄', rest: 6000, stay: FUSE + 1000, loop: 3300 }, fake: { name: '가짜 발판', rest: 3500, stay: 16000, loop: 2400 } };
+/* 길 조각: [너비, 땅 [[x, 너비]...], 떠 있는 발판 [[x, y, 너비, 옆으로 움직이는 거리, 위아래로 움직이는 거리, 움직이기 시작하는 자리]...]]. 제자리 뛰기의 높이는 68, 달리며 뛰는 거리는 98이다 */
 const PARTS = [
   [540, [[0, 90], [480, 60]], [[140, 262, 72], [250, 226, 72], [362, 262, 72]]],
   [600, [[0, 80], [540, 60]], [[135, 288, 50], [237, 288, 50], [339, 288, 50], [441, 288, 50]]],
@@ -19,7 +20,15 @@ const PARTS = [
   [660, [[0, 70], [600, 60]], [[118, 266, 56], [214, 230, 56], [310, 266, 56], [406, 230, 56], [502, 266, 56]]],
   [620, [[0, 100], [240, 200], [560, 60]], [[146, 250, 60], [252, 204, 186], [478, 262, 52]]],
   [560, [[0, 80], [500, 60]], [[130, 276, 40], [214, 250, 40], [298, 276, 40], [382, 250, 40]]],
+  [600, [[0, 80], [530, 70]], [[130, 250, 54], [220, 196, 54], [310, 142, 54], [400, 196, 54]]],
+  [600, [[0, 80], [540, 60]], [[120, 280, 34], [200, 262, 34], [280, 244, 34], [360, 262, 34], [440, 280, 34]]],
+  [560, [[0, 90], [490, 70]], [[150, 270, 84, 40], [330, 262, 84, 40, 0, Math.PI]]],
+  [520, [[0, 110], [440, 80]], [[150, 236, 70, 0, 52], [270, 176, 90]]],
+  [560, [[0, 90], [480, 80]], [[130, 240, 64, 0, 44], [240, 240, 64, 0, 44, Math.PI], [350, 240, 64, 0, 44]]],
+  [620, [[0, 110], [520, 100]], [[250, 284, 96, 110]]],
 ];
+// 움직이는 발판이 지금 어디에 있는가. 어느 화면에서나 같다
+const spot = (p, T) => { if (!p.ms) return [p.x, p.y]; const a = Math.sin(T / p.ms * Math.PI * 2 + p.mp); return [p.x + p.mx * a, p.y + p.my * a]; };
 function course(seed, long) {
   const rnd = K.rng(seed), far = long ? 6600 : 4200, pieces = [{ g: 1, x: -300, y: G, w: 620 }], flags = []; let x = 320, bag = [], last = 0;
   const ground = (a, w) => { const p = pieces.filter(q => q.g).pop(); if (Math.abs(p.x + p.w - a) < 2) p.w += w; else pieces.push({ g: 1, x: a, y: G, w }); };
@@ -27,7 +36,7 @@ function course(seed, long) {
     if (!bag.length) bag = rnd.mix(PARTS.map((_, i) => i));
     const [w, lands, plats] = PARTS[bag.pop()];
     for (const [a, b] of lands) ground(x + a, b);
-    for (const [a, y, b] of plats) pieces.push({ g: 0, x: x + a, y, w: b });
+    for (const [a, y, b, mx = 0, my = 0, mp = 0] of plats) pieces.push({ g: 0, x: x + a, y, w: b, mx, my, mp, ms: mx > 80 ? 5200 : mx || my ? 3600 : 0 });
     if (x - last > 640) { flags.push(x + 26); last = x; } x += w;
   }
   ground(x, 760); return { pieces, flags, goal: x + 200, len: x + 430 };
@@ -49,7 +58,7 @@ function make(A) {
     const out = []; let x = e.x, y = e.y, vy = 0;
     for (let n = 0; n < 312 && y < 440; n++) {
       const T = e.at + n * STEP; vy = Math.min(vy + .42, 9); let floor = null;
-      pieces.forEach((p, i) => { if (x > p.x - 5 && x < p.x + p.w + 5 && y <= p.y + 3 && y + vy >= p.y && (floor === null || p.y < floor) && !(p.g ? 0 : fallen(i, T))) floor = p.y; });
+      pieces.forEach((p, i) => { let px = p.x, py = p.y; if (p.ms) [px, py] = spot(p, T); if (x > px - 5 && x < px + p.w + 5 && y <= py + 3 && y + vy >= py && (floor === null || py < floor) && !(p.g ? 0 : fallen(i, T))) floor = py; });
       if (floor === null) { y += vy; x -= 1.5; } else { y = floor; vy = 0; x -= 2.5; }
       out.push([x, y]);
     }
@@ -62,17 +71,23 @@ function make(A) {
     if (x < 260 || x > goal - 90) return no('출발점과 도착 문 앞에는 놓을 수 없어요');
     if (k === 'log') return { k, x, y: clamp(y, 60, 250), i: -1 };
     if (k === 'crumble') {
-      let best = -1, near = 54; pieces.forEach((p, i) => { if (p.g) return; const d = Math.hypot(Math.max(p.x - x, x - p.x - p.w, 0), p.y + 10 - y); if (d < near) { near = d; best = i; } });
+      let best = -1, near = 54; pieces.forEach((p, i) => { if (p.g) return; const [px, py] = spot(p, T), d = Math.hypot(Math.max(px - x, x - px - p.w, 0), py + 10 - y); if (d < near) { near = d; best = i; } });
       if (best < 0) return no('떠 있는 발판을 눌러 주세요');
       if (events.some(e => e.k === k && e.i === best && T < e.at + 3900)) return no('이미 무너지고 있어요');
-      return { k, x: pieces[best].x + pieces[best].w / 2, y: pieces[best].y, i: best };
+      const [px, py] = spot(pieces[best], T); return { k, x: px + pieces[best].w / 2, y: py, i: best };
     }
-    let on = null; for (const p of pieces) if (x >= p.x && x <= p.x + p.w && p.y >= y - 18 && (!on || p.y < on.y)) on = p;
+    if (k === 'fake') {
+      y = clamp(y, 150, 284); const lap = (a, b, w, h) => Math.abs(a - x) < w && Math.abs(b - y) < h;
+      if (pieces.some(p => !p.g && lap(p.x + p.w / 2, p.y, p.w / 2 + FW / 2 + 8 + p.mx, 30 + p.my))) return no('진짜 발판과 겹쳐요');
+      if (events.some(e => e.k === k && T < e.at + TOOL.fake.stay && lap(e.x, e.y, FW + 8, 30))) return no('이미 가짜 발판이 있어요');
+      return { k, x, y, i: -1 };
+    }
+    let on = null; for (const p of pieces) if (!p.ms && x >= p.x && x <= p.x + p.w && p.y >= y - 18 && (!on || p.y < on.y)) on = p;
     if (!on) return no('땅이나 발판 위에 놓아 주세요');
     if (on.w < 70) return no('발판이 너무 좁아요');
     x = clamp(x, on.x + 25, on.x + on.w - 25);
     if (on.g && flags.some(f => Math.abs(f - x) < 58)) return no('깃발 앞에는 놓을 수 없어요');
-    if (events.some(e => ['spike', 'glove', 'crate'].includes(e.k) && T < e.at + TOOL[e.k].stay && Math.abs(e.x - x) < 46 && Math.abs(e.y - on.y) < 12)) return no('이미 방해물이 있어요');
+    if (events.some(e => ['spike', 'glove', 'crate', 'bomb'].includes(e.k) && T < e.at + TOOL[e.k].stay && Math.abs(e.x - x) < 46 && Math.abs(e.y - on.y) < 12)) return no('이미 방해물이 있어요');
     return { k, x, y: on.y, i: -1 };
   }
   function add(o, wait) { const e = { id: ++serial, k: o.k, x: o.x, y: o.y, i: o.i, at: A.t() + wait }; events.push(e); paths.clear(); A.say({ e: [small(e)] }); A.dirty(); }
@@ -87,8 +102,8 @@ function make(A) {
   // ---------- 뛰는 추랑이(제 화면에서만) ----------
   function hurt(vx, vy, stun, flat) { q.vx = vx; q.vy = vy; q.on = false; q.stun = stun; q.flat = flat ? stun : 0; q.safe = stun + 60; A.spark.pop(q.x, q.y - 18, 48); A.sfx('caught', .8); }
   function step(T) {
-    const want = q.stun ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0), near = p => p.x < q.x + 60 && p.x + p.w > q.x - 60, boxes = events.filter(e => e.k === 'crate' && T >= e.at && T < e.at + 4000);
-    if (want) q.dir = want;
+    const want = q.stun ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0), near = p => p.x < q.x + 60 + (p.mx || 0) && p.x + p.w > q.x - 60 - (p.mx || 0), boxes = events.filter(e => e.k === 'crate' && T >= e.at && T < e.at + 4000);
+    if (want) q.dir = want; const ride = q.on ? pieces[q.ride] : null; if (ride?.ms) { const [a, b] = spot(ride, T), [a0, b0] = spot(ride, T - STEP); q.x += a - a0; q.y += b - b0; }          // 움직이는 발판을 타고 간다
     q.vx += (want * RUN - q.vx) * (q.stun ? .05 : q.on ? .32 : .17);
     for (const n of ['buffer', 'late', 'stun', 'safe', 'flat']) if (q[n]) q[n]--;
     if (q.buffer && q.late && !q.stun) { q.vy = -JUMP; q.buffer = q.late = 0; q.on = false; A.sfx('pop_up', .45); }
@@ -98,16 +113,18 @@ function make(A) {
     for (const e of boxes) if (q.y > e.y - SIDE + 6 && q.y - 26 < e.y && Math.abs(x - e.x) < SIDE / 2 + 7) x = e.x + (q.x < e.x ? -1 : 1) * (SIDE / 2 + 7);
     for (const p of pieces) if (p.g && q.y > p.y + 5 && x > p.x - 7 && x < p.x + p.w + 7) x = q.x < p.x + p.w / 2 ? p.x - 7 : p.x + p.w + 7;
     q.x = x;
-    const y = q.y + q.vy; let floor = null; const land = (a, w, top) => { if (q.vy >= 0 && x > a - 6 && x < a + w + 6 && q.y <= top + 2 && y >= top && (floor === null || top < floor)) floor = top; };
-    pieces.forEach((p, i) => { if (near(p) && (p.g || !fallen(i, T))) land(p.x, p.w, p.y); });
+    const y = q.y + q.vy; let floor = null, got = -1; const land = (a, w, top, tag = -1) => { if (q.vy >= 0 && x > a - 6 && x < a + w + 6 && q.y <= top + 2 && y >= top && (floor === null || top < floor)) { floor = top; got = tag; } };
+    pieces.forEach((p, i) => { if (near(p) && (p.g || !fallen(i, T))) { const [a, b] = spot(p, T); land(a, p.w, b, i); } });
     for (const e of boxes) land(e.x - SIDE / 2, SIDE, e.y - SIDE);
-    for (const e of events) if (e.k === 'cloud' && T >= e.at && T < e.at + FLOAT) land(e.x - 38, 76, e.y);
+    for (const e of events) if (e.k === 'cloud' && T >= e.at && T < e.at + FLOAT) land(e.x - 38, 76, e.y); else if (e.k === 'fake' && T >= e.at && T < e.at + TOOL.fake.stay - 300 && !(e.hit && T > e.hit + SNAP)) land(e.x - FW / 2, FW, e.y, e);
+    if (got.k) got.hit ||= T; q.ride = got.k ? -1 : got;
     if (floor === null) { q.y = y; q.on = false; } else { q.y = floor; q.vy = 0; q.on = true; q.late = 6; }
     if (!q.safe) for (const e of events) {
       const u = T - e.at; if (u < 0) continue;
       if (e.k === 'spike' && u < 2100 && Math.abs(q.x - e.x) < 25 && q.y > e.y - 20 && q.y - 28 < e.y) { hurt(q.x < e.x ? -3.6 : 3.6, -4.2, 26); break; }
       if (e.k === 'log') { const p = path(e)[Math.floor(u / STEP)]; if (p && Math.abs(q.x - p[0]) < R + 5 && Math.abs(q.y - 14 - p[1] + R) < R + 11) { hurt(-5.4, -4.6, 32); break; } }
       if (e.k === 'glove') { const far = punch(u) * 130; if (far && q.x < e.x - 8 && q.x > e.x - 18 - far && q.y > e.y - 32 && q.y - 28 < e.y - 4) { hurt(-8.4, -4.2, 34); break; } }
+      if (e.k === 'bomb' && u >= FUSE && u < FUSE + 130 && Math.hypot(q.x - e.x, q.y - 15 - e.y + 22) < BLAST) { hurt(q.x < e.x ? -7 : 7, -7.4, 34); break; }
       if (e.k === 'crate' && u < 120 && Math.abs(q.x - e.x) < 27 && q.y > e.y - SIDE && q.y < e.y + 6) { hurt(q.x < e.x ? -2.6 : 2.6, 0, 40, true); break; }
     }
     flags.forEach((f, i) => { if (i > q.flag && q.on && q.x > f - 6) { q.flag = i; A.sfx('flag'); A.spark.word(f, G - 74, '여기서 다시 시작해요', C.mint, 11); } });
@@ -119,14 +136,21 @@ function make(A) {
   const cellOf = (s, T, no) => { const n = s >> 1; return n === 1 ? 8 + Math.floor(T / 72 + no) % 6 : n === 2 ? 17 : n === 3 ? 19 : n === 4 ? 30 : n === 5 ? 31 : n === 6 ? 6 + Math.floor(T / 170 + no) % 2 : Math.floor(T / 260 + no) % 4; };
 
   // ---------- 그리기 ----------
-  const chime = { crumble: 'crumble', spike: 'spike', log: 'roll', glove: 'glove', crate: 'crate', cloud: 'cloud' };
-  function sounds(T) { for (const e of events) { const want = T < e.at ? 0 : e.k === 'glove' && T >= e.at + 1400 ? 2 : 1; if ((e.rang || 0) < want) { e.rang = want; if (T < e.at + 1900 && Math.abs(e.x - cam - 320) < 400) A.sfx(chime[e.k], .85); } } }
+  const chime = { crumble: 'crumble', spike: 'spike', log: 'roll', glove: 'glove', crate: 'crate', cloud: 'cloud', bomb: 'crate' };
+  function sounds(T) {
+    for (const e of events) {
+      const more = { glove: 1400, bomb: FUSE }[e.k], want = T < e.at ? 0 : more && T >= e.at + more ? 2 : 1, near = Math.abs(e.x - cam - 320) < 400; if ((e.rang || 0) < want) { e.rang = want; const s = e.k === 'bomb' && want === 2 ? 'boom' : chime[e.k]; if (s && T < e.at + 1900 && near) A.sfx(s, .85); }
+      if (e.k === 'fake' && e.hit && !e.broke && T > e.hit + SNAP) { e.broke = 1; if (near) A.sfx('crumble', .8); }
+    }
+  }
   // 발판 하나. u 무너지는 때부터의 시간
   function plank(c, p, u, alpha = 1) {
     const x = p.x - cam;
     if (u === null || u >= 3600) { K.slab(c, 'plat', 0, x, p.y, p.w, .3, 0, { alpha: u === null ? alpha : alpha * clamp((u - 3600) / 300, 0, 1) }); return; }
     if (u < 0) K.slab(c, 'plat', 1, x + (Math.floor(u / 45) % 2 ? 1 : -1), p.y, p.w, .3, 0, { alpha }); else if (u < 420) K.slab(c, 'plat', 2, x, p.y + u * u / 3600, p.w, .3, 0, { alpha: alpha * (1 - u / 420) });
   }
+  // 방해물의 작은 그림
+  function icon(c, n, x, y, s, alpha) { if (n < 5) K.cell(c, 'icons', n, x, y, s, s, { alpha }); else if (n === 6) K.cell(c, 'bomb', 0, x - 1, y - 2, s + 3, s + 3, { alpha }); else K.slab(c, 'plat', 0, x + 1, y + s * .34, s - 3, s * .0063, 0, { alpha }); }
   function thing(c, e, T, alpha = 1) {
     const u = T - e.at, x = e.x - cam, stay = TOOL[e.k].stay;
     if (u < -CUE || u > stay || e.k !== 'log' && (x < -180 || x > W + 180)) return;
@@ -134,17 +158,25 @@ function make(A) {
     if (e.k === 'log') { const p = u < 0 ? [e.x, e.y] : path(e)[Math.floor(u / STEP)]; if (p) K.put(c, 'log', Math.floor(Math.max(0, u) / 62) % 8, p[0] - cam, p[1] - R, 72, 72, R * 2 / 132, { alpha: u < 0 ? alpha * clamp((u + CUE) / 260, 0, 1) : alpha, flip: true }); }
     if (e.k === 'glove') { const v = u < 1200 ? u : u - 1400, i = u < 0 ? u < -300 ? 0 : 1 : v < 0 ? 1 : v < 60 ? 2 : v < 380 ? 3 : v < 500 ? 4 : v < 640 ? 5 : 0; K.put(c, 'glove', i, x, e.y, 46, 152, .4, { alpha: alpha * clamp((u + CUE) / 200, 0, 1) * clamp((stay - u) / 250, 0, 1), flip: true }); }
     if (e.k === 'crate') { const p = clamp(1 + u / CUE, 0, 1); K.put(c, 'crate', u < 0 ? 0 : u < 120 ? 1 : u < 4000 ? 2 : 3, x, u < 0 ? -30 + (e.y + 30) * p * p : e.y, 96, 180, SIDE / 132, { alpha }); }
+    if (e.k === 'bomb') {
+      const p = clamp(1 + u / CUE, 0, 1), i = FIRE.findIndex(n => u - FUSE < n); if (u < FUSE) K.put(c, 'bomb', (u < 450 ? 0 : u < 900 ? 2 : 4) + Math.floor(Math.max(0, u) / 90) % 2, x, u < 0 ? -30 + (e.y + 30) * p * p : e.y, 80, 148, .34 * (u > 900 ? 1 + Math.sin(u / 40) * .07 : 1), { alpha });
+      else if (i >= 0) K.put(c, 'boom', i, x, e.y - 22, 160, 180, BLAST / 141, { alpha });
+    }
+    if (e.k === 'fake') plank(c, { x: e.x - FW / 2, y: e.y, w: FW }, e.hit ? Math.min(T - e.hit - SNAP, 3599) : null, alpha * clamp((u + CUE) / CUE, 0, 1) * clamp((stay - u) / 300, 0, 1) * (A.host && e.id >= 0 ? .62 : 1));
     if (e.k === 'cloud') K.put(c, 'cloud', u < 0 ? 0 : u < FLOAT ? runs() && q.on && Math.abs(q.y - e.y) < 1 && Math.abs(q.x - e.x) < 44 ? 2 : 1 : 3, x, e.y, 120, 30, .34, { alpha: u < -350 ? 0 : alpha });
   }
+  const moved = (p, T) => { if (!p.ms) return p; const [x, y] = spot(p, T); return { ...p, x, y }; };
+  // 움직이는 발판 위에 있는 사람은 늦게 온 만큼 발판과 함께 옮겨 그린다
+  function carried(p, T) { const n = p.s >> 1; if (p.t && (n < 2 || n > 4)) for (const o of pieces) if (o.ms) { const [a, b] = spot(o, p.t); if (p.x > a - 10 && p.x < a + o.w + 10 && Math.abs(p.y - b) < 8) { const [a1, b1] = spot(o, T); return [p.x + a1 - a, p.y + b1 - b]; } } return [p.x, p.y]; }
   // 라그에게만 보이는 미리 보기. 놓으면 벌어질 일을 되풀이해서 비춘다
   function preview(c, T) {
     const { x, y, over } = A.P, k = KINDS[tool];
     if (!over || y < 44 || y > 318 || drag) return;
     const o = aim(k, cam + x, y, T), ms = now() % TOOL[k].loop - CUE;
-    if (o.why) { K.cell(c, 'icons', tool, x - 15, y - 15, 30, 30, { alpha: .45 }); if (now() - noteAt < 1500) K.text(c, note, clamp(x, 120, W - 120), y - 22, 10, C.red, 'center'); return; }
-    const alpha = cold(k) ? .24 : .55, e = { id: -1, k, x: o.x, y: o.y, i: o.i, at: 0 };
-    if (k === 'crumble') { plank(c, pieces[o.i], Math.min(ms, 3599), alpha); const p = pieces[o.i]; c.strokeStyle = C.mint; c.lineWidth = 1.5; c.beginPath(); c.roundRect(p.x - cam - 3, p.y - 5, p.w + 6, 34, 6); c.stroke(); }
-    else thing(c, e, ms, alpha);
+    if (o.why) { icon(c, tool, x - 15, y - 15, 30, .45); if (now() - noteAt < 1500) K.text(c, note, clamp(x, 120, W - 120), y - 22, 10, C.red, 'center'); return; }
+    const alpha = cold(k) ? .24 : .55, e = { id: -1, k, x: o.x, y: o.y, i: o.i, at: T - ms, hit: k === 'fake' && ms > 500 ? T - ms + 500 : 0 };
+    if (k === 'crumble') { const p = moved(pieces[o.i], T); plank(c, p, Math.min(ms, 3599), alpha); c.strokeStyle = C.mint; c.lineWidth = 1.5; c.beginPath(); c.roundRect(p.x - cam - 3, p.y - 5, p.w + 6, 34, 6); c.stroke(); }
+    else { thing(c, e, T, alpha); if (k === 'bomb') { c.save(); c.globalAlpha *= .8; c.strokeStyle = C.mint; c.lineWidth = 1.5; c.setLineDash([5, 5]); c.beginPath(); c.arc(o.x - cam, o.y - 22, BLAST, 0, Math.PI * 2); c.stroke(); c.restore(); } }
   }
   function map(c, T, list) {
     const x = 14, w = 612, at = v => x + clamp(v / len, 0, 1) * w; K.plate(c, x - 4, 27, w + 8, 10, 'rgba(12,16,36,.8)', 5);
@@ -162,31 +194,33 @@ function make(A) {
     const sky = K.image('bg_sky'), off = -(cam * .22 % W); K.back(c, 'bg_sky'); if (K.ready(sky)) { c.drawImage(sky, off, 0, W, H); c.drawImage(sky, off + W - .5, 0, W, H); }
     K.put(c, 'goal', 0, goal + 36 - cam, G + 2, 192, 376, .42); K.text(c, '도착', goal + 36 - cam, G - 116, 15, C.ivory, 'center', .24);
     for (const [i, f] of flags.entries()) K.put(c, 'flag', (runs() ? q.flag >= i : front > f) ? 3 + Math.floor(t / 170) % 3 : Math.floor(t / 170) % 3, f - cam, G + 1, 40, 188, .31);
-    pieces.forEach((p, i) => {
-      if (p.x - cam > W + 20 || p.x + p.w - cam < -20) return;
+    pieces.forEach((o, i) => {
+      const p = moved(o, T); if (p.x - cam > W + 20 || p.x + p.w - cam < -20) return;
       if (p.g) { K.slab(c, 'ground', 0, p.x - cam, p.y, p.w, .34); return; }
-      const e = events.find(o => o.k === 'crumble' && o.i === i && T >= o.at - CUE && T < o.at + 3900); plank(c, p, e ? T - e.at : null);
+      const e = events.find(v => v.k === 'crumble' && v.i === i && T >= v.at - CUE && T < v.at + 3900); plank(c, p, e ? T - e.at : null);
     });
+    // 뛰지 않는 화면에서는 누가 가짜 발판을 밟은 것이 보이면 잠깐 부서졌다가 돌아온다
+    if (!runs()) for (const e of events) if (e.k === 'fake') { if (e.hit && T > e.hit + 1800) e.hit = e.broke = 0; if (!e.hit && T > e.at && list.some(([, p]) => p.s >> 1 < 2 && Math.abs(p.x - e.x) < FW / 2 + 6 && Math.abs(p.y - e.y) < 3)) e.hit = T; }
     for (const e of events) if (e.k !== 'crumble') thing(c, e, T);
     if (A.host) preview(c, T);
     list.sort((a, b) => (a[0] === A.me) - (b[0] === A.me));
     for (const [no, p] of list) {
-      const x = p.x - cam, mine = no === A.me && !A.host; if (x < -30 || x > W + 30) continue;
-      K.person(c, A.look(no), x, p.y, cellOf(p.s, t, no), .8, { dir: p.s % 2 ? 1 : -1, alpha: mine ? q.safe && !q.stun && Math.floor(t / 70) % 2 ? .45 : 1 : runs() ? .7 : 1 });
-      K.text(c, mine ? '나' : A.name(no), x, p.y - 42, mine ? 10 : 8.4, mine ? C.mint : C.ivory, 'center'); K.says(c, A, no, x, p.y - 52);
+      const [px, y] = carried(p, T), x = px - cam, mine = no === A.me && !A.host; if (x < -30 || x > W + 30) continue;
+      K.person(c, A.look(no), x, y, cellOf(p.s, t, no), .8, { dir: p.s % 2 ? 1 : -1, alpha: mine ? q.safe && !q.stun && Math.floor(t / 70) % 2 ? .45 : 1 : runs() ? .7 : 1 });
+      K.text(c, mine ? '나' : A.name(no), x, y - 42, mine ? 10 : 8.4, mine ? C.mint : C.ivory, 'center'); K.says(c, A, no, x, y - 52);
     }
     sounds(T); K.strip(c, A, '점프맵', M.DATA.GAMES.jump.time(A.o) - T, M.DATA.GAMES.jump.time(A.o)); K.text(c, '도착 ' + done.size + ' / ' + A.players().length + '명', 62, 16, 10.4, C.amber, 'left', .2); map(c, T, list);
     if (A.host) tools(c); else if (!runs()) { const go = d => () => { follow = false; view = clamp(view + d * 300, 0, len - W); }; A.ui.button('camL', '◀', 12, 332, 30, 22, go(-1)); A.ui.button('camF', '맨 앞', 45, 332, 48, 22, () => { follow = true; }, { on: follow, size: 9.4 }); A.ui.button('camR', '▶', 96, 332, 30, 22, go(1)); }
   }
   function tools(c) {
-    const w = 82, x0 = 320 - (w + 5) * 2.5 + 2.5;
-    KINDS.slice(0, 5).forEach((k, i) => {
-      const x = x0 + i * (w + 5), y = 321, on = tool === i, left = cold(k), over = A.ui.spot('tool' + i, x, y, w, 35, () => { tool = i; A.sfx('move', .7); });
+    const w = 68;
+    BAR.forEach((n, i) => {
+      const k = KINDS[n], x = 72 + i * (w + 4), y = 321, on = tool === n, left = cold(k), over = A.ui.spot('tool' + i, x, y, w, 35, () => { tool = n; A.sfx('move', .7); });
       K.plate(c, x, y, w, 35, on ? '#2f3f73' : over ? '#26325f' : 'rgba(16,22,46,.9)', 7); if (on) { c.strokeStyle = C.mint; c.lineWidth = 2; c.beginPath(); c.roundRect(x + 1, y + 1, w - 2, 33, 6); c.stroke(); }
-      K.cell(c, 'icons', i, x + 3, y + 3, 29, 29, { alpha: left ? .4 : 1 }); K.text(c, TOOL[k].name, x + 34, y + 16, TOOL[k].name.length > 3 ? 8.4 : 10, on ? C.mint : C.ivory, 'left', .2); K.text(c, String(i + 1), x + 34, y + 29, 9, C.dim, 'left', .2);
-      if (left) { const k1 = clamp(left / Math.max(800, TOOL[k].rest), 0, 1); K.plate(c, x + 44, y + 23, 32, 5, '#33406b', 2.5); K.plate(c, x + 44, y + 23, Math.max(5, 32 * (1 - k1)), 5, '#8fe3c4', 2.5); }
+      icon(c, n, x + 3, y + 4, 27, left ? .4 : 1); K.text(c, TOOL[k].name, x + 32, y + 16, TOOL[k].name.length > 3 ? 7.8 : 10, on ? C.mint : C.ivory, 'left', .2); K.text(c, String(i + 1), x + 32, y + 29, 9, C.dim, 'left', .2);
+      if (left) { const k1 = clamp(left / Math.max(800, TOOL[k].rest), 0, 1); K.plate(c, x + 41, y + 23, 23, 5, '#33406b', 2.5); K.plate(c, x + 41, y + 23, Math.max(5, 23 * (1 - k1)), 5, '#8fe3c4', 2.5); }
     });
-    A.ui.button('camF', '맨 앞 보기', 14, 330, 74, 24, () => { follow = true; A.sfx('move', .6); }, { on: follow, size: 9.4 }); K.text(c, '← → 둘러보기', 626, 346, 9, C.soft, 'right', .24);
+    A.ui.button('camF', '맨 앞', 8, 327, 58, 26, () => { follow = true; A.sfx('move', .6); }, { on: follow, size: 10 }); K.text(c, '← →', 632, 336, 9, C.soft, 'right', .24); K.text(c, '둘러보기', 632, 349, 9, C.soft, 'right', .24);
   }
 
   // ---------- 소식 ----------
@@ -214,8 +248,8 @@ function make(A) {
     move(x) { if (drag) view = (x - 14) / 612 * len - W / 2; }, up() { drag = false; }, release() { held.left = held.right = held.jump = false; pan = 0; },
     key(code, on, again) {
       if (A.host) {
-        const n = /^(?:Digit|Numpad)([1-5])$/.exec(code);
-        if (n) { if (on && !again) { tool = n[1] - 1; A.sfx('move', .7); } return true; }
+        const n = /^(?:Digit|Numpad)([1-7])$/.exec(code);
+        if (n) { if (on && !again) { tool = BAR[n[1] - 1]; A.sfx('move', .7); } return true; }
         if (code === 'ArrowLeft' || code === 'KeyA') { pan = on ? -1 : pan < 0 ? 0 : pan; return true; } if (code === 'ArrowRight' || code === 'KeyD') { pan = on ? 1 : pan > 0 ? 0 : pan; return true; }
         return false;
       }
@@ -243,5 +277,5 @@ function make(A) {
     },
   };
 }
-M.GAMES.jump = { art: ['plat', 'ground', 'flag', 'goal', 'spike', 'log', 'glove', 'crate', 'cloud', 'icons'], make };
+M.GAMES.jump = { art: ['plat', 'ground', 'flag', 'goal', 'spike', 'log', 'glove', 'crate', 'cloud', 'icons', 'bomb', 'boom'], make };
 })();

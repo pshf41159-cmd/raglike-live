@@ -118,7 +118,7 @@ function make(A) {
     get over() { return A.host && won >= 0 && A.now() - wonAt > 2600; },
     result() {
       const all = solo ? [foe].filter(Boolean) : A.players(), text = won === 2 ? '비김' : '';
-      const them = all.map(no => [no, text || (won === 1 ? '이김' : '짐')]), rag = [0, text || (won === 0 ? '이김' : '짐')];
+      const pay = win => (won === 2 ? 2 : win ? (solo ? 5 : 3) : solo ? 2 : 1), them = all.map(no => [no, text || (won === 1 ? '이김' : '짐'), pay(won === 1)]), rag = [0, text || (won === 0 ? '이김' : '짐'), pay(won === 0)];
       return { title: won === 2 ? '비겼어요' : won ? (solo ? A.name(foe) + ' 님이 이겼어요' : '추랑이들이 이겼어요') : '라그가 이겼어요', list: won === 1 ? [...them, rag] : [rag, ...them] };
     },
   };

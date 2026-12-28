@@ -473,7 +473,7 @@ function music() {
   const want = !hush && welcome && !form.open && window.BGM.on(tuned.s) ? tuned.s : '';
   if ((song?.id || '') !== want) { song?.stop(); song = want ? window.BGM.player(audio, musicOut, want, tunes) : null; }
   if (!song || audio.state !== 'running') return;
-  musicOut.gain.value = tuned.p ? .15 : .33;
+  musicOut.gain.value = mini.quiet ? 0 : tuned.p ? .15 : .33;
   tunes.foes = tuned.h ? [{ boss: tuned.h === 2, hp: 1 }] : [];
   song.pump({ hype: false, rage: false, calm: false, drag: false, still: !!tuned.p });
 }
@@ -888,7 +888,7 @@ const chat = (() => {
 
 // ---------- 다 같이 하는 미니게임 ----------
 const mini = window.MINI.guest({
-  send, me: () => me.no, name: no => who.get(no)?.name || '', look: no => who.get(no)?.look, people: () => [...who.keys()], effect, tip, changed: () => card(),
+  send, me: () => me.no, name: no => who.get(no)?.name || '', look: no => who.get(no)?.look, people: () => [...who.keys()], effect, deck() { if (!audio || hush || audio.state !== 'running') return null; musicOut.gain.value = .42; return { ctx: audio, out: musicOut }; }, tip, changed: () => card(),
   talk: no => { const s = who.get(no)?.say; return s && Y.clock() - s.at < s.life ? s.text : ''; },
   canvas: $('mini'), dock: $('games'), pad: [...document.querySelectorAll('#pad button')], padBox: $('pad'), focusChat: () => chat.focus(),
 });

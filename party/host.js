@@ -14,7 +14,7 @@ let boot = birth();                                                            /
 const pick = list => list[Math.floor(Math.random() * list.length)], r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, now = () => performance.now();
 
 let G = null, api = null, link = 'off', locked = false, far = false, code = '', version = 0, stage = null, yard = null, gifts = null, encore = null, canvas = null, brush = null;
-let mini = null, swapped = null;                  // 다 같이 하는 미니게임(party/mini)과, 화면을 갈아 끼우는 가림막
+let mini = null, deck = null, swapped = null;                  // 다 같이 하는 미니게임(party/mini)과, 화면을 갈아 끼우는 가림막
 let mode = 'lobby', waiting = false, called = 0, hover = 0, copied = 0, lastVod = null, roomNo = 0, order = 0, nextNo = 1;
 const guests = new Map(), away = new Map();       // 들어와 있는 사람, 잠깐 나간 사람(다시 오면 이어진다)
 let out = [], notes = [], records = [], undoing = null;                   // 내보낸 사람, 알림, 다시보기에 실릴 일
@@ -98,7 +98,7 @@ function begin() {
   mini = window.MINI.host({
     list: () => [...guests.values()], byNo, say: o => api?.say(o), tell: (id, o) => api?.tell(id, o), gap: () => api?.gap || 0, dirty() {}, box: () => document.getElementById('frame'),
     talk: no => { const s = byNo(no)?.say; return s && Y.clock() - s.at < s.life ? s.text : ''; },
-    sfx: ding, loud(n, v = 1) { ding(n, v); if (guests.size) { heardNow.push(['mini/' + n, r2(v)]); if (heardNow.length > 24) heardNow.shift(); } }, exit: () => (swapped || (run => run()))(() => mini?.close()),
+    deck: () => deck, sfx: ding, loud(n, v = 1) { ding(n, v); if (guests.size) { heardNow.push(['mini/' + n, r2(v)]); if (heardNow.length > 24) heardNow.shift(); } }, exit: () => (swapped || (run => run()))(() => mini?.close()),
   });
   G.party = {
     near: safe(f => gifts.near(stage.near(f)), f => f), stomp: safe(feet => gifts.stomp(feet) || stage.stomp(feet), false), quake: safe((...a) => { gifts.quake(...a); stage.quake(...a); }),
@@ -847,7 +847,8 @@ function install(game) {
 window.PARTY = {
   install, before, after, plead: safe(plead), drive: safe(drive, x => x), heard: safe(heard), tune: safe(tune), wire: c => { if (api) TAPE.wire(c); }, open, close, renew, lock, kick, undo, mute, call, reach,
   // 다 같이 하는 미니게임: 열기(wipe는 화면을 갈아 끼우는 함수), 열려 있는가, 키, 단추, 배경 노래('-'는 조용히)
-  mini(wipe) { swapped = wipe || null; if (mini) { for (const n of window.MINI.DATA.SOUNDS) sound('mini_' + n, 0); mini.open(); } }, get playing() { return !!mini?.on; }, key: safe(minikey, false), tap: safe((code, on) => !!mini?.on && mini.key(code, on, false), false), rest: safe(() => mini?.release()), get song() { return mini?.song || ''; },
+  speaker(ctx, out) { if (deck?.out !== out) deck = { ctx, out }; },              // 라그의 노래 소리 크기를 그대로 쓰게 빌려 준다
+  mini(wipe) { swapped = wipe || null; if (mini) { for (const n of window.MINI.DATA.SOUNDS) sound('mini_' + n, 0); mini.open(); } }, get playing() { return !!mini?.on; }, get quiet() { return !!mini?.quiet; }, key: safe(minikey, false), tap: safe((code, on) => !!mini?.on && mini.key(code, on, false), false), rest: safe(() => mini?.release()), get song() { return mini?.song || ''; },
   // 라그의 창이 가려지지 않게 따로 뜨는 창으로 연다
   copy: () => copy(address()), tab: () => window.open(address(true), 'raglike-viewer', 'width=1180,height=820'), LOCAL, SITE,
   get on() { return !!api; }, get link() { return link; }, get locked() { return locked; }, get far() { return far; }, get version() { return version; }, get copied() { return now() - copied < 1600; },

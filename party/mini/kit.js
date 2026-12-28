@@ -8,7 +8,18 @@ const C = { ink: '#10162e', ivory: '#f7f0de', soft: '#d6dcec', dim: '#9aa6c6', m
 // 시트: 칸 너비, 칸 높이, 가로 칸 수
 const SHEET = { cards: [512, 256, 3], tiles: [96, 96, 10], apple: [128, 128, 4], stone: [128, 128, 3], puff: [192, 192, 8], plat: [288, 128, 1], ground: [288, 480, 1], flag: [128, 192, 6], goal: [384, 384, 1],
   spike: [192, 128, 5], log: [144, 144, 8], glove: [384, 160, 6], crate: [192, 192, 4], cloud: [240, 112, 4], icons: [128, 128, 5], rag: [256, 256, 6], hammer: [256, 256, 5], hole: [256, 128, 2], tree: [576, 768, 1],
-  coin: [96, 96, 6], hand: [128, 128, 2], tools: [128, 128, 7], board: [1024, 1024, 1], bg_board: [1920, 1080, 1], bg_pick: [1920, 1080, 1], bg_sky: [1920, 1080, 1], bg_yard: [1920, 1080, 1] };
+  coin: [96, 96, 6], hand: [128, 128, 2], tools: [128, 128, 7], board: [1024, 1024, 1],
+  cards2: [512, 256, 3], cards3: [512, 256, 3], mat: [1024, 1024, 1], spots: [128, 128, 2], yut: [192, 192, 6], ox: [576, 384, 2], chair: [160, 192, 2], radio: [256, 256, 4], hands: [192, 192, 4], bomb: [160, 160, 6], boom: [320, 320, 8], soot: [160, 160, 2],
+  rope: [512, 64, 1], ribbon: [96, 128, 1], cup: [256, 320, 2], crown: [96, 80, 1], things: [128, 128, 8], room0: [900, 840, 1], room1: [900, 840, 1], room2: [900, 840, 1], rag2: [256, 256, 6], rag3: [256, 256, 4],
+  fruit: [256, 256, 6], jar: [800, 900, 1], swing: [960, 420, 2], roller: [192, 192, 2], flips: [128, 160, 3],
+  cards4: [512, 256, 3], rag4: [256, 256, 4], keeper: [256, 256, 6], post: [1200, 560, 1], ball: [128, 128, 4], ice: [160, 160, 2], maze: [128, 128, 4], bucket: [128, 128, 2], splat: [192, 192, 6],
+  cards5: [512, 256, 3], wheel: [1024, 1024, 1], needle: [160, 200, 1], hurdle: [192, 192, 4], tower: [320, 160, 4], mines: [128, 128, 6], target: [900, 900, 1], dart: [160, 160, 4],
+  cards6: [512, 256, 3], orb: [128, 128, 1], bar: [288, 96, 1], pegs: [128, 128, 4], grass: [512, 512, 1], sand: [256, 256, 1], pond: [256, 256, 1], lane: [256, 256, 1], golf: [128, 192, 4], roles: [192, 192, 4], bell: [192, 192, 2], fruitcard: [192, 256, 2], rack: [980, 840, 1], disc: [128, 128, 2], othello: [960, 960, 1], claw: [192, 256, 3], machine: [1000, 840, 1], pickup: [128, 128, 3],
+  cards7: [512, 256, 3], watch: [576, 640, 2], signal: [256, 512, 3],
+  cards8: [512, 256, 3], glass: [192, 128, 4], chest: [256, 256, 2],
+  cards9: [512, 256, 3], baton: [96, 96, 1], flag2: [128, 192, 6],
+  cards10: [512, 256, 3], dalgona: [512, 512, 4], needle2: [160, 160, 1], jail: [320, 256, 2], cards11: [512, 256, 2], dice: [128, 128, 10],
+  bg_field: [1920, 1080, 1], bg_board: [1920, 1080, 1], bg_pick: [1920, 1080, 1], bg_sky: [1920, 1080, 1], bg_yard: [1920, 1080, 1] };
 const art = {}, frames = {};
 const image = name => { if (!art[name]) { art[name] = new Image(); art[name].src = ART + name + '.webp'; } return art[name]; };
 const load = names => names.forEach(image);
@@ -42,6 +53,10 @@ function slab(c, name, row, x, y, w, k, tall, o = {}) {
   if (mid > .5) for (let i = 0; i < n; i++) c.drawImage(pic, 72, sy, 144, h, x + end + mid / n * i - .15, top, mid / n + .3, h * k);
   c.restore();
 }
+// 0.5도씩 도는 방향 720개. 같은 곱셈을 되풀이해서 만들므로 어느 화면에서나 같은 값이다(구슬 경주와 미니 골프의 도는 막대)
+const TURN = []; for (let i = 0, a = 1, b = 0; i < 720; i++) { TURN.push([a, b]); [a, b] = [a * .9999619230641713 - b * .008726535498373935, a * .008726535498373935 + b * .9999619230641713]; }
+// 막대 그림을 (x0, y0)에서 (x1, y1)까지 놓는다. r 두께의 반. 양 끝은 두고 가운데만 되풀이한다. row 0 나무, 1 도는 막대, 2 오가는 발판
+function stick(c, row, x0, y0, x1, y1, r) { const k = r / 30, d = Math.hypot(x1 - x0, y1 - y0); c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0)); slab(c, 'bar', row, -r - 4 * k, -24 * k, d + 2 * r + 8 * k, k); c.restore(); }
 function back(c, name) { const pic = image(name); c.fillStyle = '#151a38'; c.fillRect(0, 0, W, H); if (ready(pic)) c.drawImage(pic, 0, 0, W, H); }
 // 틀 그림의 모서리는 두고 가운데만 늘린다. s 그림에서 모서리 크기, e 화면에서 모서리 크기
 function nine(c, pic, s, x, y, w, h, e) {
@@ -68,6 +83,17 @@ function lines(c, s, size, w) {
   wraps.set(key, out); return out;
 }
 function block(c, s, x, y, size, w, o = {}) { const all = lines(c, s, size, w), gap = size * (o.gap || 1.5); all.forEach((line, i) => text(c, line, x, y + i * gap, size, o.color, o.align, o.edge ?? .2)); return y + all.length * gap; }
+// 글자 사이에서 줄을 바꾼다(가까이에 띄어쓴 곳이 있으면 거기서). most줄을 넘으면 끝을 …로 줄인다
+function fold(c, s, size, w, most = 2) {
+  const key = 'f' + size + '|' + w + '|' + most + '|' + s; if (wraps.has(key)) return wraps.get(key);
+  c.font = PAINT.font(size); const out = [], wide = a => c.measureText(a.join('')).width; let rest = [...String(s).trim()];
+  while (rest.length && out.length < most) {
+    let n = 1; while (n < rest.length && wide(rest.slice(0, n + 1)) <= w) n++;
+    if (n < rest.length) { if (out.length === most - 1) { out.push(rest.slice(0, Math.max(1, n - 1)).join('') + '…'); break; } const cut = rest.lastIndexOf(' ', n); if (cut > n * .5) n = cut; }
+    out.push(rest.slice(0, n).join('').trim()); rest = [...rest.slice(n).join('').trim()];
+  }
+  if (wraps.size > 200) wraps.clear(); wraps.set(key, out); return out;
+}
 const short = (s, n) => { const a = [...String(s ?? '')]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join(''); };
 const time = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -79,24 +105,58 @@ function unpack(s, n) { const out = []; for (let i = 0; i < n; i++) { const v = 
 
 // ---------- 사람 ----------
 const PLAIN = { o: 0, h: '#e53d8f', c: '#2f9e57', d: -1 };                      // 아무 표시도 없는 추랑이
-const person = (c, look, x, y, i, k, o = {}) => PAINT.guest(c, look || PLAIN, { x, y, cell: i, dir: o.dir || 1, k, alpha: o.alpha ?? 1, rot: o.rot || 0, props: [] });
+// 팀전에서는 투구가 팀의 색이 된다
+const dyed = new WeakMap(), teamed = (look, side) => { let o = dyed.get(look); if (!o) dyed.set(look, o = []); return o[side] ||= { ...look, h: M.DATA.SIDE[side][1] }; };
+const person = (c, look, x, y, i, k, o = {}) => { PAINT.guest(c, look || PLAIN, { x, y, cell: i, dir: o.dir || 1, k, alpha: o.alpha ?? 1, rot: o.rot || 0, props: [] }); if (look?.crown && !(o.alpha <= 0)) wear(c, look, x, y, i, k, o); };
+// 지난 대회에서 우승한 추랑이는 다음 대회까지 왕관을 쓴다. 투구에서 잰 자리에 얹어 자세를 따라간다
+const crowns = new WeakMap(), crowned = look => { let o = crowns.get(look); if (!o) crowns.set(look, o = { ...look, d: -1, crown: true }); return o; };
+function wear(c, look, x, y, i, k, o) { const a = window.PARTY_ART.anchor[window.PARTY_DATA.OUTFITS[look.o].id]?.[i], s = .5 * k; if (!a) return; c.save(); if (o.alpha < 1) c.globalAlpha *= o.alpha; c.translate(x, y); c.scale(o.dir < 0 ? -s : s, s); if (o.rot) { c.translate(0, -47); c.rotate(o.rot); c.translate(0, 47); } c.translate(a[0] - 80, a[1] - 137.5); c.rotate(a[2] * Math.PI / 180); put(c, 'crown', 0, 0, -4, 48, 70, .84); c.restore(); }
 // 라그의 얼굴만. 가운데가 (x, y), 너비 w
 function ragFace(c, x, y, w) { const pic = image('rag'); if (ready(pic)) c.drawImage(pic, 4 * 256 + 66, 38, 128, 100, x - w / 2, y - w * .39, w, w * .78); }
-const rag = (c, i, x, y, k, o) => put(c, 'rag', i, x, y, 128, 244, k, o);
+const rag = (c, i, x, y, k, o) => put(c, o?.sheet || 'rag', i, x, y, 128, 244, k, o);
+/* 놀이판에 선 사람 하나. 0은 라그, 0보다 크면 시청자, 0보다 작으면 빈자리를 채운 추랑이다
+   o: {cell 추랑이의 자세, rag [시트, 칸] 라그의 자세, k 크기, dir, alpha, flip 라그를 뒤집는가, name 이름표를 붙이는가} */
+function body(c, A, no, x, y, o = {}) {
+  const k = o.k || .95, mine = no === A.me && A.play;
+  if (no) person(c, no > 0 ? A.look(no) : PLAIN, x, y, o.cell || 0, k, { dir: o.dir, alpha: o.alpha }); else { const [sheet, i] = o.rag || ['rag', 4]; rag(c, i, x, y, k * .33, { sheet, alpha: o.alpha, flip: o.flip ?? o.dir < 0 }); }
+  if (o.name && no >= 0) { const tag = mine ? '나' : A.name(no); c.save(); if (o.alpha < 1) c.globalAlpha *= o.alpha; text(c, tag, x, y - (no ? 51 : 70) * k, mine ? 10.6 : 8.6, mine ? C.mint : C.ivory, 'center'); c.restore(); }
+}
+// 자리를 옮기는 사람들. 어디로 갈지만 정하면 화면마다 따로 걸어간다. speed는 1밀리초에 가는 길이
+function crowd(speed = .3) {
+  const all = new Map(); let seen = now();
+  return {
+    all, get: no => all.get(no), drop: no => all.delete(no),
+    go(no, x, y, jump) { const o = all.get(no); if (!o || jump) all.set(no, { x, y, tx: x, ty: y, dir: 1, go: false }); else { o.tx = x; o.ty = y; } },
+    tick() {
+      const t = now(), dt = Math.min(80, t - seen); seen = t;
+      for (const o of all.values()) { const dx = o.tx - o.x, dy = o.ty - o.y, d = Math.hypot(dx, dy); o.go = d > 1; if (!o.go) { o.x = o.tx; o.y = o.ty; continue; } const k = Math.min(1, speed * dt / d); o.x += dx * k; o.y += dy * k; if (Math.abs(dx) > 2) o.dir = dx > 0 ? 1 : -1; }
+    },
+  };
+}
+const who = (A, no) => (no ? A.name(no) + ' 님이' : '라그가');
+// 놀이 카드 그림. 순서대로 cards에 아홉, cards2에 열둘, cards3에 여덟, cards4에 여섯, cards5부터 cards9까지 아홉씩 있다
+const DECK = [['cards', 0], ['cards2', 9], ['cards3', 21], ['cards4', 29], ['cards5', 35], ['cards6', 44], ['cards7', 53], ['cards8', 62], ['cards9', 71], ['cards10', 80], ['cards11', 86]];
+// 이어 붙이는 무늬 그림으로 네모를 채운다. s 무늬 한 장의 크기, shift 왼쪽으로 흘러간 만큼. 그림이 아직 없으면 아무것도 하지 않는다
+function weave(c, name, x, y, w, h, s, shift = 0) { const pic = image(name); if (!ready(pic)) return; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); for (let a = x - ((shift % s) + s) % s; a < x + w; a += s) for (let b = y; b < y + h; b += s) c.drawImage(pic, a, b, s + .4, s + .4); c.restore(); }
+const card = (c, id, x, y, w, h) => { const i = M.DATA.ORDER.indexOf(id), [name, from] = DECK.filter(o => o[1] <= i).pop() || DECK[0]; cell(c, name, i - from, x, y, w, h); };
+// 걷는 라그의 자세. (dx, dy) 걷는 쪽, t 시각. body의 rag와 dir에 그대로 넣는다
+const stroll = (dx, dy, t) => { const f = Math.floor(t / 110) % 4; return dx ? { rag: ['rag4', 4 + f], dir: dx } : { rag: ['rag4', (dy < 0 ? 8 : 0) + f], dir: 1 }; };
 // 놀이판에 서 있는 사람이 채팅으로 한 말
 const says = (c, A, no, x, y) => { const s = no && A.talk(no); if (s) PAINT.bubble(c, s, clamp(x, 8, W - 8), y, { size: 7.4, w: 116, alpha: 1 }); };
 const face = (c, A, no, x, y, w) => { if (no) person(c, A.look(no), x, y + w * .46, 0, w / 62); else ragFace(c, x, y, w); };
-/* 순위표. rows: [{no, text, dim, mark}] 좋은 차례로. 내 줄이 밖으로 밀리면 맨 아래에 따로 적는다 */
+/* 순위표. rows: [{no, text, dim, rank 등수(없으면 차례대로)}] 좋은 차례로. 내 줄이 밖으로 밀리면 맨 아래에 따로 적는다. 순위가 바뀌면 줄이 새 자리로 미끄러져 간다 */
+const boards = new Map();                                                      // 순위표마다 줄이 지금 있는 자리 {at 마지막으로 그린 때, y {번호: 자리}}
 function ranks(c, A, x, y, w, h, rows, o = {}) {
   plate(c, x, y, w, h, 'rgba(12,16,36,.78)', 7);
   let top = y + 5;
   if (o.title) { text(c, o.title, x + w / 2, y + 14, 10, C.amber, 'center'); top = y + 20; }
   const step = o.step || 21, most = Math.max(1, Math.floor((y + h - top - 2) / step)), mine = rows.findIndex(r => r.no === A.me), list = rows.slice(0, most).map((r, i) => [r, i]);
   if (mine >= most) list[most - 1] = [rows[mine], mine];
-  list.forEach(([r, i], n) => {
-    const yy = top + n * step, me = r.no === A.me;
-    if (me) plate(c, x + 3, yy, w - 6, step - 1, 'rgba(164,218,203,.22)', 5);
-    text(c, String(i + 1), x + 12, yy + step * .7, 10, i < 3 ? C.amber : C.dim, 'center', .2);
+  const id = x + ',' + y + ',' + (o.title || ''), t = now(), old = boards.get(id), book = old && t - old.at < 400 ? old : { at: t, y: new Map() }, pull = 1 - Math.exp(-(t - book.at) / 90); book.at = t; boards.set(id, book);
+  list.map(([r, i], n) => { const to = top + n * step, was = book.y.get(r.no), yy = was === undefined || Math.abs(was - to) < .5 ? to : was + (to - was) * pull; book.y.set(r.no, yy); return [r, i, yy, yy < to]; }).sort((a, b) => a[3] - b[3]).reverse().forEach(([r, i, yy]) => {
+    const me = r.no === A.me;
+    if (me) plate(c, x + 3, yy, w - 6, step - 1, 'rgba(164,218,203,.22)', 5); const side = A.team ? A.team(r.no) : -1; if (side >= 0) plate(c, x + 2, yy + 3, 3.6, step - 7, M.DATA.SIDE[side][1], 1.8);
+    text(c, String(r.rank || i + 1), x + 12, yy + step * .7, 10, (r.rank || i + 1) < 4 ? C.amber : C.dim, 'center', .2);
     c.save(); if (r.dim) c.globalAlpha *= .5; face(c, A, r.no, x + 29, yy + step / 2, step * .92); c.restore();
     c.font = PAINT.font(9.4); const tail = c.measureText(r.text).width, room = w - 46 - tail - 8; let name = r.no === A.me && r.no ? '나' : A.name(r.no);
     while (name.length > 1 && c.measureText(name).width > room) name = name.replace(/…$/, '').slice(0, -1) + '…';
@@ -115,7 +175,7 @@ function strip(c, A, name, left, total, o = {}) {
 }
 
 /* ---------- 화면 하나 ----------
-   canvas 위의 단추와 마우스를 맡는다. on: {down(x, y, e), move(x, y), up(x, y), off()} 단추를 누르지 않았을 때만 불린다 */
+   canvas 위의 단추와 마우스를 맡는다. on: {down(x, y, e), move(x, y), up(x, y), right(x, y) 마우스 오른쪽, off()} 단추를 누르지 않았을 때만 불린다 */
 function screen(canvas, on) {
   const c = canvas.getContext('2d'), P = { x: -99, y: -99, down: false, over: false, touch: false }; let hits = [], next = [], hot = '', pressed = '', pressedAt = 0, k = 2, cursor = '';
   const at = e => { const r = canvas.getBoundingClientRect(); P.x = (e.clientX - r.left) / r.width * W; P.y = (e.clientY - r.top) / r.height * H; P.touch = e.pointerType !== 'mouse'; };
@@ -124,7 +184,7 @@ function screen(canvas, on) {
   canvas.addEventListener('mousedown', e => e.preventDefault());
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    if (e.button > 0) return;
+    if (e.button > 0) { if (e.button === 2) { at(e); P.over = true; if (!under()) on.right?.(P.x, P.y); } return; }
     at(e); P.over = true; const q = under();
     if (q) { if (!q.off) { pressed = q.id; pressedAt = now(); q.run?.(); } else on.deny?.(); return; }
     P.down = true; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 진행 */ }
@@ -160,6 +220,25 @@ function screen(canvas, on) {
     },
   };
   return self;
+}
+
+/* 글을 적는 칸 하나를 놀이판 위에 올린다. canvas() 놀이판. 돌려주는 함수는 field(place, run)이다
+   place {x, y, w, h 화면 격자의 자리, hint, max 글자 수, size 글자 크기, keep Enter를 눌러도 글을 남기는가, live(글) 적을 때마다}, null이면 치운다. run(적은 글)은 Enter를 눌렀을 때
+   field가 돌려주는 {text, focus()}로 적던 글을 읽거나 바꾼다. 한글을 쓰던 중에 Enter를 누르면 글자가 다 맺힌 뒤에 보낸다 */
+function writer(canvas) {
+  let input = null;
+  return (place, run) => {
+    input?.remove(); input = null; const pad = canvas(), box = pad?.parentNode; if (!place || !box) return null;
+    const it = input = document.createElement('input'), s = pad.offsetWidth / W, r = pad.offsetHeight / H, pc = (v, all) => (v / (all || 1) * 100).toFixed(4) + '%'; let waiting = false;
+    Object.assign(it, { className: 'party-mini-in', maxLength: place.max || 20, placeholder: place.hint || '', autocomplete: 'off', spellcheck: false });
+    Object.assign(it.style, { left: pc(pad.offsetLeft + place.x * s, box.clientWidth), top: pc(pad.offsetTop + place.y * r, box.clientHeight), width: pc(place.w * s, box.clientWidth), height: pc(place.h * r, box.clientHeight), fontSize: Math.max(matchMedia('(pointer: coarse)').matches ? 16 : 12, (place.size || 12) * s).toFixed(1) + 'px' });
+    const send = () => { waiting = false; const v = it.value; if (!place.keep) it.value = ''; run?.(v); };
+    it.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { it.blur(); return; } if (e.key !== 'Enter') return; if (e.isComposing) { waiting = true; return; } e.preventDefault(); send(); });
+    it.addEventListener('compositionend', () => { if (waiting) setTimeout(() => { if (waiting && it === input) send(); }); });
+    it.addEventListener('keyup', e => e.stopPropagation()); it.addEventListener('paste', e => { if (place.live) e.preventDefault(); }); if (place.live) it.addEventListener('input', () => place.live(it.value));
+    box.append(it); it.focus({ preventScroll: true });
+    return { get text() { return it.value; }, set text(v) { waiting = false; it.value = v; }, focus: () => it.focus({ preventScroll: true }) };
+  };
 }
 
 // ---------- 사라질 때 나오는 솜과 떠오르는 글 ----------
@@ -224,5 +303,5 @@ function trail(every = 170) {
     get last() { return list[list.length - 1] || null; },
   };
 }
-M.kit = { trail, W, H, C, SHEET, image, load, ready, skin, cell, put, slab, back, nine, panel, plate, text, lines, block, short, time, rng, pack, unpack, PLAIN, person, ragFace, rag, says, face, ranks, strip, screen, sparks, race, smooth, now, clamp };
+M.kit = { TURN, stick, fold, weave, stroll, writer, trail, W, H, C, SHEET, image, load, ready, skin, cell, put, slab, back, nine, panel, plate, text, lines, block, short, time, rng, pack, unpack, PLAIN, crowned, teamed, person, body, crowd, card, who, ragFace, rag, says, face, ranks, strip, screen, sparks, race, smooth, now, clamp };
 })();

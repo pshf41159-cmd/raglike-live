@@ -108,7 +108,8 @@ function updateBgm() {
   if (G.bgmOff) return;   // 생방송 이벤트가 따로 곡을 트는 동안
   if (!audio) return;
   if (!bgmGain) { bgmGain = audio.createGain(); bgmGain.connect(audio.destination); }
-  bgmGain.gain.value = muted ? 0 : 0.4*opt().bgm*(paused ? .45 : 1)*impact.gain();   // 효과음이 묻히지 않는 크기
+  bgmGain.gain.value = muted ? 0 : 0.4*opt().bgm*(paused ? .45 : 1)*impact.gain()*(window.PARTY?.quiet ? 0 : 1);   // 효과음이 묻히지 않는 크기
+  window.PARTY?.speaker?.(audio, bgmGain);              // 리듬 게임은 노래를 스스로 튼다
   const tale = G.state === 'story' ? G.tale?.now?.id || 'tale' : '';   // 이야기 장면. 엔딩은 방송실 곡, 막이 오르기 전은 침묵
   const playing = tale && tale !== 'crown_open' || G.state === 'play' || G.state === 'talk' || G.state === 'scene' || G.state === 'reward' || G.state === 'inbox' || G.state === 'shop' || G.state === 'vote';
   // 싸움 밖의 곡: 방송실은 화톳불, 망치를 고를 때는 성벽의 춤, 다시보기는 촛불, 광고는 광대 행진곡
