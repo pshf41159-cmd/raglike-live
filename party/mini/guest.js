@@ -23,7 +23,7 @@ function make(J) {
   };
   const ui = K.screen(J.canvas, {
     down(x, y, e) { if (!live() || !play) return; if (idle()) { aimed(x, y); return; } play.down?.(x, y, e); },
-    move(x, y) { if (live()) play?.move?.(x, y); }, up(x, y) { if (live()) play?.up?.(x, y); }, right(x, y) { if (live() && !idle()) play?.right?.(x, y); }, off: () => play?.out?.(), deny: () => A.sfx('wrong', .5),
+    move(x, y) { if (live()) play?.move?.(x, y); }, up(x, y) { if (live()) play?.up?.(x, y); }, right(x, y) { if (live() && !idle()) play?.right?.(x, y); }, off: () => play?.out?.(), deny: () => A.sfx('wrong', .5), wheel: dy => live() && !!play?.wheel?.(dy),
   });
   const acts = () => (play?.acts || game()?.acts || []);
   // 놀이에 끼지 않았거나, 끼었지만 먼저 끝났다. 이때는 구경하면서 돕거나 방해할 수 있다
@@ -37,7 +37,7 @@ function make(J) {
   function state(o) {
     const was = st; st = o;
     if (off === null && Number.isFinite(o.h)) off = o.h + 270 - now();
-    if (o.s && !was.s) { pings = 4; K.load(['cards', 'cards2', 'cards3', 'cards4', 'cards5', 'cards6', 'cards7', 'cards8', 'cards9', 'cards10', 'cards11', 'bg_pick', 'rag', 'hand', 'puff', 'cup', 'crown']); for (const n of M.DATA.SOUNDS) A.sfx(n, 0); if (watch) J.post(['M', 'j', 0]); }      // 소리는 미리 읽어 둔다
+    if (o.s && !was.s) { pings = 4; K.load(['cards', 'cards2', 'cards3', 'cards4', 'cards5', 'cards6', 'cards7', 'cards8', 'cards9', 'cards10', 'cards11', 'cards12', 'bg_pick', 'rag', 'hand', 'puff', 'cup', 'crown']); for (const n of M.DATA.SOUNDS) A.sfx(n, 0); if (watch) J.post(['M', 'j', 0]); }      // 소리는 미리 읽어 둔다
     // 화면이 바뀌거나 후보가 바뀌면 투표는 처음부터다. 라그 쪽도 그때 비운다
     if (o.s !== was.s || String(o.c?.x) !== String(was.c?.x)) { vote = ''; endAt = now(); if (o.s === 'pick' && GAMES[o.g]) tab = V.groupOf(o.g); }
     if ((o.s === 'ready' || o.s === 'play') && GAMES[o.g]) {
@@ -80,7 +80,7 @@ function make(J) {
   const rest = id => Math.max(0, (rests[id] || 0) - now());
   function use(id, x, y) {
     if (!idle() || !acts().includes(id) || rest(id) > 0) return false;
-    const [wx, wy] = x === undefined ? [] : id !== 'sit' && play.toWorld?.(x, y) || [x, y];   // 앉는 자리만은 라그 화면 안의 자리다
+    const [wx, wy] = x === undefined ? [] : id !== 'sit' && play.toWorld?.(x, y, id) || [x, y];   // 앉는 자리만은 라그 화면 안의 자리다
     if (!J.post(['M', 'a', id, ...(x === undefined ? [] : [Math.round(wx), Math.round(wy)])], 5000, () => { rests[id] = 0; paint(); })) return false;
     rests[id] = now() + ACTS[id].cool; paint(); return true;
   }
@@ -131,7 +131,7 @@ function make(J) {
     else {
       play.tick?.(A.t()); play.draw(c, A.t()); const dx = play.camX?.() || 0; spark.draw(c, dx);
       marks = marks.filter(m => t - m.at < 2500); sitters = sitters.filter(s => !s.off || t - s.off < 420); for (const s of sitters) if (!s.off && t - s.at > M.DATA.SIT.stay + 600) s.off = t;
-      M.over(c, A, marks, idle() ? sitters : [], dx); veils = veils.filter(v => t - v.at < M.VEIL); M.veils(c, A, veils, ui, idle() ? null : v => { veils = veils.filter(q => q !== v); A.sfx('cloud', .7); });
+      M.over(c, A, marks, idle() ? sitters : [], dx, play); veils = veils.filter(v => t - v.at < M.VEIL); M.veils(c, A, veils, ui, idle() ? null : v => { veils = veils.filter(q => q !== v); A.sfx('cloud', .7); });
       if (idle()) K.text(c, joined() && !game().open ? '먼저 끝났어요' : '구경하고 있어요', 634, 15.5, 9.4, K.C.mint, 'right', .2);
     }
     ui.end();
@@ -141,9 +141,9 @@ function make(J) {
   function key(code, on, again, touch) {
     if (!st.s) return false;
     if (live() && play && joined() && !play.free?.(J.me()) && play.key?.(code, on, again, touch)) return true;
-    const n = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    const n = /^(?:Digit|Numpad)(\d)$/.exec(code);                                 // 0은 열 번째
     if (!n || !shown().length) return false;
-    if (on && !again) choose(shown()[n[1] - 1]);
+    if (on && !again) choose(shown()[(+n[1] + 9) % 10]);
     return true;
   }
   function status() {

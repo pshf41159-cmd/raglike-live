@@ -18,7 +18,7 @@ const SHEET = { cards: [512, 256, 3], tiles: [96, 96, 10], apple: [128, 128, 4],
   cards7: [512, 256, 3], watch: [576, 640, 2], signal: [256, 512, 3],
   cards8: [512, 256, 3], glass: [192, 128, 4], chest: [256, 256, 2],
   cards9: [512, 256, 3], baton: [96, 96, 1], flag2: [128, 192, 6],
-  cards10: [512, 256, 3], dalgona: [512, 512, 4], needle2: [160, 160, 1], jail: [320, 256, 2], cards11: [512, 256, 2], dice: [128, 128, 10],
+  cards10: [512, 256, 3], dalgona: [512, 512, 4], needle2: [160, 160, 1], jail: [320, 256, 2], cards11: [512, 256, 2], dice: [128, 128, 10], cards12: [512, 256, 1],
   bg_field: [1920, 1080, 1], bg_board: [1920, 1080, 1], bg_pick: [1920, 1080, 1], bg_sky: [1920, 1080, 1], bg_yard: [1920, 1080, 1] };
 const art = {}, frames = {};
 const image = name => { if (!art[name]) { art[name] = new Image(); art[name].src = ART + name + '.webp'; } return art[name]; };
@@ -134,8 +134,8 @@ function crowd(speed = .3) {
   };
 }
 const who = (A, no) => (no ? A.name(no) + ' 님이' : '라그가');
-// 놀이 카드 그림. 순서대로 cards에 아홉, cards2에 열둘, cards3에 여덟, cards4에 여섯, cards5부터 cards9까지 아홉씩 있다
-const DECK = [['cards', 0], ['cards2', 9], ['cards3', 21], ['cards4', 29], ['cards5', 35], ['cards6', 44], ['cards7', 53], ['cards8', 62], ['cards9', 71], ['cards10', 80], ['cards11', 86]];
+// 놀이 카드 그림. 순서대로 cards에 아홉, cards2에 열둘, cards3에 여덟, cards4에 여섯, cards5부터 cards9까지 아홉씩, cards10에 여섯, cards11에 넷, cards12에 하나 있다
+const DECK = [['cards', 0], ['cards2', 9], ['cards3', 21], ['cards4', 29], ['cards5', 35], ['cards6', 44], ['cards7', 53], ['cards8', 62], ['cards9', 71], ['cards10', 80], ['cards11', 86], ['cards12', 90]];
 // 이어 붙이는 무늬 그림으로 네모를 채운다. s 무늬 한 장의 크기, shift 왼쪽으로 흘러간 만큼. 그림이 아직 없으면 아무것도 하지 않는다
 function weave(c, name, x, y, w, h, s, shift = 0) { const pic = image(name); if (!ready(pic)) return; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); for (let a = x - ((shift % s) + s) % s; a < x + w; a += s) for (let b = y; b < y + h; b += s) c.drawImage(pic, a, b, s + .4, s + .4); c.restore(); }
 const card = (c, id, x, y, w, h) => { const i = M.DATA.ORDER.indexOf(id), [name, from] = DECK.filter(o => o[1] <= i).pop() || DECK[0]; cell(c, name, i - from, x, y, w, h); };
@@ -175,7 +175,7 @@ function strip(c, A, name, left, total, o = {}) {
 }
 
 /* ---------- 화면 하나 ----------
-   canvas 위의 단추와 마우스를 맡는다. on: {down(x, y, e), move(x, y), up(x, y), right(x, y) 마우스 오른쪽, off()} 단추를 누르지 않았을 때만 불린다 */
+   canvas 위의 단추와 마우스를 맡는다. on: {down(x, y, e), move(x, y), up(x, y), right(x, y) 마우스 오른쪽, off(), wheel(내려간 만큼) 마우스 휠을 썼으면 참} 단추를 누르지 않았을 때만 불린다 */
 function screen(canvas, on) {
   const c = canvas.getContext('2d'), P = { x: -99, y: -99, down: false, over: false, touch: false }; let hits = [], next = [], hot = '', pressed = '', pressedAt = 0, k = 2, cursor = '';
   const at = e => { const r = canvas.getBoundingClientRect(); P.x = (e.clientX - r.left) / r.width * W; P.y = (e.clientY - r.top) / r.height * H; P.touch = e.pointerType !== 'mouse'; };
@@ -194,6 +194,8 @@ function screen(canvas, on) {
   const lift = e => { at(e); if (P.down) { P.down = false; on.up?.(P.x, P.y); } };
   canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
   canvas.addEventListener('pointerleave', () => { P.over = false; if (!P.down) { P.x = P.y = -99; on.off?.(); } });
+  // 휠을 놀이가 썼을 때만 창이 따라 내려가지 않게 막는다
+  canvas.addEventListener('wheel', e => { if (e.ctrlKey || !on.wheel) return; const h = canvas.clientHeight || H; if (on.wheel(e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? h : 1) / h * H)) e.preventDefault(); }, { passive: false });
   const self = {
     c, P, get k() { return k; }, get hot() { return hot; }, set cursor(v) { cursor = v; },
     begin() {

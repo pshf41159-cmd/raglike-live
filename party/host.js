@@ -6,7 +6,7 @@
 'use strict';
 const D = window.PARTY_DATA, { N, ITEMS, GIFTS, GRADES, GAMES, SIDES, FAKE, TEXT: T, fill, lookOf } = D;
 const NET = window.PARTY_NET, TAPE = window.PARTY_TAPE, PAINT = window.PARTY_PAINT, Y = window.PARTY_GALLERY, { clamp } = window.PARTY_BODY;
-const SITE = 'https://pshf41159-cmd.github.io/raglike-live/', STORE = 'rag-party-room', KEEP = 12 * 3600e3;
+const SITE = 'https://pshf41159-cmd.github.io/alarm-47/', STORE = 'rag-party-room', KEEP = 12 * 3600e3;
 const LOCAL = !/^https?:$/.test(location.protocol) || /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const SOUNDS = ['aim', 'scrape', 'bonk', 'smack', 'push', 'reach', 'fold', 'drop', 'open', 'catch', 'slide', 'lid', 'lens', 'swap', 'head', 'return', 'spring', 'floor', 'leap', 'stamp', 'paper', 'pour', 'freeze', 'crack', 'fuse', 'bang', 'bulge'];
 const birth = () => Math.random().toString(36).slice(2, 9);

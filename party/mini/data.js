@@ -3,7 +3,7 @@
    그래서 이름과 규칙은 누구나 아는 말로만 적는다. 농담과 설정은 넣지 않는다. */
 (function () {
 'use strict';
-// 카드 그림의 칸 순서. 앞의 아홉은 assets/mini/cards, 그다음 열둘은 cards2, 여덟은 cards3, 여섯은 cards4, 아홉씩 cards5부터 cards9까지, 그다음은 cards10과 cards11에 있다
+// 카드 그림의 칸 순서. 앞의 아홉은 assets/mini/cards, 그다음 열둘은 cards2, 여덟은 cards3, 여섯은 cards4, 아홉씩 cards5부터 cards9까지, 그다음은 cards10부터 cards12까지에 있다
 const ORDER = ['tiles', 'apple', 'blocks', 'omok', 'jump', 'mole', 'statue', 'draw', 'hide', 'yut', 'ox', 'chairs', 'dodge', 'bomb', 'cho', 'spot', 'nunchi', 'rps', 'bingo', 'balance', 'tug',
   'melon', 'chain', 'liar', 'paint', 'relay', 'skip', 'pairs', 'fifty', 'flick', 'kick', 'typing', 'freeze', 'cham', 'maze',
   'wheel', 'ladder', 'hurdle', 'tower', 'mines', 'p2048', 'bulls', 'twenty', 'darts', 'marble', 'snake', 'bomber', 'golf', 'mafia', 'bell', 'four', 'othello', 'claw',
@@ -11,8 +11,8 @@ const ORDER = ['tiles', 'apple', 'blocks', 'omok', 'jump', 'mole', 'statue', 'dr
   'beat', 'bridge', 'three', 'sacheon', 'fill', 'brick', 'seek', 'clap', 'low',
   'jigsaw', 'sudoku', 'cross', 'search', 'pixel', 'volley', 'baton', 'gather', 'flags',
   'cops', 'dalgona', 'odd', 'calc', 'chimp', 'aim',
-  'yacht', 'updown', 'mind', 'highlow'];
-// 고르는 화면의 갈래. 갈래마다 아홉 개까지 들어간다
+  'yacht', 'updown', 'mind', 'highlow', 'wiki'];
+// 고르는 화면의 갈래. 갈래마다 아홉 개까지는 세 줄로, 열두 개까지는 네 줄로 들어간다
 const GROUPS = [
   ['퍼즐', ['tiles', 'apple', 'melon', 'blocks', 'p2048', 'three', 'sacheon', 'fill', 'mines']],
   ['솜씨', ['beat', 'brick', 'tower', 'claw', 'hurdle', 'darts', 'golf', 'kick', 'dalgona']],
@@ -20,7 +20,7 @@ const GROUPS = [
   ['순발력', ['ten', 'react', 'bell', 'nunchi', 'cham', 'clap', 'rps', 'aim', 'flags']],
   ['판놀이', ['omok', 'yut', 'four', 'othello', 'flick', 'bingo', 'yacht', 'ladder', 'wheel']],
   ['몸놀이', ['jump', 'mole', 'statue', 'hide', 'dodge', 'skip', 'paint', 'freeze', 'bomber']],
-  ['말·그림', ['speed', 'pieces', 'draw', 'relay', 'cho', 'chain', 'liar', 'twenty', 'ox']],
+  ['말·그림', ['wiki', 'speed', 'pieces', 'draw', 'relay', 'cho', 'chain', 'liar', 'twenty', 'ox']],
   ['협동', ['jigsaw', 'sudoku', 'cross', 'search', 'pixel', 'volley', 'baton', 'tug', 'bridge']],
   ['다 함께', ['seek', 'gather', 'marble', 'snake', 'chairs', 'bomb', 'mafia', 'balance', 'cops']],
   ['두뇌', ['odd', 'calc', 'chimp', 'maze', 'bulls', 'updown', 'mind', 'highlow', 'low']],
@@ -29,7 +29,7 @@ const GROUPS = [
 const TEAM = ['tiles', 'apple', 'melon', 'blocks', 'p2048', 'mines', 'tower', 'claw', 'fifty', 'spot', 'pairs', 'typing', 'maze', 'hurdle', 'darts', 'golf', 'stroop', 'ten', 'react', 'count', 'shells', 'simon', 'gone', 'bell', 'nunchi',
   'bingo', 'cho', 'pieces', 'ox', 'marble', 'snake', 'bomber', 'bomb', 'ladder',
   'beat', 'three', 'sacheon', 'fill', 'brick', 'seek', 'clap', 'low',
-  'jigsaw', 'sudoku', 'cross', 'search', 'pixel', 'gather', 'flags', 'dalgona', 'odd', 'calc', 'chimp', 'aim', 'yacht', 'updown', 'highlow'];
+  'jigsaw', 'sudoku', 'cross', 'search', 'pixel', 'gather', 'flags', 'dalgona', 'odd', 'calc', 'chimp', 'aim', 'yacht', 'updown', 'highlow', 'wiki'];
 // 대회에서 나올 놀이의 종류 [이름, 갈래들]. 갈래가 없으면 모두
 const CUPS = [['골고루', null], ['몸 쓰기', ['몸놀이', '다 함께']], ['머리 쓰기', ['퍼즐', '판놀이', '말·그림', '두뇌']], ['빠르기', ['순발력', '눈썰미', '솜씨']]];
 // 라그와 추랑이들이 맞붙는 놀이. 지금까지 누가 몇 번 이겼는지 적어 둔다
@@ -299,6 +299,10 @@ const GAMES = {
   highlow: { name: '높을까 낮을까', quick: { n: 7 }, acts: ['point', 'sit'], song: 'clockRoom', cut: true, min: 0, open: true,
     rule: '다음 카드가 지금 카드보다 높을지 낮을지 맞혀요. 카드는 1부터 13까지예요. 이어서 맞힐수록 점수가 커져요.',
     rag: '높다나 낮다를 눌러요. ↑ ↓ 키도 돼요.', all: '높다나 낮다를 눌러요. ↑ ↓ 키도 돼요.', opts: [['카드', 'n', [[12, '12장'], [8, '8장'], [20, '20장']]]] },
+  wiki: { name: '나무위키 찾기', quick: { lv: '쉬움', time: 120, mode: 'auto' }, acts: ['veil', 'point', 'sit', 'undo'], song: 'photoRoom', cut: true, min: 0, open: true,
+    rule: '모두 같은 문서에서 출발해요. 파란 글자를 누르면 그 문서로 옮겨 가요. 목표 문서에 가장 먼저 닿으면 이겨요!',
+    rag: '파란 글자를 눌러 이동해요. 휠이나 방향키로 글을 내리고 백스페이스로 앞 문서로 돌아가요.', all: '파란 글자를 눌러 이동해요. 글은 끌거나 휠로 내리고, ‘뒤로’를 누르면 앞 문서로 돌아가요.',
+    opts: [['난이도', 'lv', [['보통', '보통'], ['쉬움', '쉬움'], ['어려움', '어려움']]], ['시간', 'time', [[180, '3분'], [120, '2분'], [300, '5분']]], ['문서', 'mode', [['auto', '저절로'], ['rag', '라그가 적기']]]] },
 };
 /* 놀이에 끼지 않은 사람이 구경하면서 하는 일. cool 한 번 쓰고 쉬는 밀리초, aim 화면에서 자리를 골라야 하는가 */
 const ACTS = {
@@ -313,6 +317,7 @@ const ACTS = {
   veil: { name: '구름 보내기', line: '내가 탄 구름이 모두의 화면을 지나가요', cool: 11000, aim: true },
   gust: { name: '바람 불기', line: '구슬들이 누른 쪽으로 밀려요', cool: 12000, aim: true },
   friend: { name: '추랑이 보내기', line: '누른 자리에 혼자 있는 추랑이가 나타나요', cool: 6000, aim: true },
+  undo: { name: '뒤로 보내기', line: '라그를 바로 앞 문서로 돌려보내요', cool: 20000 },
 };
 const SIT = { most: 3, stay: 6000 };           // 한꺼번에 앉을 수 있는 수, 라그가 안 치우면 앉아 있는 시간
 const POINTS = [0, 5, 3, 2];                   // 등수마다 받는 점수. 그 아래는 1점

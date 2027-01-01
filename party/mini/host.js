@@ -44,10 +44,10 @@ function make(X) {
   // ---------- 넘어가기 ----------
   function attach() {
     canvas = document.createElement('canvas'); canvas.className = 'party-mini'; X.box().append(canvas); X.box().classList.add('minigame');
-    ui = K.screen(canvas, { down: (x, y, e) => { if (phase === 'play') play.down?.(x, y, e); }, move: (x, y) => { if (phase === 'play') play.move?.(x, y); }, up: (x, y) => { if (phase === 'play') play.up?.(x, y); }, right: (x, y) => { if (phase === 'play') play.right?.(x, y); }, off: () => play?.out?.(), deny: () => X.sfx('wrong', .5) });
+    ui = K.screen(canvas, { down: (x, y, e) => { if (phase === 'play') play.down?.(x, y, e); }, move: (x, y) => { if (phase === 'play') play.move?.(x, y); }, up: (x, y) => { if (phase === 'play') play.up?.(x, y); }, right: (x, y) => { if (phase === 'play') play.right?.(x, y); }, off: () => play?.out?.(), deny: () => X.sfx('wrong', .5), wheel: dy => phase === 'play' && !!play.wheel?.(dy) });
   }
   function clean() { play?.stop?.(); field(null); play = null; marks = []; sitters = []; veils = []; spark.clear(); }
-  function open() { if (phase) return; if (!canvas) attach(); K.load(['cards', 'cards2', 'cards3', 'cards4', 'cards5', 'cards6', 'cards7', 'cards8', 'cards9', 'cards10', 'cards11', 'bg_pick', 'rag', 'hand', 'puff', 'cup', 'crown']); phase = 'pick'; X.dirty(); }
+  function open() { if (phase) return; if (!canvas) attach(); K.load(['cards', 'cards2', 'cards3', 'cards4', 'cards5', 'cards6', 'cards7', 'cards8', 'cards9', 'cards10', 'cards11', 'cards12', 'bg_pick', 'rag', 'hand', 'puff', 'cup', 'crown']); phase = 'pick'; X.dirty(); }
   function close() { if (!phase && !canvas) return; clean(); phase = ''; result = cup = null; canvas?.remove(); X.box().classList.remove('minigame'); canvas = ui = null; for (const g of X.list()) g.vote = ''; X.dirty(); }
   function toPick() { clean(); if (phase === 'crown' && cup?.team && sides.size > 1) { const s = cupTally(); champs = [...sides].filter(o => o[0] && (s.w < 0 || o[1] === s.w)).map(o => o[0]); } else if (phase === 'crown' && cup) { const best = Math.max(0, ...cup.sums.values()); champs = best ? [...cup.sums].filter(o => o[1] === best && o[0]).map(o => o[0]) : []; } cup = null; spin = null; phase = 'pick'; for (const g of X.list()) g.vote = ''; X.dirty(); }
   function begin(id) {
@@ -179,7 +179,7 @@ function make(X) {
     else if (phase === 'end') V.end(ui, A, { host: true, id: game, title: result.t, list: result.l, best: result.b, right: result.w, streak: result.sk, team: result.tm, totals: sums(cup ? cup.sums : totals), age: now() - endAt, cup: cup && { n: cup.n, i: cup.i, left: endAt + STAY - now() }, run: RUN });
     else {
       play.draw(c, A.t()); const dx = play.camX?.() || 0;
-      spark.draw(c, dx); M.over(c, A, marks, sitters, dx); M.veils(c, A, veils, ui, v => { veils = veils.filter(q => q !== v); X.sfx('cloud', .7); });
+      spark.draw(c, dx); M.over(c, A, marks, sitters, dx, play); M.veils(c, A, veils, ui, v => { veils = veils.filter(q => q !== v); X.sfx('cloud', .7); });
       for (const s of sitters) if (!s.off) ui.spot('sit' + s.no, s.x - 27, s.y - 66, 54, 70, () => shoo(s));
       const sure = now() - sureAt < 2600; ui.button('quit', sure ? '정말 끝내기' : '그만하기', 570, 2, 66, 19, quit, { size: 9, color: sure ? C.red : '' });
     }
@@ -193,8 +193,8 @@ function make(X) {
     if (!on || again) return true;
     if (phase === 'pick') {
       // 왼쪽 끝이나 오른쪽 끝에서 더 가면 옆 갈래로 넘어간다
-      const tab = V.groupOf(picked), ids = GROUPS[tab][1], i = ids.indexOf(picked), move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[code], side = Math.sign(move || 0);
-      if (Math.abs(move) === 1 && (!ids[i + move] || Math.floor(i / 3) !== Math.floor((i + move) / 3))) RUN.tab((tab + side + GROUPS.length) % GROUPS.length); else if (move && ids[i + move]) RUN.look(ids[i + move]);
+      const tab = V.groupOf(picked), ids = GROUPS[tab][1], cols = V.colsOf(tab), i = ids.indexOf(picked), move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[code], side = Math.sign(move || 0);
+      if (Math.abs(move) === 1 && (!ids[i + move] || Math.floor(i / cols) !== Math.floor((i + move) / cols))) RUN.tab((tab + side + GROUPS.length) % GROUPS.length); else if (move && ids[i + move]) RUN.look(ids[i + move]);
       if (GO.includes(code)) begin(picked); if (BACK.includes(code)) RUN.exit();
     } else if (phase === 'cup') { if (GO.includes(code)) cupStart(); if (BACK.includes(code)) toPick(); }
     else if (phase === 'vote') { const n = /^(?:Digit|Numpad)([1-3])$/.exec(code); if (n && cands[n[1] - 1]) cupPlay(cands[n[1] - 1]); if (code === 'Escape') CUP.stop(); }
@@ -224,31 +224,5 @@ function make(X) {
     chat: (g, text) => phase === 'play' && !!play.chat?.(g.no, text),
   };
 }
-/* 가리키는 손과 앉은 추랑이. 라그 화면과 구경하는 화면에 같은 모습으로 나온다 */
-M.over = (c, A, marks, sitters, dx) => {
-  const t = now();
-  for (const m of marks) {
-    const age = t - m.at, tap = Math.floor(age / 260) % 2, a = Math.min(1, age / 120, (2500 - age) / 300);
-    K.put(c, 'hand', tap, m.x - dx, m.y + 2, 64, 118, .3, { alpha: a }); c.save(); c.globalAlpha *= Math.max(0, a); K.text(c, A.name(m.no), clamp(m.x - dx, 30, W - 30), m.y - 39, 8.6, C.mint, 'center'); c.restore();
-  }
-  for (const s of sitters) {
-    const age = t - s.at, out = s.off ? (t - s.off) / 420 : 0, come = Math.min(1, age / 170);
-    if (out >= 1) continue;
-    const y = s.y - (1 - come * come) * 70 - Math.sin(out * Math.PI) * 26 + out * 30;
-    K.person(c, A.look(s.no), s.x + out * 46, y, out ? 30 : come < 1 ? 19 : age < 320 ? 15 : 14 + Math.floor(age / 700) % 2, 1.5, { alpha: 1 - out });
-    if (!out) K.text(c, A.name(s.no), s.x, s.y - 68, 8.6, C.mint, 'center');
-  }
-};
-// 지나가는 구름. 보낸 추랑이가 타고 있다. 놀이를 하는 사람은 눌러서 제 화면의 구름을 걷을 수 있다(off가 있을 때)
-M.VEIL = 6400;
-M.veils = (c, A, list, ui, off) => {
-  const t = now();
-  for (const v of list) {
-    const u = (t - v.at) / M.VEIL, x = v.d > 0 ? -170 + 980 * u : 810 - 980 * u, y = v.y + Math.sin(t / 420 + v.no) * 3; if (u >= 1) continue;
-    for (const [a, b, k] of [[-88, 14, .44], [84, 12, .46], [-44, -6, .56], [46, -8, .54]]) K.put(c, 'cloud', 1, x + a, y + b, 120, 58, k);
-    K.person(c, A.look(v.no), x, y - 4, 14 + Math.floor(t / 600) % 2, 1.05, { dir: v.d }); K.put(c, 'cloud', 1, x, y + 12, 120, 58, .66); K.text(c, A.name(v.no), x, y - 58, 9.6, C.mint, 'center', .34);
-    if (off) { K.text(c, '누르면 걷혀요', x, y + 20, 9.6, C.ink, 'center', 0); ui.spot('veil' + v.no, x - 112, y - 50, 224, 92, () => { for (const [a, b] of [[-66, 8], [0, -10], [66, 8]]) A.spark.pop(x + a, y + b, 76); off(v); }); }
-  }
-};
 M.host = make;
 })();

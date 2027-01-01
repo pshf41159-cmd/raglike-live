@@ -10,9 +10,10 @@ const BACK = { tiles: 'bg_board', apple: 'bg_board', blocks: 'bg_board', omok: '
   ten: 'bg_board', react: 'bg_board', count: 'bg_yard', shells: 'bg_yard', simon: 'bg_board', stroop: 'bg_board', pieces: 'bg_board', speed: 'bg_board', gone: 'bg_board',
   beat: 'bg_pick', bridge: 'bg_sky', three: 'bg_board', sacheon: 'bg_board', fill: 'bg_board', brick: 'bg_board', seek: 'bg_yard', clap: 'bg_yard', low: 'bg_yard',
   jigsaw: 'bg_board', sudoku: 'bg_board', cross: 'bg_board', search: 'bg_board', pixel: 'bg_board', volley: 'bg_yard', baton: 'bg_yard', gather: 'bg_yard', flags: 'bg_yard',
-  cops: 'bg_yard', dalgona: 'bg_board', odd: 'bg_board', calc: 'bg_board', chimp: 'bg_board', aim: 'bg_yard', yacht: 'bg_board', updown: 'bg_board', mind: 'bg_board', highlow: 'bg_board' };
+  cops: 'bg_yard', dalgona: 'bg_board', odd: 'bg_board', calc: 'bg_board', chimp: 'bg_board', aim: 'bg_yard', yacht: 'bg_board', updown: 'bg_board', mind: 'bg_board', highlow: 'bg_board', wiki: 'bg_board' };
 const frame = (c, x, y, w, h, color, thick = 2) => { c.strokeStyle = color; c.lineWidth = thick; c.beginPath(); c.roundRect(x, y, w, h, 7); c.stroke(); };
 const groupOf = id => Math.max(0, GROUPS.findIndex(([, ids]) => ids.includes(id))), ruleOf = (id, o) => GAMES[id].rules?.[o?.mode] || (o?.mode === 'one' && GAMES[id].one) || GAMES[id].rule;
+const colsOf = tab => (GROUPS[tab][1].length > 9 ? 4 : 3);                      // 갈래의 카드를 한 줄에 몇 장씩 놓는가
 // 할 일(rag 라그, all 추랑이). 방식마다 다르면 rags와 alls에 적혀 있다
 const todo = (id, key, o) => GAMES[id][key + 's']?.[o?.mode] || GAMES[id][key];
 // 놀이 카드 한 장. o: {on 고른 것, over, few 사람이 모자란가, n 표, mine 내가 투표했는가, size 이름 글자}
@@ -25,7 +26,7 @@ function card(c, id, x, y, w, h, o) {
 }
 /* 고르는 화면. v: {host, id 보고 있는 놀이, tab 펼친 갈래, votes {놀이: 표}, mine 내가 고른 것, people 시청자 수, opts 고른 값, best 최고 기록의 글, team 팀전을 켰는가, run: {look(id), tab(번호), start(), exit(), cup(), any(), team(), opt(열쇠, 값)}} */
 function pick(ui, v) {
-  const { c } = ui, X = 12, Y = 56, CW = 146, CH = 96, GAP = 6, ids = GROUPS[v.tab][1], best = ORDER.filter(id => v.votes[id]).sort((a, b) => v.votes[b] - v.votes[a])[0], tw = 450 / GROUPS.length;
+  const { c } = ui, X = 12, Y = 56, CH = 96, GAP = 6, cols = colsOf(v.tab), CW = (450 - GAP * (cols - 1)) / cols, ids = GROUPS[v.tab][1], best = ORDER.filter(id => v.votes[id]).sort((a, b) => v.votes[b] - v.votes[a])[0], tw = 450 / GROUPS.length;
   K.back(c, 'bg_pick');
   K.text(c, '미니게임', 14, 22, 17, C.ivory);
   if (v.host && best && ui.spot('best', 92, 7, 186, 19, () => v.run.look(best))) K.plate(c, 92, 8, 186, 18, 'rgba(164,218,203,.26)', 7);          // 누르면 그 놀이로 간다
@@ -37,8 +38,8 @@ function pick(ui, v) {
     if (n) { K.plate(c, x + tw - 17, 26, 15, 11.5, '#ffd08a', 5.7); K.text(c, String(n), x + tw - 9.5, 34.9, 8.8, C.ink, 'center', 0); }
   });
   ids.forEach((id, i) => {
-    const x = X + i % 3 * (CW + GAP), y = Y + Math.floor(i / 3) * (CH + GAP), over = ui.spot('card' + id, x, y, CW, CH, () => v.run.look(id));
-    card(c, id, x, y, CW, CH, { on: v.id === id, over, few: v.people < GAMES[id].min, n: v.votes[id] || 0, mine: v.mine === id });
+    const x = X + i % cols * (CW + GAP), y = Y + Math.floor(i / cols) * (CH + GAP), over = ui.spot('card' + id, x, y, CW, CH, () => v.run.look(id));
+    card(c, id, x, y, CW, CH, { on: v.id === id, over, few: v.people < GAMES[id].min, n: v.votes[id] || 0, mine: v.mine === id, size: cols > 3 ? 11 : 0 });
   });
   // 오른쪽 설명
   const o = GAMES[v.id], x = 472, w = 158, few = v.people < o.min; let y = 50;
@@ -143,5 +144,32 @@ function crown(ui, A, v) {
   K.ranks(c, A, 452, 20, 176, 292, rows.map(r => ({ no: r[0], text: r[1], rank: r[2] })), { title: '대회 점수', step: 23 }); if (shown && (s2 || first.some(r => r[0]))) K.text(c, s2 ? '우승한 팀은 다음 대회까지 왕관을 써요' : '우승한 추랑이는 다음 대회까지 왕관을 써요', 226, 348, 10.6, C.soft, 'center', .2);
   if (v.host) { ui.button('cupfine', '벌칙 정하기', 452, 321, 86, 28, v.run.fine, { size: 11 }); ui.main('cupend', '끝내기', 544, 320, 84, 30, v.run.done, { size: 12.6 }); } else K.text(c, '함께해 줘서 고마워요', 540, 340, 12, C.mint, 'center', .24);
 }
-M.views = { pick, intro, end, cup, vote, crown, groupOf, todo, BACK };
+/* 가리키는 손과 앉은 추랑이. 라그 화면과 구경하는 화면에 같은 모습으로 나온다 */
+M.over = (c, A, list, sitters, dx, play) => {
+  const marks = play?.place ? list.flatMap(m => { const p = play.place(m.x, m.y, m.at); return p ? [{ ...m, x: p[0], y: p[1] }] : []; }) : list;      // 글처럼 흘러가는 화면에서는 놀이가 지금 자리를 알려 준다
+  const t = now();
+  for (const m of marks) {
+    const age = t - m.at, tap = Math.floor(age / 260) % 2, a = Math.min(1, age / 120, (2500 - age) / 300);
+    K.put(c, 'hand', tap, m.x - dx, m.y + 2, 64, 118, .3, { alpha: a }); c.save(); c.globalAlpha *= Math.max(0, a); K.text(c, A.name(m.no), clamp(m.x - dx, 30, W - 30), m.y - 39, 8.6, C.mint, 'center'); c.restore();
+  }
+  for (const s of sitters) {
+    const age = t - s.at, out = s.off ? (t - s.off) / 420 : 0, come = Math.min(1, age / 170);
+    if (out >= 1) continue;
+    const y = s.y - (1 - come * come) * 70 - Math.sin(out * Math.PI) * 26 + out * 30;
+    K.person(c, A.look(s.no), s.x + out * 46, y, out ? 30 : come < 1 ? 19 : age < 320 ? 15 : 14 + Math.floor(age / 700) % 2, 1.5, { alpha: 1 - out });
+    if (!out) K.text(c, A.name(s.no), s.x, s.y - 68, 8.6, C.mint, 'center');
+  }
+};
+// 지나가는 구름. 보낸 추랑이가 타고 있다. 놀이를 하는 사람은 눌러서 제 화면의 구름을 걷을 수 있다(off가 있을 때)
+M.VEIL = 6400;
+M.veils = (c, A, list, ui, off) => {
+  const t = now();
+  for (const v of list) {
+    const u = (t - v.at) / M.VEIL, x = v.d > 0 ? -170 + 980 * u : 810 - 980 * u, y = v.y + Math.sin(t / 420 + v.no) * 3; if (u >= 1) continue;
+    for (const [a, b, k] of [[-88, 14, .44], [84, 12, .46], [-44, -6, .56], [46, -8, .54]]) K.put(c, 'cloud', 1, x + a, y + b, 120, 58, k);
+    K.person(c, A.look(v.no), x, y - 4, 14 + Math.floor(t / 600) % 2, 1.05, { dir: v.d }); K.put(c, 'cloud', 1, x, y + 12, 120, 58, .66); K.text(c, A.name(v.no), x, y - 58, 9.6, C.mint, 'center', .34);
+    if (off) { K.text(c, '누르면 걷혀요', x, y + 20, 9.6, C.ink, 'center', 0); ui.spot('veil' + v.no, x - 112, y - 50, 224, 92, () => { for (const [a, b] of [[-66, 8], [0, -10], [66, 8]]) A.spark.pop(x + a, y + b, 76); off(v); }); }
+  }
+};
+M.views = { pick, intro, end, cup, vote, crown, groupOf, colsOf, todo, BACK };
 })();
