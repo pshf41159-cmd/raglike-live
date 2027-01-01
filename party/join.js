@@ -142,7 +142,24 @@ const EMPTY = { l: [] };
 let cues = [], uiText = '', uiNo = 0, aimed = false, playing = false, playAt = -1e9, switched = -1e9, waits = [], tossed = [], missAt = 0, lagAt = 0, picsAsk = 0;
 let mode = { m: '', on: [], z: [] }, onStage = new Map(), world = null, player = window.PARTY_TAPE.player(onGuest), notes = [], toys = [], crate = null, line = EMPTY, ups = { l: [], c: [] }, help = { n: 0, by: 0, till: 0, left: 0 }, god = { till: 0, me: false, groups: [] };
 let yard = { slow: {}, ribbon: null, mat: null, pail: null }, still = null, eyes = { dark: false, sees: null, at: 0 };          // eyes: 무대 장면이 보이는가
-const send = value => { if (!room || !welcome || !room.send(value)) return false; saidAt = now(); return true; };
+const send = (value, both) => { if (!room || !welcome || !room.send(value, both)) return false; saidAt = now(); return true; };
+/* 누른 단추는 꼭 닿게 한다. 중계소로 한 번만 보내면 가끔 사라져서, 누른 것마다 번호(n)를 붙여 두고 라그 화면의 답이 올 때까지 다시 보낸다.
+   라그 화면은 같은 번호를 한 번만 한다(host.js의 once). 연결이 끊긴 사이에 누른 것도 들고 있다가 이어지면 보낸다.
+   sure 라그 화면이 번호에 답할 줄 아는가(예전에 열어 둔 화면이면 전처럼 한 번만 보낸다), stay 언제까지 들고 있는가, lost 끝내 못 갔을 때 할 일 */
+let posts = [], postNo = 0, sure = false;
+const arrived = n => { posts = posts.filter(o => o.n !== n); };
+function push(o) { o.at = now(); if (send(['!', o.n, ...o.what], o.tries > 0)) o.tries++; }
+function post(what, stay = 6000, lost) {
+  if (!sure) return send(what);
+  const kind = a => a[0] + (a[0] === 'M' ? a[1] : ''), o = { n: postNo = Math.max(postNo + 1, Date.now()), what, born: now(), at: 0, till: now() + stay, tries: 0, lost };
+  if (['u', 'i', 'p', 'Mj', 'Mv', 'Mb'].includes(kind(what))) posts = posts.filter(q => kind(q.what) !== kind(what));      // 마음을 바꾼 것은 마지막 것만 보낸다
+  posts.push(o); if (posts.length > 30) posts.shift();
+  push(o); return true;
+}
+function repost(at) {
+  for (const o of posts.filter(o => at > o.till)) { arrived(o.n); o.lost?.(); }
+  if (welcome) posts.filter(o => at - o.at > 750).slice(0, 6).forEach(o => push(o));
+}
 function veil(text, label, run) {
   const el = $('veil'), b = el.querySelector('button'); el.hidden = !text; el.querySelector('p').textContent = text || '';
   b.hidden = !label; b.textContent = label || ''; b.onclick = run || null;
@@ -159,7 +176,7 @@ async function enter(moved) {
 }
 function forget() {
   Object.assign(me, { no: 0, on: false, free: false, epoch: 0, ep: 0, acted: 0, up: false, rode: false, healAt: 0, hold: false, emote: 0, cools: {}, rest: { till: 0, of: 1 }, held: '' }); who.clear(); welcome = false; cut = false; dialed = null; ask = null; bits = 0; help = { n: 0, by: 0, till: 0, left: 0 }; god = { till: 0, me: false, groups: [] }; tuned = { s: '', h: 0, p: 0 };
-  mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.clear(); sting.stop(); aimed = playing = false; tossed = []; card();
+  mode = { m: '', on: [], z: [] }; onStage = new Map(); line = EMPTY; ups = { l: [], c: [] }; notes = []; toys = []; crate = null; yard = { slow: {}, ribbon: null, mat: null, pail: null }; Y.clear(); reborn(''); mirror.clear(); sting.stop(); aimed = playing = false; tossed = []; posts = []; sure = false; card();
 }
 // 라그가 화면을 새로 열면 번호가 바뀐다. 받아 둔 번호와 장면을 모두 버린다
 function reborn(b) { boot = b; for (const k in seen) delete seen[k]; player.clear(); still = null; eyes = { dark: false, sees: null, at: 0 }; cues = []; uiText = ''; uiNo = 0; waits = []; picsAsk = 0; aimed = playing; mini.reset(); }
@@ -180,20 +197,20 @@ function wire(first) {
 }
 
 // 나에게만 온 말
-const SAID = { busy: T.crowded, hold: T.held, boss: T.notBoss, dark: T.hiddenStage };
+const SAID = { busy: T.crowded, full: T.fullHeld, hold: T.held, boss: T.notBoss, dark: T.hiddenStage };
 function told(o) {
   const b = me.b, t = Y.clock();
   switch (o.k) {
     case 'in': {
       const known = welcome;
       if (o.b && o.b !== boot) reborn(o.b);
-      welcome = true; welcomeAt = now(); refused = ''; Object.assign(me, { no: o.no, ep: o.ep, acted: o.ep, mute: !!o.mute, on: false, free: false }); if (ITEMS[o.item]) me.item = me.base = o.item;
+      welcome = true; welcomeAt = now(); refused = ''; sure = !!o.s; Object.assign(me, { no: o.no, ep: o.ep, acted: o.ep, mute: !!o.mute, on: false, free: false }); if (ITEMS[o.item]) me.item = me.base = o.item;
       if (who.has(me.no)) who.get(me.no).p = me.p;                             // 명단이 먼저 와 있었으면 거기 있는 나와 지금 움직이는 나를 하나로 잇는다
       Object.assign(me.p, { act: null, hide: false }); Y.shift(me.p, clamp(+o.x || 320, Y.LEFT, Y.RIGHT), Y.FLOOR); me.p.off = { x: 0, y: 0 };
       veil('');
       if (cut) { cut = false; tip(T.backOn); } else if (!known) tip(T.entered);
       if (!known || !room.direct && now() - dialAt > 9000) { if (o.far !== undefined) mode.far = o.far; wire(true); }
-      send(['y', document.hidden ? 1 : 0]); eyes.sees = null; mini.again(); card(); break;
+      send(['y', document.hidden ? 1 : 0]); posts.slice().forEach(o => push(o)); eyes.sees = null; mini.again(); card(); break;
     }
     case 'no': welcome = false;
       if (o.why === 'taken') back(T.taken); else if (o.why === 'name') back('쓸 수 없는 닉네임입니다. 다르게 적어 주세요.');
@@ -224,8 +241,16 @@ function told(o) {
       card(); break;
     }
     case 'next': if (ITEMS[o.i]) { if (me.on) { me.wants = o.i; tip('내려갔다 다시 올라가면 ' + ITEMS[o.i].name + (closed(ITEMS[o.i].name) ? '을' : '를') + ' 듭니다.'); } else { me.item = me.base = o.i; me.page = 0; me.wants = ''; } card(); } break;
-    // 물건을 넣은 답. c는 남은 쿨타임
-    case 'did': if (!GIFTS[o.i]) break; me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) }; if (o.w === 'hold' || o.w === 'dark') me.held = o.i; else if (o.w === 'ok') { me.held = ''; if (Number.isFinite(o.x) && !early(o.i)) cast(o.i, me.no, o.x); } if (SAID[o.w]) { panel.say(SAID[o.w]); if (o.w !== 'hold') dock.deny(o.i); } dock.tick(); break;
+    case 'ok': arrived(o.n); break;
+    // 물건을 넣은 답. n 누른 단추의 번호(맡아 두었던 것이 나갔을 때는 없다), c 남은 쿨타임, y 맡아 둔 까닭
+    case 'did': {
+      if (o.n) { if (!posts.some(p => p.n === o.n)) break; arrived(o.n); }      // 다시 보낸 것의 답이 겹쳐 왔다
+      if (!GIFTS[o.i]) break;
+      const shown = early(o.i), why = SAID[o.y || o.w];
+      me.rest = { till: now() + (+o.c || 0), of: Math.max(+o.c || 0, GRADES[GIFTS[o.i].grade].cool) };
+      if (o.w === 'hold' || o.w === 'dark') me.held = o.i; else if (o.w === 'ok') { me.held = ''; if (Number.isFinite(o.x) && !shown) cast(o.i, me.no, o.x); } else dock.deny(o.i);
+      panel.say(why || ''); dock.tick(); break;
+    }
     // 신의 손. ms 남은 시간, me 불러낸 추랑이가 나와 있는가, w 안 된 까닭, g 명령 묶음
     case 'god': { const was = god.me; god.till = now() + (+o.ms || 0); god.me = !!o.me; if (Array.isArray(o.g)) { god.groups = o.g; me.rest = { till: 0, of: 1 }; me.cools = {}; } if (was !== god.me) release(); if (o.w) tip(String(o.w)); card(); break; }
     case 'mute': me.mute = !!o.on; tip(o.on ? T.youMuted : '다시 채팅할 수 있습니다.'); card(); break;
@@ -313,7 +338,7 @@ const sting = (() => {
 })();
 // 싸우지 않는 화면 위에 나오는 물건
 const encore = window.PARTY_ENCORE.make((n, v) => noise(n, v));
-const early = gift => { tossed = tossed.filter(o => now() - o.at < 5000); const i = tossed.findIndex(o => o.gift === gift); if (i >= 0) tossed.splice(i, 1); return i >= 0; };      // 누른 순간에 이미 띄운 것인가
+const early = gift => { tossed = tossed.filter(o => now() - o.at < 26000); const i = tossed.findIndex(o => o.gift === gift); if (i >= 0) tossed.splice(i, 1); return i >= 0; };      // 누른 순간에 이미 띄운 것인가
 function cast(gift, no, x) { if (Object.hasOwn(GIFTS, gift) && Number.isFinite(x) && !document.hidden) encore.cast(gift, Y.shorten(who.get(no)?.name || self.name.trim(), 10), clamp(x, 40, 600), who.get(no)?.look || null); }
 // 모두에게 온 말
 function hear(o) {
@@ -331,6 +356,7 @@ function hear(o) {
       if (o.v !== (seen.ui || 0) + 1 || o.n !== uiNo) { miss(['ui']); break; }
       const [a, z, mid] = o.d; seen.ui = o.v; uiText = uiText.slice(0, a) + String(mid) + (z ? uiText.slice(-z) : ''); repaint(o.t); break;
     }
+    case 'who': if (welcome && o.i === room?.id) { welcome = false; hello(); } break;      // 라그 화면의 명단에서 내가 빠졌다. 다시 인사한다
     case 'wipe': cue(o.t, sting.start); break;
     case 'band': band(o, t); break;
     case 'cast': if (o.no !== me.no) cast(o.g, o.no, o.x); break;                 // 내 것은 'did'를 받을 때 띄웠다
@@ -496,7 +522,7 @@ function use(id) {
   if (!can() || !me.on || mode.sc) return;
   if (!me.free || !mighty() && me.cools[id] > 0) { dock.deny(id); return; }
   me.emote = 0;
-  if (send(['x', id, r1(b.x), r1(b.y), b.dir, me.epoch]) && !mighty()) { me.of = ITEMS[id].cool; for (const n in ITEMS) me.cools[n] = me.of; }      // 하나를 쓰면 모두 쉰다
+  if (post(['x', id, r1(b.x), r1(b.y), b.dir, me.epoch], 1500, () => { me.cools = {}; }) && !mighty()) { me.of = ITEMS[id].cool; for (const n in ITEMS) me.cools[n] = me.of; }      // 하나를 쓰면 모두 쉰다
   dock.tick();
 }
 const inBoss = () => mode.m === 'stage' && !!mode.bs;
@@ -522,7 +548,7 @@ function dash() {
 // 제가 가겠습니다. 한 번 더 누르면 줄에서 빠진다
 function rise() {
   if (!can() || !inBoss() || me.on || ups.c.includes(me.no) || !me.up && !mighty() && healing() > 400) return;
-  if (send(['u', me.up ? 0 : 1])) { me.up = !me.up; me.upAt = now(); }
+  if (post(['u', me.up ? 0 : 1], 6000, () => { if (!me.on) me.up = ups.l.includes(me.no); card(); })) { me.up = !me.up; me.upAt = now(); }
   card();
 }
 let lastMood = 1;
@@ -546,8 +572,8 @@ function moods() {
 const RIDE = ['left', 'right', 'down', 'jump', 'bump', 'skill', 'skill2', 'dash', 'swap'];
 let bits = 0, rideSeq = 0, rideAt = 0;
 function steer(tap = 0) { rideAt = now(); send(['r', ++rideSeq, bits, tap]); }
-function answer() { if (help.n && !help.by && help.till > now() && ITEMS[me.base].side === 'ally') send(['h']); }
-function command(cmd, x) { if (mighty()) send(['G', cmd, x ?? null, gods.words()]); }
+function answer() { if (help.n && !help.by && help.till > now() && ITEMS[me.base].side === 'ally') post(['h'], 4000); }
+function command(cmd, x) { if (mighty()) post(['G', cmd, x ?? null, gods.words()], 4000); }
 
 function tick(t) {
   const live = can(), k = { left: held.left && live, right: held.right && live, down: held.down && live, jump: false, drop: false }, wants = live && t - jumpAt < 7;
@@ -678,15 +704,15 @@ let ask = null;                                                                /
 const nameOf = no => who.get(no)?.name || '';
 const folded = () => mode.m !== 'room' && mode.m !== 'stage', barred = gift => inBoss() && !!GIFTS[gift].room;
 const resting = () => mighty() ? 0 : Math.max(0, me.rest.till - now());
+const unsent = gift => posts.some(o => o.what[0] === 'o' && o.what[1] === gift && now() - o.born > 900);      // 눌렀는데 아직 답이 없다
 function order(gift) {
-  if (!welcome || !mode.m || mini.on) return;
-  if (cut) { panel.say(T.cutOff); return; }
+  if (!me.no || mini.on) return;
   if (barred(gift)) { panel.say(T.notBoss); dock.deny(gift); return; }
   if (resting() > 0) { dock.deny(gift); return; }
-  const x = Math.round(clamp(me.p.b.x + (Math.random() - .5) * 60, 70, 570)), ms = GRADES[GIFTS[gift].grade].cool;
-  if (!send(['o', gift, x])) return;
-  // 라그 화면까지 갔다 오는 답(did)을 기다리지 않는다. 싸우지 않는 화면이면 물건을 바로 띄우고, 싸우는 중이면 무대로 던져 올린다
-  if (mode.en) { tossed.push({ gift, at: now() }); cast(gift, me.no, x); } else if (folded()) return; else if (!me.on) { Y.drop(gift, x, me.p, true); noise('leap', .4); }
+  const x = Math.round(clamp(me.p.b.x + (Math.random() - .5) * 60, 70, 570)), ms = GRADES[GIFTS[gift].grade].cool, away = !welcome;
+  if (!post(['o', gift, x], 25000, () => { early(gift); panel.say(T.unsent); dock.deny(gift); })) { panel.say(T.cutOff); return; }
+  // 라그 화면까지 갔다 오는 답(did)을 기다리지 않는다. 싸우지 않는 화면이면 물건을 바로 띄우고, 싸우는 중이면 무대로 던져 올린다. 끊긴 사이에 누른 것은 이어지면 간다
+  if (away) panel.say(T.sendLater); else if (mode.en) { tossed.push({ gift, at: now() }); cast(gift, me.no, x); } else if (folded()) return; else if (!me.on) { Y.drop(gift, x, me.p, true); noise('leap', .4); }
   me.rest = { till: now() + (mighty() ? 0 : ms), of: ms };
   dock.tick();
 }
@@ -739,7 +765,7 @@ const dock = (() => {
   const act = (cls, run, name) => { const b = make('button', 'act ' + cls), text = make('div'), title = make('b', '', name), sub = make('span'); text.append(title, sub); b.append(text); b.onclick = run; boss.append(b); return { b, title, sub }; };
   const up = act('up', rise, T.goUp);
   for (let i = 0; i < 4; i++) { const o = act('item', () => use(kit()[i]), ''), pic = make('canvas'), bar = make('i', 'cool'), key = make('kbd'); pic.width = pic.height = 184; o.b.prepend(pic); o.b.append(bar, key); tools4.push({ ...o, pic, bar, key, drew: '' }); }
-  const hit = act('hit', bump, T.bump), down = act('down', () => send(['d']), T.goDown);
+  const hit = act('hit', bump, T.bump), down = act('down', () => post(['d'], 3000), T.goDown);
   function paint() {
     const own = gods.away;
     gifts.hidden = own || me.on || mini.on; boss.hidden = own || mini.on || !me.on && !inBoss(); root.classList.toggle('fold', folded());
@@ -756,7 +782,7 @@ const dock = (() => {
   }
   function tick() {
     if (!me.on) {
-      for (const [id, o] of Object.entries(all)) { const left = resting(); o.b.style.opacity = barred(id) ? .35 : ''; write(o.mark, left > 0 ? secs(left) : me.held === id ? T.heldMark : ''); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / me.rest.of, 0, 1) : 0) + ')'; }
+      for (const [id, o] of Object.entries(all)) { const left = resting(); o.b.style.opacity = barred(id) ? .35 : ''; write(o.mark, unsent(id) ? T.sending : left > 0 ? secs(left) : me.held === id ? T.heldMark : ''); o.b.classList.toggle('cold', left > 0); o.bar.style.transform = 'scaleX(' + (left > 0 ? clamp(1 - left / me.rest.of, 0, 1) : 0) + ')'; }
       if (!inBoss()) return;
     }
     if (me.on) {
@@ -855,14 +881,14 @@ late.add(() => { if (!form.open) card(); });
 const sheet = { shot: null, open(kind) {
   const root = $('picker'), done = make('button', 'go', '이대로'); root.textContent = ''; let part = null;
   const close = () => { root.hidden = true; sheet.shot = null; sheet.close = null; late.delete(paint); keep(); card(); }, paint = () => part.paint();
-  if (kind === 'dress') { sheet.shot = preview(); part = dressing(act => { if (act) sheet.shot.act(act); paint(); }); root.append(sheet.shot.el, part.el, done); done.onclick = () => { send(['p', self.look]); close(); }; }
-  else { part = carrying(() => me.wants || me.base, id => { self.item = id; send(['i', id]); close(); }); done.textContent = '그대로 들기'; done.onclick = close; root.append(part.el, done); }
+  if (kind === 'dress') { sheet.shot = preview(); part = dressing(act => { if (act) sheet.shot.act(act); paint(); }); root.append(sheet.shot.el, part.el, done); done.onclick = () => { post(['p', self.look], 12000); close(); }; }
+  else { part = carrying(() => me.wants || me.base, id => { self.item = id; post(['i', id], 12000); close(); }); done.textContent = '그대로 들기'; done.onclick = close; root.append(part.el, done); }
   release(); late.add(paint); paint(); root.hidden = false; root.scrollTop = 0; sheet.close = () => done.click();
 }, close: null };
 
 const chat = (() => {
   const log = $('log'), input = $('say').querySelector('input'); let waiting = false;
-  const send1 = () => { const text = input.value.trim(); input.value = ''; if (text) { if (me.mute) tip(T.youMuted); else send(['t', text.slice(0, N.chat)]); } if (!text || mode.m === 'stage' || mode.m === 'room' || mini.on && !mini.chatty) input.blur(); };
+  const send1 = () => { const text = input.value.trim(); input.value = ''; if (text) { if (me.mute) tip(T.youMuted); else post(['t', text.slice(0, N.chat)], 9000, () => tip(T.unsaid)); } if (!text || mode.m === 'stage' || mode.m === 'room' || mini.on && !mini.chatty) input.blur(); };
   $('say').onsubmit = e => { e.preventDefault(); if (!waiting) send1(); };
   input.onkeydown = e => {
     e.stopPropagation();
@@ -888,7 +914,7 @@ const chat = (() => {
 
 // ---------- 다 같이 하는 미니게임 ----------
 const mini = window.MINI.guest({
-  send, me: () => me.no, name: no => who.get(no)?.name || '', look: no => who.get(no)?.look, people: () => [...who.keys()], effect, deck() { if (!audio || hush || audio.state !== 'running') return null; musicOut.gain.value = .42; return { ctx: audio, out: musicOut }; }, tip, changed: () => card(),
+  send, post, me: () => me.no, name: no => who.get(no)?.name || '', look: no => who.get(no)?.look, people: () => [...who.keys()], effect, deck() { if (!audio || hush || audio.state !== 'running') return null; musicOut.gain.value = .42; return { ctx: audio, out: musicOut }; }, tip, changed: () => card(),
   talk: no => { const s = who.get(no)?.say; return s && Y.clock() - s.at < s.life ? s.text : ''; },
   canvas: $('mini'), dock: $('games'), pad: [...document.querySelectorAll('#pad button')], padBox: $('pad'), focusChat: () => chat.focus(),
 });
@@ -936,6 +962,7 @@ addEventListener('hashchange', () => { const next = location.hash.slice(1); if (
 setInterval(() => {
   const at = now();
   if (!room || form.open) return;
+  repost(at);
   if (!welcome) { if (helloAt && at - helloAt > (refused ? 8000 : 1700)) hello(); return; }
   if (at - saidAt > 2000 || at - lagAt > 2500) { lagAt = at; send(['y', document.hidden ? 1 : 0, player.lag]); }      // 장면이 밀려서 오면 라그 화면이 덜 보낸다
   if (!seen.pics && picsAsk < 3 && at - welcomeAt > 4000 && at - askAt > 4000) { askAt = at; picsAsk++; send(['g', ['pics']]); }      // 미리 받을 그림 목록을 놓쳤다

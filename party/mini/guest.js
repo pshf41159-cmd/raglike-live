@@ -10,7 +10,7 @@ const PAD = { '': { ArrowLeft: '◀', ArrowRight: '▶', ArrowDown: '▼', Space
   skip: { Space: '점프' }, paint: { ArrowLeft: '◀', ArrowRight: '▶', ArrowDown: '▼', Space: '▲' }, freeze: { ArrowLeft: '◀', ArrowRight: '▶', ArrowDown: '▼', KeyC: '▲', Space: '얼음' }, maze: { ArrowLeft: '◀', ArrowRight: '▶', ArrowDown: '▼', Space: '▲' }, cham: { ArrowLeft: '◀ 왼쪽', ArrowRight: '오른쪽 ▶' },
   hurdle: { Space: '점프' }, p2048: { ArrowLeft: '◀', ArrowRight: '▶', ArrowDown: '▼', Space: '▲' }, snake: { Space: '달리기' }, bomber: { ArrowLeft: '◀', ArrowRight: '▶', ArrowDown: '▼', KeyC: '▲', Space: '폭탄' } };
 
-/* J: send(배열), me(), name(no), look(no), talk(no) 지금 하고 있는 말, people(), effect(경로, 크기), deck() 노래를 틀 소리 장치 {ctx, out}(노래를 껐으면 null), tip(글), changed() 옆 칸을 다시 그린다, canvas, dock 단추가 들어갈 자리, pad 손가락 단추들, padBox 그 틀, focusChat() */
+/* J: send(배열) 한 번 보낸다, post(배열, 밀리초, 못 갔을 때) 라그 화면의 답이 올 때까지 보낸다, me(), name(no), look(no), talk(no) 지금 하고 있는 말, people(), effect(경로, 크기), deck() 노래를 틀 소리 장치 {ctx, out}(노래를 껐으면 null), tip(글), changed() 옆 칸을 다시 그린다, canvas, dock 단추가 들어갈 자리, pad 손가락 단추들, padBox 그 틀, focusChat() */
 function make(J) {
   let st = { s: '' }, play = null, made = 0, began = false, watch = false, aim = '', marks = [], sitters = [], veils = [], rests = {}, off = null, best = 1e9, pings = 0, pingAt = 0, endAt = 0, vote = '', tab = 0, sat = false, padFor = null, ready3 = 0, bet = -1;
   const spark = K.sparks(), clock = () => now() + (off ?? 0), game = () => GAMES[st.g], live = () => st.s === 'play' || st.s === 'ready' && clock() >= st.at;
@@ -37,7 +37,7 @@ function make(J) {
   function state(o) {
     const was = st; st = o;
     if (off === null && Number.isFinite(o.h)) off = o.h + 270 - now();
-    if (o.s && !was.s) { pings = 4; K.load(['cards', 'cards2', 'cards3', 'cards4', 'cards5', 'cards6', 'cards7', 'cards8', 'cards9', 'cards10', 'cards11', 'bg_pick', 'rag', 'hand', 'puff', 'cup', 'crown']); for (const n of M.DATA.SOUNDS) A.sfx(n, 0); if (watch) J.send(['M', 'j', 0]); }      // 소리는 미리 읽어 둔다
+    if (o.s && !was.s) { pings = 4; K.load(['cards', 'cards2', 'cards3', 'cards4', 'cards5', 'cards6', 'cards7', 'cards8', 'cards9', 'cards10', 'cards11', 'bg_pick', 'rag', 'hand', 'puff', 'cup', 'crown']); for (const n of M.DATA.SOUNDS) A.sfx(n, 0); if (watch) J.post(['M', 'j', 0]); }      // 소리는 미리 읽어 둔다
     // 화면이 바뀌거나 후보가 바뀌면 투표는 처음부터다. 라그 쪽도 그때 비운다
     if (o.s !== was.s || String(o.c?.x) !== String(was.c?.x)) { vote = ''; endAt = now(); if (o.s === 'pick' && GAMES[o.g]) tab = V.groupOf(o.g); }
     if ((o.s === 'ready' || o.s === 'play') && GAMES[o.g]) {
@@ -70,7 +70,7 @@ function make(J) {
 
   // ---------- 구경하는 사람의 단추 ----------
   const root = J.dock, join = make1('button', 'mini-act join'), all = {};
-  join.onclick = () => { watch = !watch; J.send(['M', 'j', watch ? 0 : 1]); paint(); J.changed(); };
+  join.onclick = () => { watch = !watch; J.post(['M', 'j', watch ? 0 : 1]); paint(); J.changed(); };
   root.append(join);
   for (const [id, o] of Object.entries(ACTS)) {
     const b = make1('button', 'mini-act'), bar = make1('i', 'cool'); b.append(make1('b', '', o.name), make1('span', '', o.line), bar); b.hidden = true;
@@ -81,7 +81,7 @@ function make(J) {
   function use(id, x, y) {
     if (!idle() || !acts().includes(id) || rest(id) > 0) return false;
     const [wx, wy] = x === undefined ? [] : id !== 'sit' && play.toWorld?.(x, y) || [x, y];   // 앉는 자리만은 라그 화면 안의 자리다
-    if (!J.send(['M', 'a', id, ...(x === undefined ? [] : [Math.round(wx), Math.round(wy)])])) return false;
+    if (!J.post(['M', 'a', id, ...(x === undefined ? [] : [Math.round(wx), Math.round(wy)])], 5000, () => { rests[id] = 0; paint(); })) return false;
     rests[id] = now() + ACTS[id].cool; paint(); return true;
   }
   function aimed(x, y) { const list = acts(), id = list.includes(aim) ? aim : list.find(n => ACTS[n].aim); if (id && !use(id, x, y)) A.sfx('wrong', .4); }
@@ -108,7 +108,7 @@ function make(J) {
   // ---------- 투표 ----------
   // 보이는 놀이 가운데 하나에 투표한다. 한 번 더 누르면 거둔다
   const shown = () => (st.s === 'pick' ? GROUPS[tab][1] : st.s === 'vote' ? st.c?.x || [] : []);
-  function choose(id) { if (!shown().includes(id)) return; vote = vote === id ? '' : id; J.send(['M', 'v', id]); A.sfx('move', .8); }
+  function choose(id) { if (!shown().includes(id)) return; vote = vote === id ? '' : id; J.post(['M', 'v', id, vote ? 1 : 0]); A.sfx('move', .8); }
 
   // ---------- 매 장 ----------
   let paintAt = 0;
@@ -127,7 +127,7 @@ function make(J) {
     else if (st.s === 'crown' && cup) V.crown(ui, A, { host: false, totals: st.t || [], team: st.ty, awards: st.aw, n: cup.n, age: t - endAt, run });
     else if (st.s === 'end' && st.e) V.end(ui, A, { host: false, id: st.g, title: st.e.t, list: st.e.l || [], totals: st.t || [], age: t - endAt, best: st.e.b, right: st.e.w, streak: st.e.sk, team: st.e.tm, cup, run });
     else if (!play) K.back(c, 'bg_pick');
-    else if (!live()) V.intro(ui, A, { host: false, id: st.g, left: Math.max(0, st.at - clock()), who: st.in || [], playing: !watch, bet, cup, run: { ...run, bet(no) { if (bet === no) return; bet = no; J.send(['M', 'b', st.r, no]); A.sfx('move', .8); } } });
+    else if (!live()) V.intro(ui, A, { host: false, id: st.g, left: Math.max(0, st.at - clock()), who: st.in || [], playing: !watch, bet, cup, run: { ...run, bet(no) { if (bet === no) return; bet = no; J.post(['M', 'b', st.r, no]); A.sfx('move', .8); } } });
     else {
       play.tick?.(A.t()); play.draw(c, A.t()); const dx = play.camX?.() || 0; spark.draw(c, dx);
       marks = marks.filter(m => t - m.at < 2500); sitters = sitters.filter(s => !s.off || t - s.off < 420); for (const s of sitters) if (!s.off && t - s.at > M.DATA.SIT.stay + 600) s.off = t;
@@ -161,7 +161,7 @@ function make(J) {
     hint: () => (!game() || st.s === 'pick' || st.s === 'end' || idle() ? null : [game().name, st.o?.mode === 'one' && game().one ? game().one : V.todo(st.g, 'all', st.o)]),
     away: no => st.s === 'play' && !!game()?.field && (st.in || []).includes(no),
     // 다시 들어왔을 때: 구경만 하겠다고 해 두었으면 다시 알린다
-    again() { if (watch) J.send(['M', 'j', 0]); pings = Math.max(pings, 2); },
+    again() { if (watch) J.post(['M', 'j', 0]); pings = Math.max(pings, 2); },
     reset() { clean(); st = { s: '' }; made = 0; off = null; best = 1e9; vote = ''; J.canvas.hidden = true; sig = ''; paint(); pad(); },
     release() { play?.release?.(); }, get chatty() { return st.s === 'play' && !!game()?.chat; },
     // 노래는 계속 흐르게 두고 소리만 끈다(의자 뺏기)

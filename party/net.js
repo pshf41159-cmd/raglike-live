@@ -47,7 +47,7 @@ function packet(head, ...parts) {
   return join([head], size, body);
 }
 function relay(url, topics, on) {
-  let ws = null, ready = false, dead = false, beat = 0, heard = Date.now(), rest = new Uint8Array(0), asks = 1;
+  let ws = null, ready = false, dead = false, beat = 0, heard = Date.now(), asked = 0, rest = new Uint8Array(0), asks = 1;
   const end = () => {
     if (dead) return;
     dead = true; clearTimeout(limit); clearInterval(beat);
@@ -78,7 +78,8 @@ function relay(url, topics, on) {
       } else if (kind === 9 && !ready) {                  // 들을 자리를 받았다. 나중에 더 부탁한 자리의 답은 볼 것 없다
         if (body.subarray(2).some(v => v > 2)) return end();
         ready = true; clearTimeout(limit);
-        beat = setInterval(() => { if (Date.now() - heard > 75000) end(); else send(packet(0xC0)); }, 20000);
+        // 10초마다 안부를 묻고, 다음에 물을 때까지 아무 소리도 없었으면 죽은 줄로 본다. 예전에는 길게는 1분 넘게 죽은 줄을 붙들고 있었다
+        beat = setInterval(() => { if (asked && heard < asked) { end(); return; } asked = Date.now(); send(packet(0xC0)); }, 10000);
         on.open?.();
       } else if (kind === 3) {
         const n = body[0] << 8 | body[1], from = 2 + n + (first & 6 ? 2 : 0);
@@ -179,7 +180,7 @@ const placeOf = async code => { const b = await grind(enc.encode(code), 'raglike
 // ---------- 라그 쪽 ----------
 const newRoom = async () => ({ sign: await born(ECDSA, ['sign', 'verify']), dh: await born(ECDH, ['deriveBits']), at: Date.now() });
 const pubsOf = secret => join(publicOf(secret.sign), publicOf(secret.dh)), codeOf = secret => lettersOf(pubsOf(secret));
-/* on.state('connecting'|'open'|'down'), on.message(번호, 글, 첫 인사인지), on.direct(번호, 이어졌는가) */
+/* on.state('connecting'|'open'|'down'), on.message(번호, 글, 첫 인사인지), on.direct(번호, 이어졌는가), on.stranger(번호) 명단에 없는 사람이 말을 걸었다 */
 async function host(secret, on) {
   const pubs = pubsOf(secret), code = await lettersOf(pubs), { room, group } = await placeOf(code), top = hex(room);
   const signer = await secretOf(secret.sign, ECDSA, ['sign']), dh = await secretOf(secret.dh, ECDH, ['deriveBits']);
@@ -284,8 +285,9 @@ async function host(secret, on) {
     if (data[0] === KNOCK) { if (performance.now() - shone > 250) shine(); return; }
     if (data[0] === HELLO) { if (greetings > 0 && data.length < 2400) { greetings--; greet(data).catch(quietly); } return; }
     if (data[0] !== WORD) return;
-    const g = guests.get(hex(data.subarray(1, 9)));
-    if (!g || !paid(g, data.length)) return;
+    const id = hex(data.subarray(1, 9)), g = guests.get(id);
+    if (!g) { on.stranger?.(id); return; }
+    if (!paid(g, data.length)) return;
     g.chain = g.chain.then(async () => pass(g, body(g, await unseal(g.key, data, 9)))).catch(quietly);
   }
   // 걸려 온 전화를 받는다. 라그와 시청자가 둘 다 켰을 때만 인터넷 너머로 잇는다
@@ -305,10 +307,10 @@ async function host(secret, on) {
       if (g.cord === c) api.tell(g.id, { k: 'rtc', s });
     } catch (e) { if (g.cord === c) hang(g); else c?.end(); }
   }
-  /* 모두에게. o.near: 전화선에만 보낸다, o.only(시청자): 전화선 가운데 고른다 */
+  /* 모두에게. o.near: 전화선에만 보낸다, o.only(시청자): 전화선 가운데 고른다, o.away: 모두 곧바로 이어져 있어도 중계소로 보낸다 */
   function cast(kind, bytes, o = {}) {
     const plain = join(six(next()), [kind], bytes);
-    let away = !guests.size, wired = null;
+    let away = !guests.size || !!o.away, wired = null;
     for (const g of guests.values()) {
       if (!g.direct) { away = true; continue; }
       if (o.only && !o.only(g.id) || (kind === TAPE || kind === SHOT) && g.cord.load > 200000) continue;       // 밀려 있으면 이번 장은 건너뛴다
@@ -325,7 +327,7 @@ async function host(secret, on) {
   let outbox = Promise.resolve();
   const api = {
     code, guests, cast,
-    say(value) { outbox = outbox.then(() => parcel(value)).then(([kind, bytes]) => cast(kind, bytes)).catch(quietly); },
+    say(value, o) { outbox = outbox.then(() => parcel(value)).then(([kind, bytes]) => cast(kind, bytes, o)).catch(quietly); },
     // 한 사람에게만
     tell(id, value) {
       const g = guests.get(id);
@@ -446,7 +448,8 @@ async function guest(code, on) {
     return true;
   }
   const write = value => { seq = Math.max(seq + 1, Date.now()); return join(six(seq), [JSON_KIND], enc.encode(JSON.stringify(value))); };
-  function send(value) { const plain = write(value); return wired && line.put(join([WORD], plain)) || post(plain); }
+  // both: 곧바로 이은 줄이 조용히 죽어 있을 수도 있으니 중계소로도 함께 보낸다. 라그 쪽은 같은 것을 한 번만 듣는다
+  function send(value, both) { const plain = write(value), near = wired && line.put(join([WORD], plain)); return (!near || both) && post(plain) || near; }
 
   // 라그에게 전화를 건다. 안 되면 몇 번만 더 걸어 보고, 그동안은 중계소로 계속 본다
   function drop() { const c = line; line = null; wired = false; c?.end(); }

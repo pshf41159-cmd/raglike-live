@@ -126,8 +126,11 @@ function make(X) {
 
   // ---------- 구경하는 사람이 하는 일 ----------
   function act(g, id, x, y) {
-    const o = ACTS[id], rests = g.rests ||= {}, t = now();
-    if (phase !== 'play' || !o || !(play.acts || GAMES[game].acts).includes(id) || crew().includes(g.no) && !play.free?.(g.no) || (rests[id] || 0) > t + 400) return;
+    const o = ACTS[id], rests = g.rests ||= {}, t = now(), back = (w, c) => X.tell(g.id, { k: 'ma', i: id, w, c: Math.round(c) });
+    if (!o) return;
+    // 막 끝난 판이거나 아직 쉬는 중이다. 말없이 넘기면 시청자 화면은 보낸 줄 알고 쉬므로 알려 준다
+    if (phase !== 'play' || !(play.acts || GAMES[game].acts).includes(id) || crew().includes(g.no) && !play.free?.(g.no)) return back('no', 0);
+    if ((rests[id] || 0) > t + 400) return back('no', rests[id] - t);
     if (o.aim && ![x, y].every(Number.isFinite)) return;
     let why = '';
     if (id === 'point') { marks = marks.filter(m => m.no !== g.no); marks.push({ no: g.no, x, y, at: t }); X.say({ k: 'mf', r: round, m: [g.no, Math.round(x), Math.round(y)] }); X.sfx('pop_up', .5); }
@@ -139,14 +142,15 @@ function make(X) {
       else { const v = { no: g.no, y: Math.round(clamp(y, 96, 306)), d: x < W / 2 ? 1 : -1, at: t }; veils.push(v); X.say({ k: 'mf', r: round, f: [v.no, v.y, v.d] }); X.loud('cloud', .7); }
     } else why = play.act?.(g.no, id, x, y) || '';
     if (!why) rests[id] = t + o.cool;
-    X.tell(g.id, { k: 'ma', i: id, w: why, c: why ? 700 : o.cool });
+    back(why, why ? 700 : o.cool);
   }
   // 라그가 눌러서 치운다
   function shoo(s) { if (s.off) return; s.off = now(); X.loud('caught', .6); X.say({ k: 'mf', r: round, u: s.no }); }
   function hear(g, [kind, ...a]) {
     if (kind === 'c') { X.tell(g.id, { k: 'mc', t: a[0], h: r1(now()) }); return; }
     if (kind === 'j') { const off = !a[0]; if (!!g.watch !== off) { g.watch = off; if (phase === 'play' && off && crew().includes(g.no) === false) play.left?.(g.no); X.dirty(); } return; }
-    if (kind === 'v' && (phase === 'pick' || phase === 'vote')) { g.vote = GAMES[a[0]] && g.vote !== a[0] && (phase === 'pick' || cands.includes(a[0])) ? a[0] : ''; X.sfx('move', .8); X.dirty(); return; }
+    // 투표. 둘째 값이 1이면 그 놀이에 걸고 0이면 거둔다(없으면 누를 때마다 바뀐다)
+    if (kind === 'v' && (phase === 'pick' || phase === 'vote')) { g.vote = GAMES[a[0]] && (a[1] === undefined ? g.vote !== a[0] : !!a[1]) && (phase === 'pick' || cands.includes(a[0])) ? a[0] : ''; X.sfx('move', .8); X.dirty(); return; }
     if (kind === 'b') { if (a[0] === round && phase === 'ready' && g.watch && (a[1] === 0 || able().includes(a[1]))) bets.set(g.no, a[1]); return; }
     if (kind === 'a') { act(g, a[0], a[1], a[2]); return; }
     if (kind === 'g' && a[0] === round && phase === 'play' && play.hear && crew().includes(g.no)) play.hear(g.no, a.slice(1));
